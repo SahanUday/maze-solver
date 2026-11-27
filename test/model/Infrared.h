@@ -36,10 +36,15 @@ constexpr Level TAPE{1002.0f, 1009.0f, 3.4f};       // black tape on the board
 constexpr Level MARKER_WHITE{778.0f, 851.0f, 3.4f}; // the calibration's white
 constexpr Level BOARD{830.0f, 880.0f, 3.4f};        // the white board
 
-// ---- Gap and finish --------------------------------------- <<TBD HARDWARE>> --
+// ---- Gap ------------------------------------------------ <<TBD HARDWARE>> --
 // The gap read 915-1010 on the first real run (PR #40) and 1016-1023 on PR #28's scans; one is
-// wrong (#54). The finish tile is a guess: the marker's white.
+// wrong (#54).
 constexpr Level GAP_DARK{915.0f, 1010.0f, 3.4f};
-constexpr Level FINISH = MARKER_WHITE;
+
+// ---- Finish --------------------------------------------------- [MEASURED] --
+// The finish tile's white, driven over at 150 mm/s (2026-11-27, the arena's lighting): channel
+// means 753-847 in no order along the array, sd ~20 with the edges in; the span here, with the
+// spread inside the white.
+constexpr Level FINISH{755.0f, 845.0f, 10.0f};
 
 } // namespace model

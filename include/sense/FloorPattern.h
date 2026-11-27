@@ -1,13 +1,15 @@
 // ============================================================================
-//  sense/FloorPattern.h  --  what the IR array sees as the robot drives: the approach marker and
-//  the gap before the bridge. No hardware, no Arduino.h - testable under env:native.
+//  sense/FloorPattern.h  --  what the IR array sees as the robot drives: the approach marker, the
+//  gap before the bridge and Section B's white finish tile. No hardware, no Arduino.h - testable
+//  under env:native.
 //
 //  The marker is a white frame around a black box (measured on the robot: white ~36 mm, black
 //  ~118 mm, white ~37 mm along the path), so crossing it gives white - black - white. After the
 //  maze's exit the floor ends in a gap (~37 mm) before the ramp: every channel reads the top of
-//  the ADC scale, because nothing is under the array.
+//  the ADC scale, because nothing is under the array. The finish is a long white (~215 mm).
 //    classifyFloor()   one sweep -> Black / White / Air / Mixed
 //    FloorPattern      runs of those along the path -> Marker, Gap
+//    WhiteRun          how long the white under the array has lasted -> Section B's finish
 //  docs/architecture/modules/floor_pattern.md
 // ============================================================================
 
@@ -201,4 +203,53 @@ inline bool floorPatternMarkerPending(const FloorPattern &f, const PatternParams
         return true;
     }
     return false;
+}
+
+// How far the array has run over white without a break: Section B's finish is the only long white
+// there. Fed every sweep with the odometer, so the length is along the path; a turn in place adds
+// nothing. A break of any other class (Mixed too) ends the run once it has lasted `glitchMm` of
+// travel, either way; a shorter one is bridged. Backing up behind where the white began ends it.
+struct WhiteRun {
+    bool on = false;
+    float startMm = 0.0f;  // where the white began
+    bool breaking = false; // a sweep that is not White, since breakStartMm
+    float breakStartMm = 0.0f;
+};
+
+inline void whiteRunReset(WhiteRun &r)
+{
+    r = WhiteRun{};
+}
+
+// Feed one sweep; returns the run's length so far, 0 off white.
+inline float whiteRunStep(WhiteRun &r, FloorClass seen, float distMm, float glitchMm)
+{
+    if (seen == FloorClass::White) {
+        if (!r.on) {
+            r.on = true;
+            r.startMm = distMm;
+        }
+        r.breaking = false;
+    } else if (r.on) {
+        if (!r.breaking) {
+            r.breaking = true;
+            r.breakStartMm = distMm;
+        }
+        const float broken = distMm - r.breakStartMm;
+        if (broken >= glitchMm || -broken >= glitchMm) {
+            r.on = false;
+            r.breaking = false;
+        }
+    }
+    if (!r.on) {
+        return 0.0f;
+    }
+    // During a break, the white up to it: the break counts only once the white is back.
+    const float length = (r.breaking ? r.breakStartMm : distMm) - r.startMm;
+    if (length < 0.0f) {
+        r.on = false;
+        r.breaking = false;
+        return 0.0f;
+    }
+    return length;
 }
