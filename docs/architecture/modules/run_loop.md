@@ -14,6 +14,11 @@ hardware and applies the result.
 - `runLoopTick(rl, state, go, headingFixDeg)` - one tick; returns the
   `DriveCommand`. `headingFixDeg` is what to subtract from the gyro heading. `go` is the operator's
   start, from the panel's `PanelStart` ([panel](panel.md)).
+- `runLoopSetStore(rl, port, status)` - the EEPROM the run saves its maps to and what it held at boot;
+  without it nothing is saved. `rl.save` is armed by `main.cpp` in explore mode (`runSaveArm`).
+- `runLoopService(rl)` - moves a map save on without waiting ([storage](storage.md)).
+- `runLoopPanelRun(rl, counting)` - the run as the panel shows it: a save being written shows as
+  running, a failed one as ended badly.
 
 ## How it works
 
@@ -21,11 +26,13 @@ hardware and applies the result.
 2. The mission manager takes the tick: it starts the run when told `go` and steps the parts.
    `setup()` has zeroed the gyro with the robot held still by then.
 3. The mission's heading correction is handed back for the caller to apply.
+4. `runSaveTick()` starts a map save the tick has made due ([storage](storage.md)).
 
 `main.cpp` applies the command: `motorsEnable()` when `enable` changes, `motorSet()` for both
 wheels, and the heading fix through the heading estimator (`src/app/heading_estimator.*`). The
 serial lines come from `src/app/telemetry.*`; the DIP bank and the LEDs, which show the mission's
-stage, from `src/app/operator_io.*` and the panel ([panel](panel.md)).
+stage, from `src/app/operator_io.*` and the panel ([panel](panel.md)). Between ticks `loop()` calls
+`runLoopService()`, so a save is written as fast as the EEPROM takes bytes.
 
 ## Invariants
 

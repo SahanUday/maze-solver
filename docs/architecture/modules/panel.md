@@ -38,9 +38,11 @@ safe, 3 speed fast, 4 calibrate, 0 refused.
 ## The LEDs
 
 `panelLeds(PanelView{run, mode, noCalibration}, nowMs)` gives the `PanelLeds{status, error}` to show, from
-its inputs alone. `main.cpp` maps `RunStage` to `PanelRun`: `WaitStart` to `Waiting` (`Countdown` once
-accepted), `Running`, `Done` to `EndedOk`, `Fault` to `EndedBad` (so a run that cannot start, with no gyro,
-is ended badly).
+its inputs alone. `runLoopPanelRun()` ([run_loop](run_loop.md)) maps `RunStage` to `PanelRun`: `WaitStart`
+to `Waiting` (`Countdown` once accepted), `Running`, `Done` to `EndedOk`, `Fault` to `EndedBad` (so a run
+that cannot start, with no gyro, is ended badly). While a map save is being written the run shows as
+`Running` whatever its stage, and a save that could not be read back makes it `EndedBad`
+([storage](storage.md)).
 
 | State | Status LED (green) | Error LED (red) |
 |---|---|---|
@@ -52,7 +54,7 @@ is ended badly).
 | ended badly | SOLID | SOLID |
 
 The timings are in `spec/tuning/Panel.h`. No heartbeat means the robot has ended: take it. "Ended
-normally" is the mission's `Done`; it does not wait for a map save (#63).
+normally" is the mission's `Done` with the last map save read back.
 
 ## Status
 

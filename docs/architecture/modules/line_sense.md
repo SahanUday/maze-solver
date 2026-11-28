@@ -54,4 +54,5 @@ Still to check: the response to a 30 mm line (which sets `LINE_MASK_ON_PCT` and
 
 `lineCalibrationLooksReal(cal)` - some channel usable, the whites at least `IR_CAL_WHITE_MIN_COUNTS`
 (a lit emitter) and not all alike (`IR_CAL_WHITE_SPREAD_COUNTS`). `main.cpp` believes a stored
-calibration (`src/line_cal_store.*`, EEPROM, one struct at address 0) only if it passes.
+calibration (`src/line_cal_store.*`, the calibration block of the EEPROM layout, [storage](storage.md))
+only if it passes.

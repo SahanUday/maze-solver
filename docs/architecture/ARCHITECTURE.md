@@ -54,7 +54,7 @@ register or an Arduino I/O call directly:
    ([`decisions/0008`](decisions/0008-mpu6050-heading-and-tilt.md)).
 2. **Control/algorithm layer** — works only through the HAL's function API
    and plain data. `lib/maze` and the pure-logic headers in `include/`
-   (`core/`, `sense/`, `motion/`, `mission/`, `panel/`) live here and must never include
+   (`core/`, `sense/`, `motion/`, `store/`, `mission/`, `panel/`) live here and must never include
    `Arduino.h` (see "Dual build target" below).
 3. **Sequencing layer** — `src/main.cpp` and `RunLoop`
    (`include/mission/RunLoop.h`), the top-level run loop. Wires the other two
@@ -79,8 +79,10 @@ line over serial) and `operator_io` (the pin side of the operator panel: the sta
 bank and the two LEDs; what the DIP means and what the LEDs show is the pure logic in `include/panel/`,
 [panel](modules/panel.md)). It is non-critical glue
 in the sense of ADR 0001, so it uses the Arduino framework (`Serial`, `pinMode`, `digitalRead`,
-`digitalWrite`) rather than registers, and nothing in it is timing-critical. `main.cpp` keeps the
-driver start-up order, `readSensors()`, `runAlgorithm()` and the tick.
+`digitalWrite`) rather than registers, and nothing in it is timing-critical. `eeprom_avr.h` is the
+EEPROM through avr-libc's byte functions, which never wait for a write to finish
+([storage](modules/storage.md)). `main.cpp` keeps the driver start-up order, `readSensors()`,
+`runAlgorithm()` and the tick, and between ticks moves a map save on.
 
 ## HAL modules
 
@@ -103,8 +105,8 @@ with function bodies in it must appear in the coverage report or declare
 
 `include/` is grouped by layer and headers are included by path
 (`#include "motion/Heading.h"`; [ADR 0012](decisions/0012-group-headers-by-layer.md)):
-`core/` (`RobotState`, `Scheduler`, `MathUtil`), `sense/`, `motion/`, `mission/`, and `spec/` for
-the constants ([Spec layout](#spec-layout)).
+`core/` (`RobotState`, `Scheduler`, `MathUtil`), `sense/`, `motion/`, `store/` (the EEPROM layout,
+below `mission/`), `mission/`, `panel/`, and `spec/` for the constants ([Spec layout](#spec-layout)).
 
 Each HAL `.cpp` hand-maps registers to specific pins and `static_assert`s the
 `spec/pins/PinMap.h` pin constants it depends on, so moving a pin without updating
@@ -211,7 +213,8 @@ Per-module detail is in [`modules/`](modules/); the measured values are in `incl
 | Marker exit | `include/mission/MarkerExit.h` | tells the approach marker, finds the way out of its tile and drives over the gap to the line |
 | Mission manager | `include/mission/MissionManager.h`, `MissionParams.h`, `Parts.h`, `RunStart.h` | the run, part by part ([0016](decisions/0016-cut-the-run-into-parts.md)): starts it, runs the parts from a first to a last (the whole course, one part, or a stretch) and owns the one motion controller; no run ends on time ([0022](decisions/0022-no-run-ends-on-time.md)) |
 | Operator panel | `include/panel/PanelMode.h`, `PanelStart.h`, `PanelLeds.h` | what the DIP bank means, when the operator lets the run begin and what the two LEDs show, as pure functions; includes nothing from the mission ([0021](decisions/0021-operator-panel-built-apart-from-the-robot-logic.md)) |
-| Run loop | `include/mission/RunLoop.h` | one tick of a run: perception, then the mission manager; `src/main.cpp` applies it to the motors |
+| Run loop | `include/mission/RunLoop.h` | one tick of a run: perception, then the mission manager, then the map saves it made due; what the panel shows of the run; `src/main.cpp` applies it to the motors |
+| Storage | `include/store/EepromPort.h`, `MapStore.h`, `StoreWriter.h`, `include/mission/RunSave.h` | one EEPROM layout for the line calibration and both maps, each block with its own CRC-16, map B in two slots; saved at the first finish and after the proof by a writer that never waits ([0026](decisions/0026-one-eeprom-layout-for-the-calibration-and-the-maps.md)). Host-tested only |
 | Section B | `include/mission/SectionB.h`, `FinishSource.h` | Section B's maze: begins the 17x17 map on the entry tile, explores until a plugged-in stop source says "finish", then looks at the edges that could still shorten the path until it is proved (by tile count) or the next one is out of reach. Host-tested only |
 | Wall sensing | `include/sense/WallSense.h` | ultrasonic readings to "wall or open" per side, and a heading trim that centres the robot |
 | Incline | `include/sense/Tilt.h` | nose-up slope in accelerometer counts from the forward axis, and a level capture that nothing calls yet (the bench level is used) |
