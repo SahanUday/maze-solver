@@ -62,7 +62,11 @@ void setup()
     // The IR calibration is kept in EEPROM (line_cal_store.h). Without one that looks real the run
     // reads walls only: it explores every reachable tile and stops, and cannot see the marker.
     LineCalibration cal;
-    g_haveCal = lineCalLoad(cal) && lineCalibrationLooksReal(cal);
+    bool migrated = false;
+    g_haveCal = lineCalLoad(cal, &migrated) && lineCalibrationLooksReal(cal);
+    if (migrated) {
+        Serial.println(F("store: line calibration moved into the layout"));
+    }
     runLoopInit(g_run, imuPresent, g_haveCal ? &cal : nullptr,
                 PartRange{RUN_PART_FIRST, RUN_PART_LAST});
     if (!imuPresent) {
