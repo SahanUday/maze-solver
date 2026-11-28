@@ -14,7 +14,9 @@
 #include "../../support/MazeGen.h"
 #include "../../support/Seed.h"
 #include "../../support/world/Presets.h"
+#include "../../support/FakeEeprom.h"
 #include "mission/MissionManager.h"
+#include "mission/RunSave.h"
 #include "spec/fixed/Hardware.h"
 #include "spec/fixed/Rules.h"
 #include "spec/tuning/Run.h"
@@ -364,6 +366,72 @@ static void test_the_section_b_parts_are_built_and_only_the_proof_carries_on_a_m
     TEST_ASSERT_EQUAL(static_cast<int>(MissionFault::BadConfig), static_cast<int>(ms.fault));
 }
 
+// The run saves its maps as RunLoop does, after each mission tick: once at the finish while the
+// robot goes on to prove, and once when the proof is over. What is stored is the map and the finish
+// the mission ended with.
+static void test_the_maps_are_saved_at_the_finish_and_after_the_proof()
+{
+    for (int corner = 0; corner < 4; corner += 3) {
+        World w;
+        world::bridgeIn(w, Entry{N, corner, 0, 1u});
+        world::startOnEntryTile(w);
+        FakeEeprom e;
+        e.busyCalls = 1; // a write is still busy at the next call: as on the chip, within a tick
+        RunSave rs;
+        runSaveInit(rs, e.port(), storeCheck(e.port()));
+        runSaveArm(rs, true);
+
+        MissionManager ms;
+        begin(ms);
+        const MissionParams p = paramsFor(w, Part::BEntry, Part::BProve);
+        bool firstBegunOnFinish = false;
+        bool firstDoneWhileProving = false;
+        uint32_t t = 0;
+        for (; t < 2 * RUN_TICKS; ++t) {
+            const bool finishBefore = ms.sectionB.finishKnown;
+            const DriveCommand cmd = missionStep(ms, p, w.sense());
+            const float fix = missionTakeHeadingFix(ms);
+            if (fix != 0.0f) {
+                headingSet(w.heading, w.heading.deg - fix);
+            }
+            w.drive(cmd);
+            runSaveTick(rs, ms);
+            if (!finishBefore && ms.sectionB.finishKnown) {
+                firstBegunOnFinish = rs.saves == 1 && storeWriterBusy(rs.writer);
+            }
+            if (rs.saves == 1 && !runSaveBusy(rs) && ms.stage == RunStage::Running) {
+                firstDoneWhileProving = true;
+            }
+            if (ms.stage != RunStage::Running && !runSaveBusy(rs)) {
+                break;
+            }
+        }
+        char msg[48];
+        snprintf(msg, sizeof msg, "corner %d", corner);
+        TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunStage::Done), static_cast<int>(ms.stage),
+                                  msg);
+        TEST_ASSERT_TRUE_MESSAGE(firstBegunOnFinish, msg);
+        TEST_ASSERT_TRUE_MESSAGE(firstDoneWhileProving, msg);
+        TEST_ASSERT_EQUAL_MESSAGE(2, rs.saves, msg);
+        TEST_ASSERT_FALSE_MESSAGE(runSaveFailed(rs), msg);
+        TEST_ASSERT_EQUAL_MESSAGE(0u, e.writesBusy, msg);
+
+        const StoreStatus st = storeCheck(e.port());
+        TEST_ASSERT_TRUE_MESSAGE(st.header, msg);
+        TEST_ASSERT_FALSE_MESSAGE(st.mapA, msg); // Section A was not run
+        TEST_ASSERT_EQUAL_MESSAGE(1, st.mapB, msg);
+        SectionBMap b;
+        StoredRun run;
+        TEST_ASSERT_TRUE_MESSAGE(storeReadMapB(e.port(), b, run), msg);
+        TEST_ASSERT_EQUAL_MEMORY_MESSAGE(ms.exploreB.map.cell, b.cell, sizeof b.cell, msg);
+        TEST_ASSERT_EQUAL_MEMORY_MESSAGE(ms.exploreB.map.visited, b.visited, sizeof b.visited, msg);
+        TEST_ASSERT_TRUE_MESSAGE(run.finishKnown, msg);
+        TEST_ASSERT_EQUAL_MESSAGE(ms.sectionB.finish, run.finish, msg);
+        TEST_ASSERT_TRUE_MESSAGE(run.proved > 0, msg);
+        TEST_ASSERT_EQUAL_MESSAGE(ms.sectionB.proved, run.proved, msg);
+    }
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -375,5 +443,6 @@ int main()
     RUN_TEST(test_a_finish_that_is_never_told_ends_in_no_route);
     RUN_TEST(test_a_turn_that_cannot_move_is_a_stuck_turn_in_section_b_too);
     RUN_TEST(test_the_section_b_parts_are_built_and_only_the_proof_carries_on_a_map);
+    RUN_TEST(test_the_maps_are_saved_at_the_finish_and_after_the_proof);
     return UNITY_END();
 }

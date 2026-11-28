@@ -13,7 +13,8 @@
 //              (built: it begins the map on the tile and closes the edge behind; driving onto the
 //              floor is #60)
 //    BExplore  Section B's maze: explore until the finish is told
-//    BProve    after the finish: prove the shortest path (built); saving the maps is not (#63)
+//    BProve    after the finish: prove the shortest path (built). The maps are saved at the finish
+//              and after the proof, outside the parts (RunSave.h)
 //
 //  docs/architecture/decisions/0016-cut-the-run-into-parts.md
 // ============================================================================

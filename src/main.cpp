@@ -4,11 +4,13 @@
 //  Hardware is reached only through src/hal/* drivers and the glue in src/app/ - see
 //  RobotState.h. The algorithm is the Section A run (include/mission/RunLoop.h): after the gyro is
 //  zeroed at power-up the robot explores from where it stands until the approach marker, or every
-//  reachable tile without a line calibration.
+//  reachable tile without a line calibration. The maps are saved to EEPROM at the finish
+//  (RunSave.h), written between ticks as well as in them.
 // ============================================================================
 
 #include <Arduino.h>
 
+#include "app/eeprom_avr.h"
 #include "app/heading_estimator.h"
 #include "app/operator_io.h"
 #include "app/telemetry.h"
@@ -25,6 +27,7 @@
 #include "spec/fixed/Hardware.h"
 #include "spec/pins/Wired.h"
 #include "spec/tuning/Run.h"
+#include "store/MapStore.h"
 
 static RobotState g_state;
 static RunLoop g_run;
@@ -32,22 +35,6 @@ static bool g_motorsEnabled = false;
 static bool g_haveCal = false; // a usable IR line calibration was loaded at boot
 static uint8_t g_dip = 0;      // the DIP bank, read while the run waits for its start
 static PanelStart g_start(BUTTON_WIRED);
-
-// The mission's stage as the panel shows it; main is the one place that knows both.
-static PanelRun panelRunOf(RunStage stage, bool counting)
-{
-    switch (stage) {
-        case RunStage::WaitStart:
-            return counting ? PanelRun::Countdown : PanelRun::Waiting;
-        case RunStage::Running:
-            return PanelRun::Running;
-        case RunStage::Done:
-            return PanelRun::EndedOk;
-        case RunStage::Fault:
-            return PanelRun::EndedBad;
-    }
-    return PanelRun::EndedBad;
-}
 
 void setup()
 {
@@ -69,6 +56,16 @@ void setup()
     }
     runLoopInit(g_run, imuPresent, g_haveCal ? &cal : nullptr,
                 PartRange{RUN_PART_FIRST, RUN_PART_LAST});
+
+    // The maps kept from an earlier run. Nothing uses them yet (#66); the run saves its own at the
+    // finish.
+    const EepromPort eeprom = eepromAvrPort();
+    const StoreStatus stored = storeCheck(eeprom);
+    runLoopSetStore(g_run, eeprom, stored);
+    Serial.print(F("store: map A "));
+    Serial.print(stored.mapA ? F("kept") : F("none"));
+    Serial.print(F(", map B "));
+    Serial.println(stored.mapB >= 0 ? F("kept") : F("none"));
     if (!imuPresent) {
         Serial.println(F("run: no gyro, will not start"));
     } else {
@@ -91,6 +88,26 @@ static void readSensors(RobotState &state)
     state.usValid = ultrasonicValidMask();
 }
 
+// One line when a map save begins and one when it ends: how long it took and how many bytes it
+// wrote (the save time is a robot measurement, #54).
+static void logSave(uint32_t nowMs)
+{
+    static bool wasBusy = false;
+    static uint32_t beganMs = 0;
+    const bool busy = runSaveBusy(g_run.save);
+    if (busy && !wasBusy) {
+        beganMs = nowMs;
+        Serial.println(F("store: saving the maps"));
+    } else if (!busy && wasBusy) {
+        Serial.print(runSaveFailed(g_run.save) ? F("store: save FAILED after ")
+                                               : F("store: saved in "));
+        Serial.print(nowMs - beganMs);
+        Serial.print(F(" ms, bytes written "));
+        Serial.println(g_run.save.writer.written);
+    }
+    wasBusy = busy;
+}
+
 // The Section A run: perception, mission, then the motors.
 static void runAlgorithm(const RobotState &state)
 {
@@ -100,6 +117,8 @@ static void runAlgorithm(const RobotState &state)
     }
     const PanelMode mode = panelDecode(g_dip);
     panelStartTick(g_start, state.timestampMs, operatorIoStartButton(), mode);
+    // Only an exploring run overwrites the stored maps; a speed run reads them (#66).
+    runSaveArm(g_run.save, mode == PanelMode::Explore);
 
     float headingFixDeg = 0.0f;
     const DriveCommand cmd = runLoopTick(g_run, state, g_start.go, headingFixDeg);
@@ -119,9 +138,10 @@ static void runAlgorithm(const RobotState &state)
     }
 
     telemetryTick(g_run, state, cmd);
+    logSave(state.timestampMs);
 
     PanelView view;
-    view.run = panelRunOf(g_run.mission.stage, g_start.counting);
+    view.run = runLoopPanelRun(g_run, g_start.counting);
     view.mode = mode;
     view.noCalibration = !g_haveCal;
     operatorIoTick(state.timestampMs, view);
@@ -133,6 +153,7 @@ void loop()
     const uint32_t nowMs = millis();
 
     if (!tickDue(nowMs, nextTickMs, CONTROL_LOOP_PERIOD_MS)) {
+        runLoopService(g_run); // a map save, a byte whenever the EEPROM is free
         return;
     }
 
