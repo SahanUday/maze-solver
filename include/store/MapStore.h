@@ -1,0 +1,475 @@
+// ============================================================================
+//  store/MapStore.h  --  the EEPROM layout: the line calibration and both maps, kept between
+//  power-ups. Pure logic, no Arduino.h - testable under env:native.
+//
+//  One layout at fixed addresses, past the old calibration record at address 0, which is read to
+//  move it into the layout and then retired (ADR 0026):
+//
+//    header        magic, layout version                        STORE_HEADER_ADDR
+//    calibration   the IR line calibration                      STORE_CAL_ADDR
+//    map A         Section A's 7x7 map                          STORE_MAP_A_ADDR
+//    map B x 2     Section B's 17x17 map and the run's finish,  STORE_MAP_B_ADDR[0..1]
+//                  in two slots written in turn, newest wins
+//
+//  Each block is its payload then a CRC-16 of it, and the CRC begins with the block's format
+//  version and its id: a block written in another format, or copied to another address, is refused
+//  like a damaged one, and a change to one block's format costs only that block (map B's at the
+//  fold, #75, keeps the calibration). The header's version says where the blocks are. Every value
+//  is written byte by byte, low byte first: never a struct copied whole, whose padding differs
+//  between the AVR and the host.
+//
+//    storeCheck()       which blocks are good
+//    storeRead*()       a block back into the robot's own types, if it is good
+//    storeEncode*()     a block into bytes, to a buffer (StoreWriter.h) or to the EEPROM
+//    storeLoadCalibration()  the calibration at boot, moving the old record into the layout
+//
+//  docs/architecture/modules/storage.md
+// ============================================================================
+
+#pragma once
+
+#include <stdint.h>
+
+#include "Maze.h"
+#include "sense/LineSense.h"
+#include "spec/fixed/Hardware.h"
+#include "spec/fixed/Rules.h"
+#include "store/EepromPort.h"
+
+using StoreMapA = maze::ExplorerT<SECTION_A_SIZE_TILES>;
+using StoreMapB = maze::ExplorerT<SECTION_B_SIZE_TILES>;
+
+constexpr uint16_t STORE_MAGIC = 0x4D53; // "MS"
+// Bumped when a block moves: every block is then refused. Never for a change inside a block.
+constexpr uint8_t STORE_LAYOUT_VERSION = 1;
+// Each block's format: bumped when that block's size or meaning changes, and only it is refused.
+constexpr uint8_t STORE_CAL_FORMAT = 1;
+constexpr uint8_t STORE_MAP_A_FORMAT = 1;
+constexpr uint8_t STORE_MAP_B_FORMAT = 1;
+
+// Ids that seed each block's CRC.
+enum class StoreBlock : uint8_t { Header = 1, Calibration = 2, MapA = 3, MapB0 = 4, MapB1 = 5 };
+
+// Section B's run, kept with its map: the tile the finish was told on and the proved path.
+struct StoredRun {
+    bool finishKnown = false;
+    uint16_t finish = 0; // map B index of the finish tile
+    uint16_t proved = 0; // the proved path's length in tiles; 0 = not proved
+};
+
+// ---- Sizes and addresses
+// -------------------------------------------------------------------------
+constexpr uint16_t STORE_CRC_BYTES = 2;
+constexpr uint16_t STORE_HEADER_PAYLOAD = 3; // magic, version
+constexpr uint16_t STORE_CAL_PAYLOAD = IR_CHANNEL_COUNT * (2 + 2 + 4);
+constexpr uint16_t STORE_MAP_A_PAYLOAD = StoreMapA::kCells + sizeof(StoreMapA::visited);
+constexpr uint16_t STORE_RUN_PAYLOAD = 1 + 2 + 2;
+constexpr uint16_t STORE_MAP_B_PAYLOAD =
+    2 + StoreMapB::kCells + sizeof(StoreMapB::visited) + STORE_RUN_PAYLOAD; // sequence first
+
+constexpr uint16_t STORE_HEADER_BYTES = STORE_HEADER_PAYLOAD + STORE_CRC_BYTES;
+constexpr uint16_t STORE_CAL_BYTES = STORE_CAL_PAYLOAD + STORE_CRC_BYTES;
+constexpr uint16_t STORE_MAP_A_BYTES = STORE_MAP_A_PAYLOAD + STORE_CRC_BYTES;
+constexpr uint16_t STORE_MAP_B_BYTES = STORE_MAP_B_PAYLOAD + STORE_CRC_BYTES;
+
+// The record of the firmware before this layout, at address 0 (AVR layout: no padding).
+constexpr uint16_t STORE_OLD_CAL_ADDR = 0;
+constexpr uint16_t STORE_OLD_CAL_MAGIC = 0x4C43; // "LC"
+constexpr uint16_t STORE_OLD_CAL_BYTES = 2 + STORE_CAL_PAYLOAD + 2;
+
+constexpr uint16_t STORE_HEADER_ADDR = 128;
+constexpr uint16_t STORE_CAL_ADDR = 136;
+constexpr uint16_t STORE_MAP_A_ADDR = 208;
+constexpr uint16_t STORE_MAP_B_ADDR[2] = {272, 608};
+constexpr uint16_t STORE_END = 944;
+
+static_assert(STORE_OLD_CAL_ADDR + STORE_OLD_CAL_BYTES <= STORE_HEADER_ADDR,
+              "the layout must not touch the old calibration record");
+static_assert(STORE_HEADER_ADDR + STORE_HEADER_BYTES <= STORE_CAL_ADDR, "header overlaps");
+static_assert(STORE_CAL_ADDR + STORE_CAL_BYTES <= STORE_MAP_A_ADDR, "calibration overlaps");
+static_assert(STORE_MAP_A_ADDR + STORE_MAP_A_BYTES <= STORE_MAP_B_ADDR[0], "map A overlaps");
+static_assert(STORE_MAP_B_ADDR[0] + STORE_MAP_B_BYTES <= STORE_MAP_B_ADDR[1], "map B overlaps");
+static_assert(STORE_MAP_B_ADDR[1] + STORE_MAP_B_BYTES <= STORE_END, "map B overruns");
+static_assert(STORE_END <= EEPROM_BYTES, "the layout does not fit the EEPROM");
+
+// ---- CRC-16/CCITT-FALSE (polynomial 0x1021, from 0xFFFF)
+// -----------------------------------------
+inline uint16_t storeCrcByte(uint16_t crc, uint8_t b)
+{
+    crc = static_cast<uint16_t>(crc ^ (static_cast<uint16_t>(b) << 8));
+    for (uint8_t i = 0; i < 8; ++i) {
+        crc = (crc & 0x8000u) != 0 ? static_cast<uint16_t>((crc << 1) ^ 0x1021u)
+                                   : static_cast<uint16_t>(crc << 1);
+    }
+    return crc;
+}
+
+inline uint8_t storeBlockFormat(StoreBlock id)
+{
+    switch (id) {
+        case StoreBlock::Header:
+            return STORE_LAYOUT_VERSION;
+        case StoreBlock::Calibration:
+            return STORE_CAL_FORMAT;
+        case StoreBlock::MapA:
+            return STORE_MAP_A_FORMAT;
+        case StoreBlock::MapB0:
+        case StoreBlock::MapB1:
+            return STORE_MAP_B_FORMAT;
+    }
+    return 0;
+}
+
+// The CRC a block's payload starts from: the block's format version and its id.
+inline uint16_t storeCrcSeed(StoreBlock id)
+{
+    return storeCrcByte(storeCrcByte(0xFFFFu, storeBlockFormat(id)), static_cast<uint8_t>(id));
+}
+
+inline StoreBlock storeMapBId(uint8_t slot)
+{
+    return slot == 0 ? StoreBlock::MapB0 : StoreBlock::MapB1;
+}
+
+// Is `a` a later sequence number than `b`? Correct across the wrap from 65535 to 0.
+inline bool storeSeqNewer(uint16_t a, uint16_t b)
+{
+    return static_cast<int16_t>(static_cast<uint16_t>(a - b)) > 0;
+}
+
+// ---- Writing a block
+// -----------------------------------------------------------------------------
+
+// Where encoded bytes go: a buffer (`buf`), or straight to the EEPROM from `addr` on, waiting for
+// each byte (`port`; boot and bench only).
+struct StoreSink {
+    uint8_t *buf = nullptr;
+    const EepromPort *port = nullptr;
+    uint16_t addr = 0;
+    uint16_t n = 0; // bytes put so far
+    uint16_t crc = 0xFFFFu;
+};
+
+inline StoreSink storeSinkToBuffer(uint8_t *buf, StoreBlock id)
+{
+    StoreSink s;
+    s.buf = buf;
+    s.crc = storeCrcSeed(id);
+    return s;
+}
+
+inline StoreSink storeSinkToEeprom(const EepromPort &port, uint16_t addr, StoreBlock id)
+{
+    StoreSink s;
+    s.port = &port;
+    s.addr = addr;
+    s.crc = storeCrcSeed(id);
+    return s;
+}
+
+namespace store_detail
+{
+
+inline void raw(StoreSink &s, uint8_t b)
+{
+    if (s.buf != nullptr) {
+        s.buf[s.n] = b;
+    } else {
+        eepromUpdateBlocking(*s.port, static_cast<uint16_t>(s.addr + s.n), b);
+    }
+    ++s.n;
+}
+
+inline void put8(StoreSink &s, uint8_t b)
+{
+    s.crc = storeCrcByte(s.crc, b);
+    raw(s, b);
+}
+
+inline void put16(StoreSink &s, uint16_t v)
+{
+    put8(s, static_cast<uint8_t>(v));
+    put8(s, static_cast<uint8_t>(v >> 8));
+}
+
+inline void put32(StoreSink &s, uint32_t v)
+{
+    put16(s, static_cast<uint16_t>(v));
+    put16(s, static_cast<uint16_t>(v >> 16));
+}
+
+// The CRC after the payload, low byte first. Returns the bytes put in all.
+inline uint16_t finish(StoreSink &s)
+{
+    const uint16_t crc = s.crc;
+    raw(s, static_cast<uint8_t>(crc));
+    raw(s, static_cast<uint8_t>(crc >> 8));
+    return s.n;
+}
+
+template <uint8_t N> inline void putMap(StoreSink &s, const maze::ExplorerT<N> &m)
+{
+    for (uint16_t i = 0; i < maze::ExplorerT<N>::kCells; ++i) {
+        put8(s, m.cell[i]);
+    }
+    for (uint16_t i = 0; i < sizeof m.visited; ++i) {
+        put8(s, m.visited[i]);
+    }
+}
+
+} // namespace store_detail
+
+inline uint16_t storeEncodeHeader(StoreSink &s)
+{
+    store_detail::put16(s, STORE_MAGIC);
+    store_detail::put8(s, STORE_LAYOUT_VERSION);
+    return store_detail::finish(s);
+}
+
+inline uint16_t storeEncodeCalibration(StoreSink &s, const LineCalibration &cal)
+{
+    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
+        store_detail::put16(s, cal.white[ch]);
+    }
+    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
+        store_detail::put16(s, cal.black[ch]);
+    }
+    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
+        store_detail::put32(s, cal.scale[ch]);
+    }
+    return store_detail::finish(s);
+}
+
+inline uint16_t storeEncodeMapA(StoreSink &s, const StoreMapA &m)
+{
+    store_detail::putMap(s, m);
+    return store_detail::finish(s);
+}
+
+inline uint16_t storeEncodeMapB(StoreSink &s, uint16_t seq, const StoreMapB &m,
+                                const StoredRun &run)
+{
+    store_detail::put16(s, seq);
+    store_detail::putMap(s, m);
+    store_detail::put8(s, run.finishKnown ? 1 : 0);
+    store_detail::put16(s, run.finish);
+    store_detail::put16(s, run.proved);
+    return store_detail::finish(s);
+}
+
+// ---- Reading a block
+// -----------------------------------------------------------------------------
+
+namespace store_detail
+{
+
+struct Source {
+    const EepromPort *port;
+    uint16_t addr;
+};
+
+inline uint8_t get8(Source &src)
+{
+    return src.port->read(src.port->ctx, src.addr++);
+}
+
+inline uint16_t get16(Source &src)
+{
+    const uint8_t lo = get8(src);
+    return static_cast<uint16_t>(lo | (static_cast<uint16_t>(get8(src)) << 8));
+}
+
+inline uint32_t get32(Source &src)
+{
+    const uint16_t lo = get16(src);
+    return lo | (static_cast<uint32_t>(get16(src)) << 16);
+}
+
+// The payload of `len` bytes at `addr` matches the CRC after it.
+inline bool blockGood(const EepromPort &p, uint16_t addr, uint16_t len, StoreBlock id)
+{
+    Source src{&p, addr};
+    uint16_t crc = storeCrcSeed(id);
+    for (uint16_t i = 0; i < len; ++i) {
+        crc = storeCrcByte(crc, get8(src));
+    }
+    return get16(src) == crc;
+}
+
+template <uint8_t N> inline void getMap(Source &src, maze::ExplorerT<N> &m)
+{
+    maze::explorerInit(m);
+    for (uint16_t i = 0; i < maze::ExplorerT<N>::kCells; ++i) {
+        m.cell[i] = get8(src);
+    }
+    for (uint16_t i = 0; i < sizeof m.visited; ++i) {
+        m.visited[i] = get8(src);
+    }
+}
+
+inline bool headerGood(const EepromPort &p)
+{
+    if (!blockGood(p, STORE_HEADER_ADDR, STORE_HEADER_PAYLOAD, StoreBlock::Header)) {
+        return false;
+    }
+    Source src{&p, STORE_HEADER_ADDR};
+    const uint16_t magic = get16(src);
+    return magic == STORE_MAGIC && get8(src) == STORE_LAYOUT_VERSION;
+}
+
+} // namespace store_detail
+
+struct StoreStatus {
+    bool header = false;
+    bool calibration = false;
+    bool mapA = false;
+    int8_t mapB = -1;  // the newest good slot, or -1
+    uint16_t seqB = 0; // its sequence number
+};
+
+// Which blocks are good. Without a good header of this layout version, none is.
+inline StoreStatus storeCheck(const EepromPort &p)
+{
+    StoreStatus st;
+    st.header = store_detail::headerGood(p);
+    if (!st.header) {
+        return st;
+    }
+    st.calibration =
+        store_detail::blockGood(p, STORE_CAL_ADDR, STORE_CAL_PAYLOAD, StoreBlock::Calibration);
+    st.mapA = store_detail::blockGood(p, STORE_MAP_A_ADDR, STORE_MAP_A_PAYLOAD, StoreBlock::MapA);
+    for (uint8_t slot = 0; slot < 2; ++slot) {
+        if (!store_detail::blockGood(p, STORE_MAP_B_ADDR[slot], STORE_MAP_B_PAYLOAD,
+                                     storeMapBId(slot))) {
+            continue;
+        }
+        store_detail::Source src{&p, STORE_MAP_B_ADDR[slot]};
+        const uint16_t seq = store_detail::get16(src);
+        if (st.mapB < 0 || storeSeqNewer(seq, st.seqB)) {
+            st.mapB = static_cast<int8_t>(slot);
+            st.seqB = seq;
+        }
+    }
+    return st;
+}
+
+inline bool storeReadCalibration(const EepromPort &p, LineCalibration &cal)
+{
+    if (!storeCheck(p).calibration) {
+        return false;
+    }
+    store_detail::Source src{&p, STORE_CAL_ADDR};
+    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
+        cal.white[ch] = store_detail::get16(src);
+    }
+    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
+        cal.black[ch] = store_detail::get16(src);
+    }
+    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
+        cal.scale[ch] = store_detail::get32(src);
+    }
+    return true;
+}
+
+inline bool storeReadMapA(const EepromPort &p, StoreMapA &m)
+{
+    if (!storeCheck(p).mapA) {
+        return false;
+    }
+    store_detail::Source src{&p, STORE_MAP_A_ADDR};
+    store_detail::getMap(src, m);
+    return true;
+}
+
+// The newest good map B and its run.
+inline bool storeReadMapB(const EepromPort &p, StoreMapB &m, StoredRun &run)
+{
+    const StoreStatus st = storeCheck(p);
+    if (st.mapB < 0) {
+        return false;
+    }
+    store_detail::Source src{&p, static_cast<uint16_t>(STORE_MAP_B_ADDR[st.mapB] + 2)};
+    store_detail::getMap(src, m);
+    run.finishKnown = store_detail::get8(src) != 0;
+    run.finish = store_detail::get16(src);
+    run.proved = store_detail::get16(src);
+    return true;
+}
+
+// The calibration the firmware kept before this layout: magic "LC", the calibration, and the sum
+// of every byte before the check plus one each. False if missing, damaged or with no usable
+// channel.
+inline bool storeReadOldCalibration(const EepromPort &p, LineCalibration &cal)
+{
+    store_detail::Source src{&p, STORE_OLD_CAL_ADDR};
+    uint16_t sum = 0;
+    for (uint16_t i = 0; i < STORE_OLD_CAL_BYTES - 2; ++i) {
+        sum = static_cast<uint16_t>(sum + store_detail::get8(src) + 1);
+    }
+    if (store_detail::get16(src) != sum) {
+        return false;
+    }
+    src.addr = STORE_OLD_CAL_ADDR;
+    if (store_detail::get16(src) != STORE_OLD_CAL_MAGIC) {
+        return false;
+    }
+    LineCalibration c;
+    bool usable = false;
+    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
+        c.white[ch] = store_detail::get16(src);
+    }
+    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
+        c.black[ch] = store_detail::get16(src);
+    }
+    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
+        c.scale[ch] = store_detail::get32(src);
+        usable = usable || c.scale[ch] != 0;
+    }
+    if (usable) {
+        cal = c;
+    }
+    return usable;
+}
+
+// Writes the header and the calibration, waiting for each byte, then reads them back. Once it
+// reads back right the old record is retired (its magic cleared), so a calibration lost later is
+// seen as none, not replaced by an older one. For boot (the move from the old record) and the
+// bench; never during a run (StoreWriter.h).
+inline bool storeSaveCalibrationBlocking(const EepromPort &p, const LineCalibration &cal)
+{
+    StoreSink h = storeSinkToEeprom(p, STORE_HEADER_ADDR, StoreBlock::Header);
+    storeEncodeHeader(h);
+    StoreSink c = storeSinkToEeprom(p, STORE_CAL_ADDR, StoreBlock::Calibration);
+    storeEncodeCalibration(c, cal);
+    eepromWaitReady(p);
+    LineCalibration back;
+    if (!storeReadCalibration(p, back)) {
+        return false;
+    }
+    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
+        if (back.white[ch] != cal.white[ch] || back.black[ch] != cal.black[ch] ||
+            back.scale[ch] != cal.scale[ch]) {
+            return false;
+        }
+    }
+    eepromUpdateBlocking(p, STORE_OLD_CAL_ADDR, 0x00);
+    eepromUpdateBlocking(p, STORE_OLD_CAL_ADDR + 1, 0x00);
+    eepromWaitReady(p);
+    return true;
+}
+
+// The calibration at boot: the stored block, else the old record moved into the layout and then
+// retired. `migrated` says the move was made and read back; a move cut short leaves the old record
+// for the next boot to try again.
+inline bool storeLoadCalibration(const EepromPort &p, LineCalibration &cal, bool &migrated)
+{
+    migrated = false;
+    if (storeReadCalibration(p, cal)) {
+        return true;
+    }
+    if (!storeReadOldCalibration(p, cal)) {
+        return false;
+    }
+    migrated = storeSaveCalibrationBlocking(p, cal);
+    return true; // the old record is good even if the move failed: the next boot tries again
+}

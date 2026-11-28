@@ -11,6 +11,10 @@ constexpr uint32_t CPU_HZ = 16000000UL;
 constexpr uint16_t CONTROL_LOOP_PERIOD_MS = 10; // 100 Hz, keeps PID dt fixed
 constexpr uint32_t DEBUG_SERIAL_BAUD = 250000;  // exact divisor of 16 MHz
 
+// ---- EEPROM ---------------------------------------------------- [DESIGN] --
+// ATmega2560: 4 KB, one byte written in about 3.4 ms, 100,000 writes a byte.
+constexpr uint16_t EEPROM_BYTES = 4096;
+
 // ---- Motor PWM ------------------------------------------------- [DESIGN] --
 // Fast PWM, ICRn as TOP, clk/1. BTS7960 tolerates up to ~25 kHz; 20 kHz is
 // above audible range. Duty is expressed in timer counts, 0..MOTOR_PWM_TOP.
