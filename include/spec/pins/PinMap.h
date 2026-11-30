@@ -54,19 +54,20 @@ constexpr uint8_t PIN_MOTOR_R_EN = 10;   // PB4
 constexpr uint8_t PIN_MOTOR_R_RPWM = 11; // PB5, OC1A
 constexpr uint8_t PIN_MOTOR_R_LPWM = 12; // PB6, OC1B
 
-// ---- Ultrasonic wall sensors -------------------------------- [PROPOSED] --
+// ---- Ultrasonic wall sensors ----------------------------------- [FIXED] --
 // HC-SR04 x3, front/left/right. Fire one at a time (avoid cross-talk).
 // Trig on PORTC: PC6, PC4, PC2, as routed on the PCB (decisions/0029).
 constexpr uint8_t PIN_US_FRONT_TRIG = 31; // PC6
 constexpr uint8_t PIN_US_LEFT_TRIG = 33;  // PC4
 constexpr uint8_t PIN_US_RIGHT_TRIG = 35; // PC2
 
-// Echo on PORTK: PK2, PK3, PK4 = PCINT18-20, so edges can be timestamped by interrupt.
+// Echo on PORTK: PK2, PK3, PK4 = PCINT18-20, so edges can be timestamped by interrupt. On the PCB
+// the left echo is A12 and the right A11, crossed relative to their triggers (decisions/0029).
 // PORTC has no interrupt capability, so the trigger and echo sides are split.
 // ultrasonic.cpp hand-maps these bits; keep all three on PORTK. See decisions/0007-*.md.
 constexpr uint8_t PIN_US_FRONT_ECHO = 64; // A10, PK2
-constexpr uint8_t PIN_US_LEFT_ECHO = 65;  // A11, PK3
-constexpr uint8_t PIN_US_RIGHT_ECHO = 66; // A12, PK4
+constexpr uint8_t PIN_US_LEFT_ECHO = 66;  // A12, PK4
+constexpr uint8_t PIN_US_RIGHT_ECHO = 65; // A11, PK3
 
 // ---- 8-element IR array ----------------------------------------- [FIXED] --
 // Left to right, D1..D8 -> A0..A7 = ADC0..ADC7 = PF0..PF7. line_sensors drives the ADC
@@ -76,11 +77,11 @@ constexpr uint8_t PIN_IR[8] = {54, 55, 56, 57, 58, 59, 60, 61}; // A0..A7
 // Emitter enable. Pin 36 is PC1. HIGH = emitters on, LOW = off.
 constexpr uint8_t PIN_IR_EMITTER = 36;
 
-// ---- Operator controls -------------------------------------- [PROPOSED] --
+// ---- Operator controls ----------------------------------------- [FIXED] --
 // Physical switches - no reprogramming allowed between trials. Meaning: panel/PanelMode.h.
 constexpr uint8_t PIN_BTN_START = 38;            // PULLUP: pressed = LOW
 constexpr uint8_t PIN_DIP[4] = {40, 42, 44, 46}; // PULLUP: on = LOW; RUN, FAST, CAL, reserved
 
-// ---- Indicators --------------------------------------------- [PROPOSED] --
+// ---- Indicators ------------------------------------------------ [FIXED] --
 constexpr uint8_t PIN_LED_STATUS = 22; // green: mode code, working, ended
 constexpr uint8_t PIN_LED_ERROR = 24;  // red: settings refused, no calibration, ended badly

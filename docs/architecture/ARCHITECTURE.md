@@ -132,7 +132,7 @@ ultrasonic echo path, with the pins moved to the PCB's by
 | A0–A7 | `PF0`–`PF7` | IR array channels, read as one `PINF` |
 | 36 | `PC1` | IR array emitter enable |
 | 31 / 33 / 35 | `PC6` / `PC4` / `PC2` | ultrasonic triggers |
-| A10 / A11 / A12 | `PK2` / `PK3` / `PK4` | ultrasonic echoes |
+| A10 / A12 / A11 | `PK2` / `PK4` / `PK3` | ultrasonic echoes, front / left / right |
 | A8 / A9 | `PK0` / `PK1` | unused (analog inputs) |
 | 19 / 18 | `PD2` / `PD3` | left encoder A / B |
 | 2 / 3 | `PE4` / `PE5` | right encoder A / B |

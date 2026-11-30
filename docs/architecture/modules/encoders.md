@@ -34,6 +34,9 @@ the count rises and falls with direction, reverses cleanly, and the count
 agrees with the pin state on every sample checked (no lost counts at hand
 speed).
 
+On the PCB (2026-11-30, [0029](../decisions/0029-follow-the-pcb-for-the-pin-map.md)): both count
+by hand on the swapped pins; the right needed `ENC_R_INVERT = true`.
+
 Still to check: behaviour at motor speed (no phantom counts with the drivers
 running), counts per revolution (gear ratio and wheel size are unmeasured), and
 which direction is wheel-forward on the assembled robot (`ENC_*_INVERT`).

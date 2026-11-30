@@ -26,14 +26,14 @@ static_assert(PIN_US_FRONT_TRIG == 31, "front trigger must be pin 31 (PC6)");
 static_assert(PIN_US_LEFT_TRIG == 33, "left trigger must be pin 33 (PC4)");
 static_assert(PIN_US_RIGHT_TRIG == 35, "right trigger must be pin 35 (PC2)");
 static_assert(PIN_US_FRONT_ECHO == A10, "front echo must be A10 (PK2, PCINT18)");
-static_assert(PIN_US_LEFT_ECHO == A11, "left echo must be A11 (PK3, PCINT19)");
-static_assert(PIN_US_RIGHT_ECHO == A12, "right echo must be A12 (PK4, PCINT20)");
+static_assert(PIN_US_LEFT_ECHO == A12, "left echo must be A12 (PK4, PCINT20)");
+static_assert(PIN_US_RIGHT_ECHO == A11, "right echo must be A11 (PK3, PCINT19)");
 
 // Trigger pins 31/33/35 on PORTC.
 static constexpr uint8_t kTrigBits[US_SENSOR_COUNT] = {_BV(PC6), _BV(PC4), _BV(PC2)};
 
-// Echo pins A10/A11/A12 on PORTK.
-static constexpr uint8_t kEchoBits[US_SENSOR_COUNT] = {_BV(PK2), _BV(PK3), _BV(PK4)};
+// Echo pins A10/A12/A11 (front/left/right) on PORTK.
+static constexpr uint8_t kEchoBits[US_SENSOR_COUNT] = {_BV(PK2), _BV(PK4), _BV(PK3)};
 
 // Mounting offsets, same order as the Ultrasonic enum.
 static constexpr int16_t kOffsetMm[US_SENSOR_COUNT] = {US_OFFSET_FRONT_MM, US_OFFSET_LEFT_MM,
