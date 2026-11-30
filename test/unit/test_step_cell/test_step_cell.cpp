@@ -28,6 +28,10 @@ struct World {
     float frontDeadMm = 0.0f;   // no front echo when the wall is nearer than this (the dead zone)
     int echoFromTick = 0;       // no front echo before this tick
     uint16_t glitchMm = 40;
+    // Side walls that end or begin: the left wall is there only before leftEndX and from
+    // leftAgainX on; < 0 = no such point.
+    float leftEndX = -1.0f;
+    float leftAgainX = -1.0f;
 };
 
 struct Rig {
@@ -72,7 +76,14 @@ struct Rig {
         if (ticks == world.glitchTick) {
             s.distFrontMm = world.glitchMm;
         }
-        s.distLeftMm = static_cast<uint16_t>(world.leftWall ? HALF - sim.yMm : 400.0f);
+        bool left = world.leftWall;
+        if (world.leftEndX >= 0.0f && sim.distMm >= world.leftEndX &&
+            (world.leftAgainX < 0.0f || sim.distMm < world.leftAgainX)) {
+            left = false;
+        }
+        // Each tick a fresh reading: it wobbles by a millimetre, as an echo does.
+        const float wobble = (ticks % 2 != 0) ? 1.0f : 0.0f;
+        s.distLeftMm = static_cast<uint16_t>((left ? HALF - sim.yMm : 400.0f) + wobble);
         s.distRightMm = static_cast<uint16_t>(world.rightWall ? HALF + sim.yMm : 400.0f);
         return wallView(s, p.wall);
     }
@@ -807,6 +818,90 @@ static void test_a_long_reverse_learns_the_heading_error()
     }
 }
 
+// ---- Tile boundaries from the side walls ------------------------------------------------------
+
+// The edge maths with the sensor on the axle, an ideal beam and no median delay: the boundary is
+// where the reading changed.
+static void exactEdges(Rig &r)
+{
+    r.p.sideForwardMm = 0.0f;
+    r.p.edgeBeamTan = 0.0f;
+    r.p.echoMs = 0.0f;
+    r.p.edge = EdgeParams{200, 290, 2};
+    r.p.edgeGateMm = 70.0f;
+}
+
+static float runToStop(Rig &r, int maxTicks = 1500)
+{
+    MoveStatus st = MoveStatus::Running;
+    for (int i = 0; i < maxTicks && st == MoveStatus::Running; ++i) {
+        st = r.tick();
+    }
+    TEST_ASSERT_EQUAL(asInt(MoveStatus::Done), asInt(st));
+    return r.sim.distMm;
+}
+
+// The tile is longer than planned: its boundary is at 140, not 125, so its centre is at 265.
+static void test_a_side_wall_that_ends_moves_the_centre_onto_the_boundary()
+{
+    Rig r;
+    exactEdges(r);
+    r.world.leftEndX = 140.0f;
+    r.begin();
+    TEST_ASSERT_FLOAT_WITHIN(4.0f, 265.0f, runToStop(r));
+    TEST_ASSERT_EQUAL(1, r.sc.boundaries);
+    TEST_ASSERT_EQUAL(1, stepCellCells(r.sc, r.p, r.sim.feedback()));
+}
+
+// An edge far from where the boundary was expected is something else: the centre stays.
+static void test_an_edge_far_from_the_expected_boundary_is_ignored()
+{
+    Rig r;
+    exactEdges(r);
+    r.world.leftEndX = 40.0f;
+    r.begin();
+    TEST_ASSERT_FLOAT_WITHIN(3.0f, 250.0f, runToStop(r));
+    TEST_ASSERT_EQUAL(0, r.sc.boundaries);
+}
+
+// Through three tiles of 270 mm the boundaries move each centre and teach the tile size, and the
+// cells are still counted three.
+static void test_boundaries_along_a_run_teach_the_tile_size()
+{
+    Rig r;
+    exactEdges(r);
+    r.world.leftEndX = 135.0f;   // the first boundary
+    r.world.leftAgainX = 405.0f; // the second
+    r.begin();
+    MoveStatus st = MoveStatus::Running;
+    int continued = 0;
+    for (int i = 0; i < 3000 && st == MoveStatus::Running; ++i) {
+        st = r.tick();
+        if (r.sc.wallsReady && continued < 2) {
+            stepCellContinue(r.sc, r.p);
+            ++continued;
+        }
+    }
+    TEST_ASSERT_EQUAL(asInt(MoveStatus::Done), asInt(st));
+    TEST_ASSERT_EQUAL(2, r.sc.boundaries);
+    TEST_ASSERT_TRUE(r.sc.pitchEstMm > 250.0f + 0.25f * 20.0f);
+    // The third centre: the second boundary, then one learned tile and a half.
+    const float pitch = r.sc.pitchEstMm;
+    TEST_ASSERT_FLOAT_WITHIN(5.0f, 405.0f + pitch + 0.5f * pitch, r.sim.distMm);
+    TEST_ASSERT_EQUAL(3, stepCellCells(r.sc, r.p, r.sim.feedback()));
+}
+
+// Off, the step plans by the pitch alone, as before.
+static void test_boundaries_can_be_turned_off()
+{
+    Rig r;
+    exactEdges(r);
+    r.p.edgeGateMm = 0.0f;
+    r.world.leftEndX = 140.0f;
+    r.begin();
+    TEST_ASSERT_FLOAT_WITHIN(3.0f, 250.0f, runToStop(r));
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -851,5 +946,9 @@ int main()
     RUN_TEST(test_a_move_that_cannot_start_is_stuck);
     RUN_TEST(test_a_known_open_way_does_not_wait_for_a_front_echo);
     RUN_TEST(test_without_that_knowledge_a_silent_front_blocks_the_move);
+    RUN_TEST(test_a_side_wall_that_ends_moves_the_centre_onto_the_boundary);
+    RUN_TEST(test_an_edge_far_from_the_expected_boundary_is_ignored);
+    RUN_TEST(test_boundaries_along_a_run_teach_the_tile_size);
+    RUN_TEST(test_boundaries_can_be_turned_off);
     return UNITY_END();
 }

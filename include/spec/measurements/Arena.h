@@ -17,8 +17,15 @@ constexpr float WALL_THICKNESS_MM = 9.0f;
 constexpr float CORRIDOR_MIN_MM = 245.0f;
 constexpr float CORRIDOR_MAX_MM = 258.0f;
 
-// ---- Tiles ------------------------------------------------------- [RULES] --
-constexpr uint16_t TILE_PITCH_MM = 250; // centre to centre; held at the mid-evaluation
+// ---- Tile pitch ----------------------------------------------- [MEASURED] --
+// Centre of one tile to the centre of the next: the gap between the walls plus one wall
+// (245 + 9 ... 258 + 9 = 254 ... 267 mm). TILE_PITCH_MM is the middle of that, what the robot
+// expects before it has measured a tile; the step then measures each one from where the side walls
+// end (mission/StepCell.h). The rules' 250 was held at the mid-evaluation.
+constexpr uint16_t TILE_PITCH_MM = 260;
+static_assert(TILE_PITCH_MM >= CORRIDOR_MIN_MM + WALL_THICKNESS_MM &&
+                  TILE_PITCH_MM <= CORRIDOR_MAX_MM + WALL_THICKNESS_MM,
+              "the expected pitch must lie within the measured gap plus one wall");
 constexpr uint16_t WALL_HEIGHT_MM = 100;
 
 // ---- Marker A ------------------------------------------------ [MEASURED] --

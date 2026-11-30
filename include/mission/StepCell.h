@@ -6,7 +6,9 @@
 //  have been voted on and `wallsReady` is up; the caller answers with
 //    stepCellContinue()  roll on through the centre into the next cell, or
 //    nothing             the move stops on the centre.
-//  A wall ahead moves the stop onto the front reading, cancelling odometer drift. The corridor's
+//  The tiles are not one size: where a side wall ends or begins is the boundary of the tile ahead,
+//  and moves its centre there (sense/WallEdge.h); the spacing of those boundaries is the tile size
+//  used where none is seen. A wall ahead moves the stop onto the front reading. The corridor's
 //  direction, measured along the walls, is handed back as a correction to the gyro heading:
 //  stepCellTakeHeadingFix().
 //  A finished move can be driven back a tile at a time: stepCellBeginBack(), stepCellBackStep().
@@ -24,7 +26,9 @@
 #include "spec/measurements/Arena.h"
 #include "spec/tuning/Motion.h"
 #include "spec/tuning/WallFollow.h"
+#include "sense/WallEdge.h"
 #include "sense/WallSense.h"
+#include "spec/measurements/Robot.h"
 
 struct StepCellParams {
     PlanParams plan;
@@ -43,7 +47,17 @@ struct StepCellParams {
     float snapMinDeg = WALL_SNAP_MIN_DEG;
     float snapMaxDeg = WALL_BIAS_MAX_DEG;       // a bigger one is not the gyro frame
     float backMaxOverMm = BACK_OUT_MAX_OVER_MM; // a reverse is at most this much over the pitch
+    // Tile boundaries from the side walls' ends. edgeGateMm = 0 turns them off.
+    EdgeParams edge{EDGE_WALL_MAX_MM, EDGE_OPEN_MIN_MM, EDGE_CONFIRM};
+    float edgeGateMm = EDGE_GATE_MM;
+    float sideForwardMm = US_SIDE_FORWARD_MM; // the side sensors, ahead of the axle
+    float edgeBeamTan = 0.0f;                 // tan(SIDE_EDGE_BEAM_DEG)
+    float sideFaceMm[2] = {US_OFFSET_LEFT_MM, US_OFFSET_RIGHT_MM}; // face out from the centreline
+    float pitchMinMm = TILE_PITCH_MIN_MM;
+    float pitchMaxMm = TILE_PITCH_MAX_MM;
+    float pitchGain = PITCH_LEARN_GAIN;
 };
+static_assert(SIDE_EDGE_BEAM_DEG == 0.0f, "edgeBeamTan holds tan(SIDE_EDGE_BEAM_DEG): update both");
 
 // A sensor that heard no echo all window is reported as a wall (the safe answer) and is not
 // `heard`: its reading says nothing, so a caller that keeps "not heard" apart from "open" uses the
@@ -97,7 +111,22 @@ struct StepCell {
     float trackStartMm = 0.0f;
     uint16_t trackN = 0;
     float trackS = 0.0f, trackY = 0.0f, trackSS = 0.0f, trackSY = 0.0f, trackH = 0.0f;
+    // Tile boundaries. The tile size learned so far (0: none yet, the expected pitch is used); the
+    // cells this move has been planned through; the side walls' edge trackers (left, right); the
+    // last boundary taken this move, and how many were taken.
+    float pitchEstMm = 0.0f;
+    uint8_t cells = 0;
+    SideEdge edges[2];
+    float lastBoundaryMm = 0.0f;
+    bool haveBoundary = false;
+    uint16_t boundaries = 0; // since the explorer began
 };
+
+// The tile size the step plans with: the learned one, or the expected one before any.
+inline float stepCellPitch(const StepCell &sc, const StepCellParams &p)
+{
+    return sc.pitchEstMm > 0.0f ? sc.pitchEstMm : p.pitchMm;
+}
 
 // The per-cell state, cleared on begin and on continue.
 inline void stepCellClearCell(StepCell &sc)
@@ -137,6 +166,10 @@ inline void begin(StepCell &sc, const StepCellParams &p, const MotionFeedback &f
     sc.sameMs = 0;
     step_detail::trackReset(sc);
     sc.lastDistMm = fb.distMm;
+    sc.cells = 1;
+    sideEdgeReset(sc.edges[0]);
+    sideEdgeReset(sc.edges[1]);
+    sc.haveBoundary = false;
 }
 
 } // namespace step_detail
@@ -145,7 +178,7 @@ inline void begin(StepCell &sc, const StepCellParams &p, const MotionFeedback &f
 inline void stepCellBegin(StepCell &sc, const StepCellParams &p, const MotionFeedback &fb,
                           float headingRefDeg)
 {
-    step_detail::begin(sc, p, fb, headingRefDeg, p.pitchMm);
+    step_detail::begin(sc, p, fb, headingRefDeg, stepCellPitch(sc, p));
     sc.originMm = fb.distMm;
 }
 
@@ -155,24 +188,39 @@ inline void stepCellResume(StepCell &sc, const StepCellParams &p, const MotionFe
 {
     const float planned = sc.plannedMm;
     const float origin = sc.originMm;
+    const uint8_t cells = sc.cells;
     step_detail::begin(sc, p, fb, headingRefDeg, planned - fb.distMm);
     sc.originMm = origin;
+    sc.cells = cells;
 }
 
 // The next cell is straight on: roll through this centre and read the cell after it.
 inline void stepCellContinue(StepCell &sc, const StepCellParams &p)
 {
-    straightExtend(sc.straight, p.pitchMm, 0.0f);
-    sc.plannedMm += p.pitchMm;
+    const float pitch = stepCellPitch(sc, p);
+    straightExtend(sc.straight, pitch, 0.0f);
+    sc.plannedMm += pitch;
+    if (sc.cells < 255) {
+        ++sc.cells;
+    }
     stepCellClearCell(sc);
 }
 
-// Whole cells the robot has covered since the move began, from the odometer. After a blocked move
-// that stopped on a wall's stop point this is the cell it is in.
+// Whole cells the robot has covered since the move began: the cells it was planned through, less
+// those whose centre is still half a tile or more ahead (a move that stopped short on a wall's stop
+// point, or was blocked). The planned centres follow the measured boundaries, so a long run on
+// tiles larger or smaller than expected is still counted right.
 inline int stepCellCells(const StepCell &sc, const StepCellParams &p, const MotionFeedback &fb)
 {
-    const float cells = (fb.distMm - sc.originMm) / p.pitchMm;
-    return static_cast<int>(cells + (cells < 0.0f ? -0.5f : 0.5f));
+    const float pitch = stepCellPitch(sc, p);
+    const float behind = (sc.plannedMm - fb.distMm) / pitch; // centres still ahead, in tiles
+    int cells = static_cast<int>(sc.cells);
+    if (behind > 0.5f) {
+        cells -= static_cast<int>(behind + 0.5f);
+    } else if (behind < -0.5f) {
+        cells += static_cast<int>(-behind + 0.5f); // ran on past the planned centre
+    }
+    return cells; // negative once backed up behind where the move began
 }
 
 // Signed distance still to the centre the move was planned to reach.
@@ -257,7 +305,7 @@ inline bool frontLogic(StepCell &sc, const StepCellParams &p, const MotionFeedba
         }
     }
 
-    const float believed = p.pitchMm * 0.5f; // a bigger correction is something else
+    const float believed = stepCellPitch(sc, p) * 0.5f; // a bigger correction is something else
     if (!sc.haveWall) {
         // No pair of echoes agree yet. An echo well clear of the stop point is enough to go on; if
         // not, wait at rest for one, and if none comes the wall is in the dead zone.
@@ -345,6 +393,74 @@ inline void headingSnap(StepCell &sc, const StepCellParams &p, const MotionFeedb
     trackReset(sc);
 }
 
+// A side wall's edge seen: the boundary of the tile the move is driving to, if it lies near where
+// that boundary was expected. The sensor is ahead of the axle and its beam reaches the wall's end
+// before it gets there and after it has passed (by the wall's distance times the beam's tangent),
+// so the boundary, as the odometer has the axle on it, is the edge plus the sensor's lead, less
+// that reach for an end and plus it for a beginning. The tile's centre is then half a tile on; the
+// spacing from the last boundary teaches the tile size.
+inline void takeEdge(StepCell &sc, const StepCellParams &p, int side, const EdgeEvent &ev)
+{
+    const float pitch = stepCellPitch(sc, p);
+    const float face = static_cast<float>(ev.wallMm) - p.sideFaceMm[side];
+    const float reach = (face > 0.0f ? face : 0.0f) * p.edgeBeamTan;
+    const float boundary = ev.distMm + p.sideForwardMm + (ev.rising ? reach : -reach);
+    const float expected = sc.straight.targetMm - 0.5f * pitch;
+    const float off = boundary - expected;
+    if (off > p.edgeGateMm || off < -p.edgeGateMm) {
+        return;
+    }
+    if (sc.haveBoundary) {
+        const float span = boundary - sc.lastBoundaryMm;
+        const float tiles = span / pitch;
+        if (tiles > 0.5f) {
+            const float measured = span / static_cast<float>(static_cast<int>(tiles + 0.5f));
+            if (measured >= p.pitchMinMm && measured <= p.pitchMaxMm) {
+                sc.pitchEstMm = pitch + p.pitchGain * (measured - pitch);
+            }
+        }
+    }
+    if (sc.haveBoundary && boundary - sc.lastBoundaryMm < 0.5f * pitch) {
+        // The other side's edge of the same boundary: average them.
+        const float mean = 0.5f * (boundary + sc.lastBoundaryMm);
+        const float before = sc.straight.targetMm;
+        straightRetarget(sc.straight, before + (mean - sc.lastBoundaryMm), 0.0f, p.plan.accelMmS2);
+        sc.plannedMm += sc.straight.targetMm - before;
+        sc.lastBoundaryMm = mean;
+        return;
+    }
+    const float before = sc.straight.targetMm;
+    straightRetarget(sc.straight, boundary + 0.5f * stepCellPitch(sc, p), 0.0f, p.plan.accelMmS2);
+    sc.plannedMm += sc.straight.targetMm - before;
+    sc.lastBoundaryMm = boundary;
+    sc.haveBoundary = true;
+    if (sc.boundaries < 0xFFFF) {
+        ++sc.boundaries;
+    }
+}
+
+// Watch both side sensors for a wall's edge, while the move runs forward and has not yet decided
+// this cell (later, a boundary would move a centre the walls were read for).
+inline void watchEdges(StepCell &sc, const StepCellParams &p, const MotionFeedback &fb,
+                       const WallView &wv)
+{
+    if (p.edgeGateMm <= 0.0f) {
+        return;
+    }
+    const bool valid[2] = {wv.leftValid, wv.rightValid};
+    const uint16_t mm[2] = {wv.leftMm, wv.rightMm};
+    for (int side = 0; side < 2; ++side) {
+        EdgeEvent ev;
+        if (sideEdgeStep(sc.edges[side], valid[side], mm[side], fb.distMm, p.edge, ev) &&
+            !sc.wallsReady && fb.speedMmS > 0.0f) {
+            // Perception passes a side through the median of its last three echoes, so a change
+            // shows one refresh late: take back the travel of one refresh.
+            ev.distMm -= fb.speedMmS * p.echoMs * 0.001f;
+            takeEdge(sc, p, side, ev);
+        }
+    }
+}
+
 } // namespace step_detail
 
 inline MoveStatus stepCellStep(StepCell &sc, const StepCellParams &p, const MotionFeedback &fb,
@@ -352,6 +468,7 @@ inline MoveStatus stepCellStep(StepCell &sc, const StepCellParams &p, const Moti
 {
     using namespace step_detail;
 
+    watchEdges(sc, p, fb, wv);
     const float remaining = sc.straight.targetMm - fb.distMm;
 
     // Vote while the centre is lead..lead+window ahead; the verdict lands as the window closes.
@@ -394,8 +511,9 @@ inline MoveStatus stepCellStep(StepCell &sc, const StepCellParams &p, const Moti
 inline void stepCellBeginBack(StepCell &sc, const StepCellParams &p, const MotionFeedback &fb,
                               float headingRefDeg, uint8_t tiles)
 {
-    float length = tiles > 0 ? (fb.distMm - sc.originMm) / static_cast<float>(tiles) : p.pitchMm;
-    const float longest = p.pitchMm + p.backMaxOverMm;
+    const float pitch = stepCellPitch(sc, p);
+    float length = tiles > 0 ? (fb.distMm - sc.originMm) / static_cast<float>(tiles) : pitch;
+    const float longest = pitch + p.backMaxOverMm;
     length = length > longest ? longest : length;
     straightBegin(sc.straight, fb, -length, p.cruiseMmS, 0.0f, headingRefDeg);
 }

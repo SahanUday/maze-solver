@@ -359,11 +359,89 @@ static void test_the_section_b_parts_are_built_and_only_the_proof_carries_on_a_m
     TEST_ASSERT_EQUAL(static_cast<int>(MissionFault::BadConfig), static_cast<int>(ms.fault));
 }
 
+// The team's maze is built by hand: each column and row of tiles has its own size. The robot is not
+// told them; it measures each tile's boundaries from where its side walls end. In mazes of 254-267
+// mm tiles (the team's, measured), from every corner: it stops on the finish and proves the true
+// shortest path, without a fault and without leaving the maze.
+static void test_in_a_hand_built_maze_it_finds_the_finish_and_proves_the_path()
+{
+    for (uint32_t layout = 1; layout <= 3; ++layout) {
+        for (int corner = 0; corner < 4; ++corner) {
+            World w;
+            w.arena.layout = world::Layout{254.0f, 267.0f, layout};
+            world::bridgeIn(w, Entry{N, corner, corner & 1, layout});
+            world::startOnEntryTile(w);
+            const int ei = w.floor.originI();
+            const int ej = w.floor.originJ();
+            int fi = 0;
+            int fj = 0;
+            TEST_ASSERT_TRUE(findFinish(w, fi, fj));
+            const mazegen::RandomMaze m =
+                mazegen::randomMaze(static_cast<uint8_t>(N), layout, static_cast<uint8_t>(N));
+
+            MissionManager ms;
+            begin(ms);
+            const MissionParams p = paramsFor(w, Part::BEntry, Part::BProve);
+            const Outcome o = run(w, ms, p, 2 * RUN_TICKS, N);
+            char msg[80];
+            snprintf(msg, sizeof msg, "layout %u corner %d fault %d", static_cast<unsigned>(layout),
+                     corner, static_cast<int>(o.fault));
+            TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionFault::None),
+                                      static_cast<int>(o.fault), msg);
+            TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionPhase::Done),
+                                      static_cast<int>(o.phase), msg);
+            TEST_ASSERT_TRUE_MESSAGE(ms.sectionB.finishKnown, msg);
+            TEST_ASSERT_EQUAL_MESSAGE(
+                mazegen::trueDistance(m, (N - 1 - ej) * N + ei, (N - 1 - fj) * N + fi),
+                ms.sectionB.proved, msg);
+            TEST_ASSERT_FALSE_MESSAGE(o.leftArena, msg);
+            TEST_ASSERT_TRUE_MESSAGE(w.metrics.minNoseMm > model::NOSE_MM - 1.0f, msg);
+            TEST_ASSERT_TRUE_MESSAGE(ms.exploreB.step.boundaries > 0, msg);
+        }
+    }
+}
+
+// Past the measured sizes (tiles 250-272, corridors 241-263): the map is never wrong and every run
+// proves the true path.
+static void test_past_the_measured_sizes_the_map_is_never_wrong()
+{
+    for (uint32_t layout = 1; layout <= 2; ++layout) {
+        for (int corner = 0; corner < 4; ++corner) {
+            World w;
+            w.arena.layout = world::Layout{250.0f, 272.0f, layout};
+            world::bridgeIn(w, Entry{N, corner, corner & 1, layout});
+            world::startOnEntryTile(w);
+            const int ei = w.floor.originI();
+            const int ej = w.floor.originJ();
+            int fi = 0;
+            int fj = 0;
+            TEST_ASSERT_TRUE(findFinish(w, fi, fj));
+            const mazegen::RandomMaze m =
+                mazegen::randomMaze(static_cast<uint8_t>(N), layout, static_cast<uint8_t>(N));
+            MissionManager ms;
+            begin(ms);
+            const Outcome o =
+                run(w, ms, paramsFor(w, Part::BEntry, Part::BProve), 2 * RUN_TICKS, N);
+            char msg[80];
+            snprintf(msg, sizeof msg, "layout %u corner %d fault %d", static_cast<unsigned>(layout),
+                     corner, static_cast<int>(o.fault));
+            TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionFault::None),
+                                      static_cast<int>(o.fault), msg);
+            TEST_ASSERT_EQUAL_MESSAGE(
+                mazegen::trueDistance(m, (N - 1 - ej) * N + ei, (N - 1 - fj) * N + fi),
+                ms.sectionB.proved, msg);
+            TEST_ASSERT_FALSE_MESSAGE(o.leftArena, msg);
+        }
+    }
+}
+
 int main()
 {
     UNITY_BEGIN();
     RUN_TEST(test_it_explores_from_every_entry_to_the_finish_and_stops_on_it);
     RUN_TEST(test_it_proves_the_shortest_path_from_every_entry);
+    RUN_TEST(test_in_a_hand_built_maze_it_finds_the_finish_and_proves_the_path);
+    RUN_TEST(test_past_the_measured_sizes_the_map_is_never_wrong);
     RUN_TEST(test_it_explores_on_its_own_from_a_tile_facing_the_finish);
     RUN_TEST(test_a_gyro_scale_error_is_taken_out_by_the_walls_in_section_b);
     RUN_TEST(test_with_no_finish_source_it_explores_everything_and_proves_nothing);

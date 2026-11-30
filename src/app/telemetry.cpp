@@ -30,11 +30,12 @@ uint16_t exploreTurns(const MissionManager &m)
 // One status line. Columns are named by the `# status` header printed at the start:
 //   t_ms phase fault moves turns flags(1 marker, 2 gap, 4 exiting) dist_mm speed_mm_s heading_deg
 //   us_front us_left us_right(mm, 0 = no echo) floor(0 black 1 white 2 air 3 mixed) line_err_mm
-//   ir0..ir7 duty_left duty_right looks proved white_mm
+//   ir0..ir7 duty_left duty_right looks proved white_mm edges pitch_mm
 // moves and turns are the explorer's of the part running: Section B's in its parts. looks and
 // proved are Section B's proof (edges looked at; path length once proved, else 0). white_mm is how
 // far the IR array has run over white without a break: Section B's finish is told at
-// FINISH_WHITE_MIN_MM.
+// FINISH_WHITE_MIN_MM. edges is how many tile boundaries the step has taken from the side walls'
+// ends, and pitch_mm the tile size it has learned from them (0: none yet).
 void logStatus(const RunLoop &run, const RobotState &state, const DriveCommand &cmd)
 {
     if (RUN_LOG_EVERY_MS == 0) {
@@ -46,7 +47,8 @@ void logStatus(const RunLoop &run, const RobotState &state, const DriveCommand &
     if (!headerPrinted) {
         headerPrinted = true;
         Serial.println(F("# status t_ms,phase,fault,moves,turns,flags,dist,speed,heading,"
-                         "usF,usL,usR,floor,lineErr,ir0..ir7,dutyL,dutyR,looks,proved,white"));
+                         "usF,usL,usR,floor,lineErr,ir0..ir7,dutyL,dutyR,looks,proved,white,"
+                         "edges,pitch"));
     }
     if (nowMs - lastMs < RUN_LOG_EVERY_MS) {
         return;
@@ -96,7 +98,12 @@ void logStatus(const RunLoop &run, const RobotState &state, const DriveCommand &
     Serial.print(',');
     Serial.print(m.sectionB.proved);
     Serial.print(',');
-    Serial.println(static_cast<int>(p.whiteRunMm));
+    Serial.print(static_cast<int>(p.whiteRunMm));
+    const StepCell &step = inSectionB(m) ? m.exploreB.step : m.explore.step;
+    Serial.print(',');
+    Serial.print(step.boundaries);
+    Serial.print(',');
+    Serial.println(static_cast<int>(step.pitchEstMm));
 }
 
 void logPhaseChange(const RunLoop &run)

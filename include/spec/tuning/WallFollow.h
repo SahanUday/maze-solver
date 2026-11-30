@@ -39,20 +39,20 @@ constexpr float BACK_OUT_MAX_OVER_MM = 30.0f;
 
 // ---- Wall sensing ----------------------------------------------- [TUNED] --
 // Readings are the offset-corrected values in RobotState: the front from the axle, the sides from
-// the centreline. A wall reads 117 +-30 mm at the side and a gap 396 mm or more, never "no echo".
-// The front reads true to ~3 mm up to 300 mm and up to 6% short beyond; the wall that ends the
-// cell is 167-197 mm ahead of the axle at the sample point and the next one 350+ mm. Corridor
-// 231-235 mm (left + right of a centred robot).
+// the centreline. Corridors are 245-258 mm between wall faces (Arena.h), so a centred robot is
+// ~126 mm from each wall; a gap reads a tile (~260) farther, never "no echo". The front reads true
+// to ~3 mm up to 300 mm and up to 6% short beyond; the wall that ends the cell is 176-206 mm ahead
+// of the axle at the sample point and the next one 430+ mm.
 constexpr uint16_t WALL_PRESENT_SIDE_MM = 250;  // side reading below this = wall
-constexpr uint16_t WALL_PRESENT_FRONT_MM = 260; // front reading below this = wall (at the sample)
-constexpr uint16_t WALL_CENTER_DIST_MM = 117;   // side reading when centred; one wall only
+constexpr uint16_t WALL_PRESENT_FRONT_MM = 300; // front reading below this = wall (at the sample)
+constexpr uint16_t WALL_CENTER_DIST_MM = 126;   // side reading when centred; one wall only
 // Both walls: |left + right - 2 * centre| above this means one reading is wrong (a corridor
 // measured 231-235 mm; two readings at 3 mm noise). No centring then; the gyro holds the heading.
 constexpr uint16_t WALL_PAIR_TOL_MM = 30;
 // A side sensor whose reading does not change at all for this long is frozen, not a flat wall
 // (the real reading scatters by ~3 mm), so its valid bit is dropped.
 constexpr uint16_t WALL_FROZEN_MS = 400;
-constexpr uint16_t FRONT_STOP_MM = 117; // front reading when stopped at a cell centre
+constexpr uint16_t FRONT_STOP_MM = 126; // front reading when stopped at a cell centre
 // Braking from SEARCH_SPEED_MM_S at ACCEL_MM_S2 takes v^2 / 2a = 22 mm; at 150 mm/s a sensor
 // updates every 60 ms (9 mm), so 30 mm holds about 3 echoes.
 constexpr uint16_t WALL_SAMPLE_LEAD_MM = 50;   // walls are sampled this far before the centre
@@ -72,3 +72,27 @@ constexpr uint16_t FRONT_BLIND_MS = 300;
 // A front reading that does not change over this much travel is frozen: approaching a wall it
 // changes by the distance covered. Not applied at rest, where it repeats (sd 0.0 at 300 mm).
 constexpr float FRONT_FROZEN_MM = 60.0f;
+
+// ---- Tile boundaries -------------------------------------------- [TUNED] --
+// The tiles are not one size (Arena.h), so the step measures where each begins: a side wall that
+// ends or begins is a tile boundary (sense/WallEdge.h). Side readings below EDGE_WALL_MAX_MM are
+// the tile's own wall (~126 centred); above EDGE_OPEN_MIN_MM, open (the next wall over, ~380+);
+// between, the beam is half on a wall's end and says nothing. EDGE_CONFIRM readings of the new kind
+// in a row make an edge (a side refreshes every 60 ms, ~9 mm at the search speed).
+constexpr uint16_t EDGE_WALL_MAX_MM = 200;
+constexpr uint16_t EDGE_OPEN_MIN_MM = 290;
+constexpr uint8_t EDGE_CONFIRM = 2;
+// An edge is believed as the boundary of the tile being driven to only this close to where that
+// boundary was expected: farther, it is something else (a post, a stray echo).
+constexpr float EDGE_GATE_MM = 70.0f;
+// The beam could hear a wall's end before the sensor reaches it and after it has passed: by the
+// wall's distance times the tangent of this angle. Measured on the robot (2026-11-30, 150 mm/s past
+// a one-tile gap): the wall's end and the next wall's start came 253 mm apart, the gap itself
+// (245-258 mm corridors): the edge is heard where it is, no reach either way.
+constexpr float SIDE_EDGE_BEAM_DEG = 0.0f;
+// The tile size learned from boundary to boundary is kept within these, and moved this share of
+// the way to each new measure.
+constexpr float TILE_PITCH_MIN_MM = 240.0f;
+constexpr float TILE_PITCH_MAX_MM = 280.0f;
+constexpr float PITCH_LEARN_GAIN = 0.3f;
+static_assert(EDGE_WALL_MAX_MM < EDGE_OPEN_MIN_MM, "the edge thresholds overlap");

@@ -959,6 +959,25 @@ void tearDown(void)
     seeds::report();
 }
 
+// The team's maze is built by hand (tiles 254-267 mm, each column and row its own size): the photo
+// maze drawn that way, the robot not told. It still stops on the marker with the true map.
+static void test_in_a_hand_built_maze_it_explores_to_the_marker_with_the_true_map()
+{
+    for (uint32_t layout = 1; layout <= 4; ++layout) {
+        World w;
+        w.arena.layout = world::Layout{254.0f, 267.0f, layout};
+        world::photoMaze(w);
+        w.start(3, 0, 1);
+        MissionManager ms;
+        begin(ms);
+        const Outcome o = run(w, ms, stopAtMarker());
+        TEST_ASSERT_EQUAL(static_cast<int>(MissionFault::None), static_cast<int>(o.fault));
+        TEST_ASSERT_EQUAL(static_cast<int>(MissionPhase::Done), static_cast<int>(o.phase));
+        TEST_ASSERT_TRUE(o.tileOffsetMm < 40.0f);
+        TEST_ASSERT_TRUE(mapMatchesTruth(w, ms, 3, 0, 1));
+    }
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -974,6 +993,7 @@ int main()
     RUN_TEST(test_a_stop_no_wall_explains_is_resumed_to_the_centre);
     RUN_TEST(test_dropped_readings_and_stray_echoes_cost_time_not_the_finish);
     RUN_TEST(test_gyro_scale_and_drift_are_taken_out_by_the_walls);
+    RUN_TEST(test_in_a_hand_built_maze_it_explores_to_the_marker_with_the_true_map);
     RUN_TEST(test_every_start_finishes_on_wheels_that_roll_hard);
     RUN_TEST(test_a_gyro_half_a_percent_off_still_finishes_from_every_start);
     RUN_TEST(test_a_step_that_cannot_start_is_a_stuck_step);

@@ -41,7 +41,7 @@ struct Ultrasonics {
     uint8_t valid = 0x07;                             // a bit per module that heard an echo
     // Each module where it sits on the robot, with its beam (beam()); off: a thin ray from the
     // middle of the axle, square to the robot.
-    bool mounted = false;
+    bool mounted = true;
 
     void sample(int slot, uint32_t tMs, const Plant &plant, const Arena &arena,
                 const Faults &faults, Lcg &rng)

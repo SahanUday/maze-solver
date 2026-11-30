@@ -1,7 +1,8 @@
 # wall_sense
 
-Ultrasonic readings to "is there a wall" and a centring trim. Pure logic in `include/sense/WallSense.h`,
-tested by `test/unit/test_wall_sense/`. The readings come from [ultrasonic](ultrasonic.md) through
+Ultrasonic readings to "is there a wall", a centring trim, and where a side wall begins or ends. Pure
+logic in `include/sense/WallSense.h` and `include/sense/WallEdge.h`, tested by
+`test/unit/test_wall_sense/`. The readings come from [ultrasonic](ultrasonic.md) through
 `RobotState`.
 
 ## Interface
@@ -19,6 +20,11 @@ tested by `test/unit/test_wall_sense/`. The readings come from [ultrasonic](ultr
 - `wallSteerReset(steer)` - forget the filter and the learned bias.
 - `wallSteerShiftFrame(steer, deltaDeg)` - the caller moved the heading frame (`headingSet`): keep
   the bias anchored to it.
+- `sideEdgeStep(edge, valid, mm, distMm, params, ev)` (`WallEdge.h`) - one tick of one side sensor;
+  true when a wall has ended or begun, with `ev` the odometer position (half way between the last
+  reading of the old kind and the first of the new), whether it began, and the wall's reading.
+  `EdgeParams`: `wallMaxMm`, `openMinMm`, `confirm` (`EDGE_*` in `spec/tuning/WallFollow.h`).
+  The step turns edges into tile boundaries ([step_cell](step_cell.md)).
 
 ## How it works
 
@@ -47,6 +53,11 @@ gyro holds the heading.
 
 A sensor with no echo is neither wall nor open: its distance is stale and never used. A caller that
 has to decide treats it as a wall.
+
+**Edges.** Only a fresh side reading counts (one that differs from the last: the sensor holds its
+value between refreshes). It is a wall under `wallMaxMm`, open over `openMinMm`, and says nothing in
+between (the beam half on a wall's end). `confirm` readings of the new kind in a row make an edge, so
+one stray echo does not.
 
 ## Invariants
 

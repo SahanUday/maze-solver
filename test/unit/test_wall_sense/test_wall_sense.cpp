@@ -1,10 +1,11 @@
 // ============================================================================
-//  test_wall_sense.cpp  --  wallView(), wallCenterError(), wallSteerTrim() tests. No hardware
-//  needed.
+//  test_wall_sense.cpp  --  wallView(), wallCenterError(), wallSteerTrim() and sideEdgeStep()
+//  tests. No hardware needed.
 // ============================================================================
 
 #include <unity.h>
 
+#include "sense/WallEdge.h"
 #include "sense/WallSense.h"
 #include "spec/tuning/WallFollow.h"
 
@@ -385,6 +386,89 @@ static void test_reset()
     TEST_ASSERT_FALSE(w.anchored);
 }
 
+// ---- sideEdgeStep: where a side wall begins or ends ------------------------------------------
+
+static EdgeParams edgeParams()
+{
+    EdgeParams p;
+    p.wallMaxMm = 200;
+    p.openMinMm = 290;
+    p.confirm = 2;
+    return p;
+}
+
+// Feed a side reading every 10 mm of travel (each one fresh: it differs by a millimetre).
+struct EdgeRun {
+    SideEdge e;
+    EdgeEvent ev;
+    int events = 0;
+    float dist = 0.0f;
+    uint16_t jitter = 0;
+
+    void feed(uint16_t mm, int n, bool valid = true)
+    {
+        for (int k = 0; k < n; ++k) {
+            dist += 10.0f;
+            jitter ^= 1u;
+            EdgeEvent got;
+            if (sideEdgeStep(e, valid, static_cast<uint16_t>(mm + jitter), dist, edgeParams(),
+                             got)) {
+                ev = got;
+                ++events;
+            }
+        }
+    }
+};
+
+static void test_a_wall_that_ends_is_an_edge_half_way_between_the_readings()
+{
+    EdgeRun r;
+    r.feed(125, 10); // wall up to 100 mm
+    r.feed(400, 3);  // open from 110: confirmed on the second open reading
+    TEST_ASSERT_EQUAL(1, r.events);
+    TEST_ASSERT_FALSE(r.ev.rising);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 105.0f, r.ev.distMm);
+    TEST_ASSERT_UINT16_WITHIN(1, 125, r.ev.wallMm);
+}
+
+static void test_a_wall_that_begins_is_a_rising_edge()
+{
+    EdgeRun r;
+    r.feed(420, 5);
+    r.feed(130, 4);
+    TEST_ASSERT_EQUAL(1, r.events);
+    TEST_ASSERT_TRUE(r.ev.rising);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 55.0f, r.ev.distMm);
+    TEST_ASSERT_UINT16_WITHIN(1, 130, r.ev.wallMm);
+}
+
+// One stray reading is not an edge; nor is the beam half on a wall's end (between the thresholds).
+static void test_a_stray_or_an_in_between_reading_is_no_edge()
+{
+    EdgeRun r;
+    r.feed(125, 5);
+    r.feed(400, 1);
+    r.feed(125, 5);
+    r.feed(250, 4);
+    r.feed(125, 3);
+    TEST_ASSERT_EQUAL(0, r.events);
+}
+
+// A reading that does not change is the sensor holding its last echo, not a new one; no echo says
+// nothing.
+static void test_only_fresh_valid_readings_count()
+{
+    SideEdge e;
+    EdgeEvent ev;
+    const EdgeParams p = edgeParams();
+    TEST_ASSERT_FALSE(sideEdgeStep(e, true, 125, 0.0f, p, ev));
+    TEST_ASSERT_FALSE(sideEdgeStep(e, true, 400, 10.0f, p, ev));
+    TEST_ASSERT_FALSE(sideEdgeStep(e, true, 400, 20.0f, p, ev)); // the same echo held
+    TEST_ASSERT_FALSE(sideEdgeStep(e, false, 401, 30.0f, p, ev));
+    TEST_ASSERT_TRUE(sideEdgeStep(e, true, 401, 40.0f, p, ev));
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 5.0f, ev.distMm);
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -417,5 +501,9 @@ int main()
     RUN_TEST(test_a_turn_drops_the_bias_by_itself);
     RUN_TEST(test_the_heading_comparison_wraps_at_180);
     RUN_TEST(test_reset);
+    RUN_TEST(test_a_wall_that_ends_is_an_edge_half_way_between_the_readings);
+    RUN_TEST(test_a_wall_that_begins_is_a_rising_edge);
+    RUN_TEST(test_a_stray_or_an_in_between_reading_is_no_edge);
+    RUN_TEST(test_only_fresh_valid_readings_count);
     return UNITY_END();
 }
