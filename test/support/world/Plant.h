@@ -33,7 +33,7 @@ struct Plant {
     double sustainRight = 1.0;
     ClearanceCache clearance;
     // Whether walls stop the outline (off: only the nose stops at a wall ahead, as before).
-    bool outline = false;
+    bool outline = true;
     uint32_t contactMs = 0; // time spent with the outline against a wall
     int contactPoint = -1;  // the outline point of the latest contact (model::OUTLINE)
 

@@ -388,6 +388,38 @@ inline float mapHeadingRef(const MissionManager &ms)
     return cellExplorerHeadingRef(ms.explore);
 }
 
+// A pivot of the explorer the running part uses stalled the motors: a corner pushing on a wall. The
+// motors are cut for this tick, as for any stall, and the explorer creeps clear and turns again
+// instead of the run ending (cellExplorerTurnJammed). Stall: not such a pivot; StuckTurn: its
+// retries are used; None: it will try again.
+template <uint8_t N>
+inline MissionFault turnStall(CellExplorerT<N> &ce, const CellExplorerParams &p,
+                              const MotionFeedback &fb)
+{
+    if (ce.phase != ExplorePhase::Turn || ce.freeing) {
+        return MissionFault::Stall;
+    }
+    return cellExplorerTurnJammed(ce, p, fb) ? MissionFault::None : MissionFault::StuckTurn;
+}
+
+inline MissionFault explorerTurnStall(MissionManager &ms, const MissionParams &p,
+                                      const MotionFeedback &fb)
+{
+    switch (ms.part) {
+        case Part::AExplore:
+        case Part::AProve:
+            return turnStall(ms.explore, p, fb);
+        case Part::BExplore:
+        case Part::BProve:
+            return turnStall(ms.exploreB, p, fb);
+        case Part::AExit:
+        case Part::Line:
+        case Part::BEntry:
+            break;
+    }
+    return MissionFault::Stall;
+}
+
 inline DriveCommand tick(MissionManager &ms, const MissionParams &p, const Perception &pc)
 {
     const MotionFeedback &fb = pc.motion;
@@ -457,7 +489,12 @@ inline DriveCommand tick(MissionManager &ms, const MissionParams &p, const Perce
 
     const MotionOutput out = motionControlStep(ms.control, p.control, target, fb, p.dtMs);
     if (ms.control.stalled) {
-        missionFail(ms, MissionFault::Stall);
+        const MissionFault f = target.pivot ? explorerTurnStall(ms, p, fb) : MissionFault::Stall;
+        if (f == MissionFault::None) {
+            motionControlReset(ms.control);
+            return DriveCommand{};
+        }
+        missionFail(ms, f);
         return DriveCommand{};
     }
     cmd.left = out.left;

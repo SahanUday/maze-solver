@@ -15,6 +15,12 @@ constexpr uint8_t SECTION_A_FRONT_TRIES = 4; // senses of an unheard front: then
 constexpr uint8_t SECTION_A_RESCANS = 3;     // map forgotten and explored again (Maze.h)
 constexpr uint8_t SECTION_A_RESUMES = 3;     // stops no wall explains, carried on to the centre
 constexpr uint8_t SECTION_A_TURN_RETRIES = 3;
+// A pivot that jams has a corner against a wall. Before each retry the robot creeps this far along
+// the heading it has reached: part way round, a rear corner (110 mm from the axle, the farthest
+// point) presses on the wall behind or on the side away from the turn, and forward moves it off
+// both. On the last retry it backs twice as far instead, for a front corner (96-99 mm). Not a cure:
+// a robot that stopped well off the centre still jams (the host world frees ~20 mm, not 24).
+constexpr float SECTION_A_TURN_FREE_MM = 15.0f;
 constexpr uint8_t SECTION_A_MAX_BLOCKED = 20; // blocked steps in a run before it gives up
 // A step that makes no progress (a stiction stop short of its target) this close to the target,
 // standing still, is taken as arrived instead of a fault.
