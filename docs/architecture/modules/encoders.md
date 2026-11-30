@@ -3,7 +3,8 @@
 JGA25-370 quadrature encoders, 4x decoded. Code: `src/hal/encoders.{h,cpp}`,
 pure decode in `include/sense/Quadrature.h`. Decisions:
 [0002](../decisions/0002-drive-and-sensing-hardware-allocation.md),
-[0003](../decisions/0003-four-x-quadrature-decoding.md).
+[0003](../decisions/0003-four-x-quadrature-decoding.md),
+[0029](../decisions/0029-follow-the-pcb-for-the-pin-map.md).
 
 ## Interface
 
@@ -13,7 +14,8 @@ pure decode in `include/sense/Quadrature.h`. Decisions:
 
 ## How it works
 
-Left = D2/D3 (INT4/INT5), right = D19/D18 (INT2/INT3), A on the lower port bit.
+Left = D19/D18 (INT2/INT3), right = D2/D3 (INT4/INT5), A on the lower port bit
+([0029](../decisions/0029-follow-the-pcb-for-the-pin-map.md): the PCB's headers).
 All four vectors do the same thing: snapshot the motor's port bits as
 `(B<<1)|A`, add `quadratureDelta(lastState, state)` to the count, store the new
 state. `+` means A leads B; `ENC_L_INVERT` / `ENC_R_INVERT` flip it per side.
