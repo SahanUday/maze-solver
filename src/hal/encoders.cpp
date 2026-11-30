@@ -16,8 +16,8 @@
 #include "spec/pins/PinMap.h"
 
 // The register code below is hand-mapped to these pins.
-static_assert(PIN_ENC_L_A == 2 && PIN_ENC_L_B == 3, "left encoder must be PE4/PE5 (INT4/INT5)");
-static_assert(PIN_ENC_R_A == 19 && PIN_ENC_R_B == 18, "right encoder must be PD2/PD3 (INT2/INT3)");
+static_assert(PIN_ENC_L_A == 19 && PIN_ENC_L_B == 18, "left encoder must be PD2/PD3 (INT2/INT3)");
+static_assert(PIN_ENC_R_A == 2 && PIN_ENC_R_B == 3, "right encoder must be PE4/PE5 (INT4/INT5)");
 
 static volatile int32_t g_countL = 0;
 static volatile int32_t g_countR = 0;
@@ -27,11 +27,11 @@ static volatile uint8_t g_stateR = 0;
 // (B << 1) | A
 static inline uint8_t readStateL()
 {
-    return (PINE >> PE4) & 3;
+    return (PIND >> PD2) & 3;
 }
 static inline uint8_t readStateR()
 {
-    return (PIND >> PD2) & 3;
+    return (PINE >> PE4) & 3;
 }
 
 static inline void stepLeft()
@@ -50,19 +50,19 @@ static inline void stepRight()
     g_stateR = s;
 }
 
-ISR(INT4_vect)
-{
-    stepLeft();
-}
-ISR(INT5_vect)
-{
-    stepLeft();
-}
 ISR(INT2_vect)
+{
+    stepLeft();
+}
+ISR(INT3_vect)
+{
+    stepLeft();
+}
+ISR(INT4_vect)
 {
     stepRight();
 }
-ISR(INT3_vect)
+ISR(INT5_vect)
 {
     stepRight();
 }
