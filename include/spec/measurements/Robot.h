@@ -15,9 +15,12 @@
 constexpr bool MOTOR_L_INVERT = true;
 constexpr bool MOTOR_R_INVERT = false;
 constexpr bool ENC_L_INVERT = false;
-constexpr bool ENC_R_INVERT = false;
+constexpr bool ENC_R_INVERT = true;
 // Measured 2026-10-13 on the compact chassis, wheels free, duty 300 for 800 ms: each wheel rolled
 // forward and its own encoder rose (left +1155, right +1154; both together +1173 / +1154).
+// 2026-11-30, on the PCB (decisions/0029): turned forward by hand, the left count rose (+725) and
+// the right fell (-1768) - the PCB lands the right encoder's A and B the other way round - so the
+// right side is inverted. The motor polarity is not re-checked yet.
 
 // ---- Wheel / drivetrain geometry ----------------------------- [MEASURED] --
 constexpr uint16_t WHEEL_DIAMETER_MM = 65; // ruler, rolled circumference / pi
