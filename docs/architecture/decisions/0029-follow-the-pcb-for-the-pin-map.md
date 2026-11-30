@@ -49,7 +49,9 @@ read-modify-write because `PC1` is the IR emitter, and the echoes stay on `PORTK
 
 - `ENC_R_INVERT` becomes `true`. Turned forward by hand, the left count rose (+725) and the right
   fell (-1768): the PCB lands the right encoder's A and B the other way round. `ENC_L_INVERT` stays
-  `false`. The motor polarity (`MOTOR_*_INVERT`) is not re-checked yet.
+  `false`. After the fix the right counted +2011 forward. The motors were re-checked with the
+  wheels lifted (duty 300 for 800 ms): left +1294 / -1278, right +1207 / -1230 forward / reverse,
+  so `MOTOR_*_INVERT` stand, and the right LPWM wire and both EN bridges work.
 - The PCB has two routing gaps that are fixed with wire, not code: the right motor's LPWM (header
   pin 2) has a jumper wire to D12, and each driver's `R_EN` and `L_EN` are bridged on the header so
   the single EN pin (D8 left, D10 right) reaches both.
