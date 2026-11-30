@@ -1,8 +1,10 @@
-// The robot's body in the arena: two wheels with stiction, a pose, and the wall that stops the
-// nose.
+// The robot's body in the arena: two wheels with stiction, a pose, the wall that stops the nose,
+// and its outline, which no wall may enter: touching one holds the robot where it is while the
+// wheels slip (the encoders count on).
 #pragma once
 
 #include <math.h>
+#include <stdint.h>
 
 #include "../../model/Chassis.h"
 #include "Angles.h"
@@ -30,6 +32,10 @@ struct Plant {
     double sustain = model::KEEP_ROLLING_DUTY;
     double sustainRight = 1.0;
     ClearanceCache clearance;
+    // Whether walls stop the outline (off: only the nose stops at a wall ahead, as before).
+    bool outline = false;
+    uint32_t contactMs = 0; // time spent with the outline against a wall
+    int contactPoint = -1;  // the outline point of the latest contact (model::OUTLINE)
 
     float headingRad() const
     {
@@ -59,9 +65,40 @@ struct Plant {
                ray(arena, static_cast<float>(yawDeg)) <= nose;
     }
 
+    // Whether the outline at this pose enters one of the walls `near`.
+    static bool touches(const Arena &arena, double px, double py, double yaw, const int *near,
+                        int count)
+    {
+        if (count == 0) {
+            return false;
+        }
+        const float c = static_cast<float>(cos(yaw * DEG_TO_RAD));
+        const float s = static_cast<float>(sin(yaw * DEG_TO_RAD));
+        int k = 0;
+        for (const model::OutlinePoint &o : model::OUTLINE) {
+            const float wx = static_cast<float>(px) + o.ahead * c - o.left * s;
+            const float wy = static_cast<float>(py) + o.ahead * s + o.left * c;
+            if (arena.insideWall(wx, wy, near, count)) {
+                lastTouch() = k;
+                return true;
+            }
+            ++k;
+        }
+        return false;
+    }
+    static int &lastTouch()
+    {
+        static int k = -1;
+        return k;
+    }
+
     // One control tick of `cmd`.
     void step(const DriveCommand &cmd, const Arena &arena)
     {
+        int near[16];
+        const int nearCount = outline ? arena.near(static_cast<float>(x), static_cast<float>(y),
+                                                   model::OUTLINE_REACH_MM + 20.0f, near, 16)
+                                      : 0;
         const double duty[2] = {cmd.enable ? static_cast<double>(cmd.left) : 0.0,
                                 cmd.enable ? static_cast<double>(cmd.right) : 0.0};
         const double kL = model::WHEEL_DUTY_PER_MM_S;
@@ -83,11 +120,33 @@ struct Plant {
                 pos[w] += v[w] * STEP_S;
             }
             yawRateDps = (v[1] - v[0]) / TRACK_WIDTH_MM * RAD_TO_DEG;
-            yawDeg += yawRateDps * STEP_S;
+            const double nYaw = yawDeg + yawRateDps * STEP_S;
             const double mid = 0.5 * (v[0] + v[1]);
-            const double a = yawDeg * DEG_TO_RAD;
-            x += mid * cos(a) * STEP_S;
-            y += mid * sin(a) * STEP_S;
+            const double a = nYaw * DEG_TO_RAD;
+            const double nx = x + mid * cos(a) * STEP_S;
+            const double ny = y + mid * sin(a) * STEP_S;
+            if (touches(arena, nx, ny, nYaw, near, nearCount) &&
+                !touches(arena, x, y, yawDeg, near, nearCount)) {
+                ++contactMs;
+                contactPoint = lastTouch();
+                yawRateDps = 0.0;
+                // The wall stops the turning; the robot may still roll along its heading, if that
+                // takes it no closer. Otherwise the pose holds and the wheels slip.
+                const double ha = yawDeg * DEG_TO_RAD;
+                const double tx = x + mid * cos(ha) * STEP_S;
+                const double ty = y + mid * sin(ha) * STEP_S;
+                if (!touches(arena, tx, ty, yawDeg, near, nearCount)) {
+                    x = tx;
+                    y = ty;
+                }
+                continue;
+            }
+            if (touches(arena, nx, ny, nYaw, near, nearCount)) {
+                ++contactMs; // already in contact (placed there): let it move out
+            }
+            yawDeg = nYaw;
+            x = nx;
+            y = ny;
         }
     }
 };

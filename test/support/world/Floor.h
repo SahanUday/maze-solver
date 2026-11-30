@@ -240,14 +240,16 @@ struct Floor {
         return frame.at(px, py).along;
     }
 
-    // The tile the frame's origin lies on.
+    // The tile the frame's origin lies on (set with the frame).
+    int tileI = 0;
+    int tileJ = 0;
     int originI() const
     {
-        return static_cast<int>(lroundf(frame.x / PITCH));
+        return tileI;
     }
     int originJ() const
     {
-        return static_cast<int>(lroundf(frame.y / PITCH));
+        return tileJ;
     }
 };
 

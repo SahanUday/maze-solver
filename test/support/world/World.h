@@ -93,18 +93,18 @@ struct World {
 
     int cellI() const
     {
-        return static_cast<int>(lroundf(static_cast<float>(plant.x) / PITCH));
+        return arena.colOf(static_cast<float>(plant.x));
     }
     int cellJ() const
     {
-        return static_cast<int>(lroundf(static_cast<float>(plant.y) / PITCH));
+        return arena.rowOf(static_cast<float>(plant.y));
     }
 
     // Place the robot on tile (i, j) facing `facing` quarter turns counter-clockwise from east, off
     // by `offX`, `offY` mm and `offYaw` deg, and boot it.
     void start(int i, int j, int facing, float offX = 0.0f, float offY = 0.0f, float offYaw = 0.0f)
     {
-        place(PITCH * i + offX, PITCH * j + offY, 90.0 * facing + offYaw);
+        place(arena.cx(i) + offX, arena.cy(j) + offY, 90.0 * facing + offYaw);
         metrics.begin(i, j);
         boot();
     }

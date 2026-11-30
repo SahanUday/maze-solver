@@ -199,6 +199,14 @@ The world reads `spec/measurements/` and `spec/fixed/` for what the firmware als
 fact about the robot. Every value is tagged like the spec; `<<TBD HARDWARE>>` stand-ins are listed
 by `scripts/list-tbds.sh`. A number lives in one place.
 
+It can be built like the team's maze, not an ideal one: each column and row of tiles its own width
+(`Arena::layout`, set before the preset; a regular grid by default), 9 mm walls, each sonar where it
+sits on the robot with a 15 degree beam that only hears a face met within 5 degrees of square on, as
+the robot's do (`Ultrasonics::mounted`), and the robot's outline from the CAD, which a wall stops while
+the wheels slip and the encoders count on (`Plant::outline`, `Plant::contactMs`). The sonars and the
+outline are off unless a test turns them on. Tile positions come from `Arena::cx()`/`cy()`, never
+`PITCH * i`.
+
 One master seed replays a run (`World::seed`), and a failing seeded test prints it. Using the world,
 checking a change to it with the fingerprint, and replaying a seed: [`test/README.md`](../test/README.md).
 

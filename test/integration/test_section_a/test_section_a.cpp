@@ -258,7 +258,7 @@ static void corridorToTheExit(World &w)
         a.side(i, 3, 3) = true; // the corridor is row 3
     }
     a.build();
-    w.floor = world::bridgeOutFloor(3, 3, 0);
+    w.floor = world::bridgeOutFloor(w.arena, 3, 3, 0);
 }
 
 static void test_a_straight_corridor_to_the_exit_is_driven_down_from_every_start()
@@ -672,7 +672,7 @@ static void test_an_exit_to_the_side_is_turned_to_and_driven_out()
             a.side(i, 3, 3) = i == 3 && exitSide == 1 ? false : true;
         }
         a.build();
-        w.floor = world::bridgeOutFloor(3, 3, 1);
+        w.floor = world::bridgeOutFloor(w.arena, 3, 3, 1);
         w.start(0, 3, 0); // along the corridor; the tile ahead ends in a wall to the east
         MissionManager ms;
         begin(ms);

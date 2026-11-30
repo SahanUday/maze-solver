@@ -39,6 +39,9 @@ struct Ultrasonics {
 
     uint16_t held[US_SENSOR_COUNT] = {600, 117, 117}; // front, left, right
     uint8_t valid = 0x07;                             // a bit per module that heard an echo
+    // Each module where it sits on the robot, with its beam (beam()); off: a thin ray from the
+    // middle of the axle, square to the robot.
+    bool mounted = false;
 
     void sample(int slot, uint32_t tMs, const Plant &plant, const Arena &arena,
                 const Faults &faults, Lcg &rng)
@@ -48,9 +51,10 @@ struct Ultrasonics {
             return;
         }
         valid = static_cast<uint8_t>(valid | (1u << slot));
-        const float yaw = static_cast<float>(plant.yawDeg);
-        const float angle = yaw + (slot == 0 ? 0.0f : (slot == 1 ? 90.0f : -90.0f));
-        const float d = plant.ray(arena, angle);
+        const float d =
+            mounted ? beam(slot, plant, arena)
+                    : plant.ray(arena, static_cast<float>(plant.yawDeg) +
+                                           (slot == 0 ? 0.0f : (slot == 1 ? 90.0f : -90.0f)));
         if (slot == 0 && (d - US_OFFSET_FRONT_MM < model::US_DEAD_ZONE_MM || d > RANGE_CAP_MM)) {
             valid = static_cast<uint8_t>(valid & ~1u); // the dead zone, or out of range
             return;
@@ -63,6 +67,42 @@ struct Ultrasonics {
             mm = 30.0f + rng.u() * 70.0f;
         }
         held[slot] = static_cast<uint16_t>(mm < 0.0f ? 0.0f : mm);
+    }
+
+    // What module `slot` hears, as the firmware's offset-corrected reading: the front from the
+    // axle, a side from the centreline. The module sits where it is on the robot (the front's face
+    // on the centreline US_OFFSET_FRONT_MM ahead of the axle; a side's face its offset out from the
+    // centreline, US_SIDE_FORWARD_MM ahead) and hears the nearest face its beam meets square
+    // enough on; the reading adds the face's offset back to the distance along that ray.
+    static float beam(int slot, const Plant &plant, const Arena &arena)
+    {
+        const float yaw = static_cast<float>(plant.yawDeg) * 3.14159265f / 180.0f;
+        const float fx = cosf(yaw);
+        const float fy = sinf(yaw);
+        float along = US_OFFSET_FRONT_MM;
+        float out = 0.0f;
+        float axis = 0.0f;
+        float offset = US_OFFSET_FRONT_MM;
+        if (slot != 0) {
+            along = US_SIDE_FORWARD_MM;
+            offset = static_cast<float>(slot == 1 ? US_OFFSET_LEFT_MM : US_OFFSET_RIGHT_MM);
+            out = slot == 1 ? offset : -offset;
+            axis = slot == 1 ? 90.0f : -90.0f;
+        }
+        const float ox = static_cast<float>(plant.x) + along * fx - out * fy;
+        const float oy = static_cast<float>(plant.y) + along * fy + out * fx;
+        float best = FAR_MM;
+        for (int r = 0; r < model::US_BEAM_RAYS; ++r) {
+            const float spread =
+                model::US_BEAM_RAYS > 1
+                    ? -model::US_BEAM_HALF_DEG + 2.0f * model::US_BEAM_HALF_DEG * r /
+                                                     static_cast<float>(model::US_BEAM_RAYS - 1)
+                    : 0.0f;
+            const float a = yaw + (axis + spread) * 3.14159265f / 180.0f;
+            const float t = arena.echo(ox, oy, cosf(a), sinf(a), model::US_ECHO_MAX_INCIDENCE_DEG);
+            best = t < best ? t : best;
+        }
+        return best >= FAR_MM ? FAR_MM : best + offset;
     }
 };
 

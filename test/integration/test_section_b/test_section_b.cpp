@@ -57,9 +57,11 @@ struct Outcome {
 // The robot's centre outside the maze's tiles: out through the bridge's opening.
 static bool outsideTheMaze(const World &w, int size)
 {
-    const double lo = -world::PITCH / 2 - 20.0;
-    const double hi = world::PITCH * (size - 1) + world::PITCH / 2 + 20.0;
-    return w.plant.x < lo || w.plant.x > hi || w.plant.y < lo || w.plant.y > hi;
+    const double x0 = w.arena.lx[0] - 20.0;
+    const double x1 = w.arena.lx[size] + 20.0;
+    const double y0 = w.arena.ly[0] - 20.0;
+    const double y1 = w.arena.ly[size] + 20.0;
+    return w.plant.x < x0 || w.plant.x > x1 || w.plant.y < y0 || w.plant.y > y1;
 }
 
 static Outcome run(World &w, MissionManager &ms, const MissionParams &p,
@@ -91,7 +93,7 @@ static bool findFinish(const World &w, int &fi, int &fj, int size = N)
 {
     for (int j = 0; j < size; ++j) {
         for (int i = 0; i < size; ++i) {
-            if (w.floor.surfaceAt(world::PITCH * i, world::PITCH * j) == world::Surface::Finish) {
+            if (w.floor.surfaceAt(w.arena.cx(i), w.arena.cy(j)) == world::Surface::Finish) {
                 fi = i;
                 fj = j;
                 return true;
@@ -103,8 +105,8 @@ static bool findFinish(const World &w, int &fi, int &fj, int size = N)
 
 static float offsetFromTileMm(const World &w, int i, int j)
 {
-    const float dx = static_cast<float>(w.plant.x) - world::PITCH * i;
-    const float dy = static_cast<float>(w.plant.y) - world::PITCH * j;
+    const float dx = static_cast<float>(w.plant.x) - w.arena.cx(i);
+    const float dy = static_cast<float>(w.plant.y) - w.arena.cy(j);
     return sqrtf(dx * dx + dy * dy);
 }
 
