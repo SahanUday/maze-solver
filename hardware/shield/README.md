@@ -28,7 +28,12 @@ Open `MazeSolver.kicad_pro` in KiCad 10. Every other footprint is from KiCad's s
 ## Connectors
 
 The pin order is printed on the board next to each header. Pin numbers are the firmware's
-([`PinMap.h`](../../include/spec/pins/PinMap.h)).
+([`PinMap.h`](../../include/spec/pins/PinMap.h)) as it was before
+[decisions/0029](../../docs/architecture/decisions/0029-follow-the-pcb-for-the-pin-map.md). The robot
+is built on a hand-routed board instead, and `PinMap.h` now follows that board. This design differs
+from it on the encoders (left/right swapped), the sonar triggers (30/32/34, now 31/33/35) and side
+echoes (A11/A12, now A12/A11), the DIP switch (40-43, now 40/42/44/46) and the LEDs (26/27, now
+22/24). A new revision of this board takes those pins.
 
 | Header | Board label | Pins, pin 1 first | Mega pins |
 |---|---|---|---|
