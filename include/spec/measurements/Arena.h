@@ -9,13 +9,17 @@
 
 #include <stdint.h>
 
-// ---- Tiles and walls -------------------------------------------- [RULES] --
+// ---- Walls and corridors -------------------------------------- [MEASURED] --
+// The team's maze, by ruler (2026-11-27). It is built by hand, so no two tiles are quite the same.
+//   WALL_THICKNESS_MM   one wall board: 8-10 mm
+//   CORRIDOR_*_MM       the gap between two facing walls, inside face to inside face: 245-258 mm
+constexpr float WALL_THICKNESS_MM = 9.0f;
+constexpr float CORRIDOR_MIN_MM = 245.0f;
+constexpr float CORRIDOR_MAX_MM = 258.0f;
+
+// ---- Tiles ------------------------------------------------------- [RULES] --
 constexpr uint16_t TILE_PITCH_MM = 250; // centre to centre; held at the mid-evaluation
 constexpr uint16_t WALL_HEIGHT_MM = 100;
-
-// ---- Wall thickness ------------------------------------ <<TBD HARDWARE>> --
-// Tape-measure it (#54): the sensors' 231-235 mm corridor on a 250 mm pitch implies 15-19 mm.
-constexpr float WALL_THICKNESS_MM = 17.0f;
 
 // ---- Marker A ------------------------------------------------ [MEASURED] --
 // Section A, before the bridge-out: a white frame around a black box, sizes along the path (three
