@@ -109,6 +109,8 @@ Before ordering:
 1. Print the board at 100 % and lay it on a Mega: the headers, holes and the USB end must line up.
 2. Check SW4's datasheet: 100 mA or more.
 3. Get the instructor's approval for the added controls (rules, p. 7).
+4. Re-route the board to the pins in `PinMap.h` (decisions/0029) first. This board still routes the
+   earlier map, so ordering `fab/` as it stands gives a shield the firmware does not match.
 
 ## Changing the board
 
