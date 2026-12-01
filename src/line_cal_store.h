@@ -3,7 +3,7 @@
 //
 //  Lighting on the day is not the lighting in the lab, and the robot cannot be
 //  reprogrammed at the arena, so the calibration is kept in EEPROM and read back on
-//  every start. It lives in the store's layout (store/MapStore.h, ADR 0026); this is
+//  every start. It lives in the store's layout (store/MapStore.h, ADR 0030); this is
 //  the calibration's own way in, for main.cpp and the bench firmware.
 // ============================================================================
 

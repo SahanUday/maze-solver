@@ -1,4 +1,4 @@
-# 0026: One EEPROM layout for the calibration and the maps, saved without stopping the run
+# 0030: One EEPROM layout for the calibration and the maps, saved without stopping the run
 
 - **Status:** Accepted
 - **Date:** 2026-11-28

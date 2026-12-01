@@ -25,7 +25,7 @@ should cover them all, with the same boot messages, status line, phase lines and
   every tick of the mission is identical before and after.
 - `RunLoop` and `Perception` start handling (#52).
 - The mission manager and the part model (INT-01): the start now lives in `RunStart` and `MissionManager`.
-- The EEPROM layout (#63, [0026](architecture/decisions/0026-one-eeprom-layout-for-the-calibration-and-the-maps.md)):
+- The EEPROM layout (#63, [0030](architecture/decisions/0030-one-eeprom-layout-for-the-calibration-and-the-maps.md)):
   the first boot moves the stored calibration into it (`store: line calibration moved into the layout`)
   and the line is followed as before; a power cycle keeps it (T10). The save time (#54) can be measured
   only once Section B reaches its finish on the robot.

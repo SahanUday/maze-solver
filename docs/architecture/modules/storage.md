@@ -6,7 +6,7 @@ and `include/mission/RunSave.h`; the robot's EEPROM in `src/app/eeprom_avr.h`; t
 way in for `main.cpp` and the bench firmware in `src/line_cal_store.*`. Tests in `test/unit/test_store/`,
 `test/unit/test_run_save/`, `test/integration/test_run_loop/` and `test/integration/test_section_b/`,
 against a fake EEPROM (`test/support/FakeEeprom.h`). Why it is built this way:
-[0026](../decisions/0026-one-eeprom-layout-for-the-calibration-and-the-maps.md).
+[0030](../decisions/0030-one-eeprom-layout-for-the-calibration-and-the-maps.md).
 
 ## The layout
 

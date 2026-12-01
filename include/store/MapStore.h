@@ -3,7 +3,7 @@
 //  power-ups. Pure logic, no Arduino.h - testable under env:native.
 //
 //  One layout at fixed addresses, past the old calibration record at address 0, which is read to
-//  move it into the layout and then retired (ADR 0026):
+//  move it into the layout and then retired (ADR 0030):
 //
 //    header        magic, layout version                        STORE_HEADER_ADDR
 //    calibration   the IR line calibration                      STORE_CAL_ADDR

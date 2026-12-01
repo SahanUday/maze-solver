@@ -11,7 +11,7 @@
 //  Map B goes to the slot not holding the newest good copy, so a save cut by a power-off leaves the
 //  one before it. Only in a run that may overwrite the maps (explore mode, `armed`). The writing is
 //  spread over ticks (StoreWriter.h): runSaveService() moves it on, and can be called between ticks
-//  too. ADR 0026, docs/architecture/modules/storage.md
+//  too. ADR 0030, docs/architecture/modules/storage.md
 // ============================================================================
 
 #pragma once
