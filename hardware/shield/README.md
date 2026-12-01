@@ -6,7 +6,14 @@ labelled header, plus the operator panel (START, MODE DIP, two LEDs), a RESET bu
 (the shield) and [ADR 0024](../../docs/architecture/decisions/0024-the-mega-5v-on-its-own-switch.md)
 (the Mega's 5 V switch and the motor pull-downs).
 
-**Status:** designed 2026-11-26. Not yet made or tested.
+**Status:** designed 2026-11-26; the boards are printed.
+
+> **The printed labels do not match the robot's wiring.** The shield was routed for the pin map before
+> [decisions/0029](../../docs/architecture/decisions/0029-follow-the-pcb-for-the-pin-map.md). The
+> robot is wired on a hand-routed board, and `PinMap.h` follows that wiring: **the robot's wiring is
+> the reference, and the firmware does not change to match this shield.** The signals that differ are
+> in the table under [Connectors](#connectors). Nothing here is re-routed: fitting this shield means
+> moving those signals, or a new revision that takes the `PinMap.h` pins.
 
 ## Files
 
@@ -34,6 +41,14 @@ is built on a hand-routed board instead, and `PinMap.h` now follows that board. 
 from it on the encoders (left/right swapped), the sonar triggers (30/32/34, now 31/33/35) and side
 echoes (A11/A12, now A12/A11), the DIP switch (40-43, now 40/42/44/46) and the LEDs (26/27, now
 22/24). A new revision of this board takes those pins.
+
+| Signal | Printed on this shield | Robot wiring (`PinMap.h`, the reference) |
+|---|---|---|
+| Left / right encoder | D2, D3 / D19, D18 | D19, D18 / D2, D3 |
+| Sonar triggers front / left / right | 30 / 32 / 34 | 31 / 33 / 35 |
+| Side echoes left / right | A11 / A12 | A12 / A11 |
+| DIP switch 1-4 | 40-43 | 40 / 42 / 44 / 46 |
+| Status / error LED | 26 / 27 | 22 / 24 |
 
 | Header | Board label | Pins, pin 1 first | Mega pins |
 |---|---|---|---|
@@ -109,8 +124,8 @@ Before ordering:
 1. Print the board at 100 % and lay it on a Mega: the headers, holes and the USB end must line up.
 2. Check SW4's datasheet: 100 mA or more.
 3. Get the instructor's approval for the added controls (rules, p. 7).
-4. Re-route the board to the pins in `PinMap.h` (decisions/0029) first. This board still routes the
-   earlier map, so ordering `fab/` as it stands gives a shield the firmware does not match.
+4. Remember the printed labels differ from the robot's wiring (see the note at the top). A new
+   order of `fab/` as it stands has the same mismatch: re-route to the `PinMap.h` pins first.
 
 ## Changing the board
 

@@ -175,9 +175,10 @@ echo pins, and `PINK` then reads 0 for them.
 ### The shield PCB
 
 A shield that plugs onto the Mega routes the panel, a reset button and every pin
-([`hardware/shield/`](../../hardware/shield/README.md), designed, not yet made), but on the map
+([`hardware/shield/`](../../hardware/shield/README.md), designed, boards printed), but on the map
 before [`decisions/0029`](decisions/0029-follow-the-pcb-for-the-pin-map.md). The robot is built on a
-hand-routed board with the pins above; a new shield revision takes them.
+hand-routed board with the pins above, and that wiring is the reference: the printed shield is not
+re-routed to match it, and a new shield revision would take those pins.
 Reasoning: [`decisions/0023`](decisions/0023-shield-pcb-for-the-mega.md).
 
 Power is split in two. `+5V` from the buck feeds the sensors, encoders and
