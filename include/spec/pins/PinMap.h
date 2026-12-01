@@ -29,10 +29,12 @@
 // JGA25-370 Hall quadrature, 4x decoded on all four transitions. Each motor's A/B sit
 // on one AVR port with A on the LOWER bit, so one PINx read yields (B<<1)|A.
 // "+" = A leads B; flip per side with ENC_*_INVERT in spec/measurements/Robot.h.
-constexpr uint8_t PIN_ENC_L_A = 2;  // PE4, INT4
-constexpr uint8_t PIN_ENC_L_B = 3;  // PE5, INT5
-constexpr uint8_t PIN_ENC_R_A = 19; // PD2, INT2
-constexpr uint8_t PIN_ENC_R_B = 18; // PD3, INT3
+// Left and right sit the other way round from decisions/0002: on the PCB the left
+// encoder's cable reaches the D18/D19 header (decisions/0029).
+constexpr uint8_t PIN_ENC_L_A = 19; // PD2, INT2
+constexpr uint8_t PIN_ENC_L_B = 18; // PD3, INT3
+constexpr uint8_t PIN_ENC_R_A = 2;  // PE4, INT4
+constexpr uint8_t PIN_ENC_R_B = 3;  // PE5, INT5
 
 // ---- I2C bus (MPU-6050 IMU) ----------------------------------- [FIXED] --
 // The bus itself is driven by Wire.h, not by our register code. imu.cpp still
@@ -52,19 +54,20 @@ constexpr uint8_t PIN_MOTOR_R_EN = 10;   // PB4
 constexpr uint8_t PIN_MOTOR_R_RPWM = 11; // PB5, OC1A
 constexpr uint8_t PIN_MOTOR_R_LPWM = 12; // PB6, OC1B
 
-// ---- Ultrasonic wall sensors -------------------------------- [PROPOSED] --
+// ---- Ultrasonic wall sensors ----------------------------------- [FIXED] --
 // HC-SR04 x3, front/left/right. Fire one at a time (avoid cross-talk).
-// Trig on PORTC: PC7, PC5, PC3.
-constexpr uint8_t PIN_US_FRONT_TRIG = 30;
-constexpr uint8_t PIN_US_LEFT_TRIG = 32;
-constexpr uint8_t PIN_US_RIGHT_TRIG = 34;
+// Trig on PORTC: PC6, PC4, PC2, as routed on the PCB (decisions/0029).
+constexpr uint8_t PIN_US_FRONT_TRIG = 31; // PC6
+constexpr uint8_t PIN_US_LEFT_TRIG = 33;  // PC4
+constexpr uint8_t PIN_US_RIGHT_TRIG = 35; // PC2
 
-// Echo on PORTK: PK2, PK3, PK4 = PCINT18-20, so edges can be timestamped by interrupt.
+// Echo on PORTK: PK2, PK3, PK4 = PCINT18-20, so edges can be timestamped by interrupt. On the PCB
+// the left echo is A12 and the right A11, crossed relative to their triggers (decisions/0029).
 // PORTC has no interrupt capability, so the trigger and echo sides are split.
 // ultrasonic.cpp hand-maps these bits; keep all three on PORTK. See decisions/0007-*.md.
 constexpr uint8_t PIN_US_FRONT_ECHO = 64; // A10, PK2
-constexpr uint8_t PIN_US_LEFT_ECHO = 65;  // A11, PK3
-constexpr uint8_t PIN_US_RIGHT_ECHO = 66; // A12, PK4
+constexpr uint8_t PIN_US_LEFT_ECHO = 66;  // A12, PK4
+constexpr uint8_t PIN_US_RIGHT_ECHO = 65; // A11, PK3
 
 // ---- 8-element IR array ----------------------------------------- [FIXED] --
 // Left to right, D1..D8 -> A0..A7 = ADC0..ADC7 = PF0..PF7. line_sensors drives the ADC
@@ -74,11 +77,11 @@ constexpr uint8_t PIN_IR[8] = {54, 55, 56, 57, 58, 59, 60, 61}; // A0..A7
 // Emitter enable. Pin 36 is PC1. HIGH = emitters on, LOW = off.
 constexpr uint8_t PIN_IR_EMITTER = 36;
 
-// ---- Operator controls -------------------------------------- [PROPOSED] --
+// ---- Operator controls ----------------------------------------- [FIXED] --
 // Physical switches - no reprogramming allowed between trials. Meaning: panel/PanelMode.h.
 constexpr uint8_t PIN_BTN_START = 38;            // PULLUP: pressed = LOW
-constexpr uint8_t PIN_DIP[4] = {40, 41, 42, 43}; // PULLUP: on = LOW; RUN, FAST, CAL, reserved
+constexpr uint8_t PIN_DIP[4] = {40, 42, 44, 46}; // PULLUP: on = LOW; RUN, FAST, CAL, reserved
 
-// ---- Indicators --------------------------------------------- [PROPOSED] --
-constexpr uint8_t PIN_LED_STATUS = 26; // green: mode code, working, ended
-constexpr uint8_t PIN_LED_ERROR = 27;  // red: settings refused, no calibration, ended badly
+// ---- Indicators ------------------------------------------------ [FIXED] --
+constexpr uint8_t PIN_LED_STATUS = 22; // green: mode code, working, ended
+constexpr uint8_t PIN_LED_ERROR = 24;  // red: settings refused, no calibration, ended badly

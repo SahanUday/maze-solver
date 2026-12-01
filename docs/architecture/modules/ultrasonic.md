@@ -15,9 +15,9 @@ Non-blocking HAL driver for the front/left/right wall sensors. Reasoning:
 
 | Sensor | TRIG | Port | ECHO | Port |
 |---|---|---|---|---|
-| Front | 30 | `PC7` | **A10** | `PK2` |
-| Left | 32 | `PC5` | **A11** | `PK3` |
-| Right | 34 | `PC3` | **A12** | `PK4` |
+| Front | 31 | `PC6` | **A10** | `PK2` |
+| Left | 33 | `PC4` | **A12** | `PK4` |
+| Right | 35 | `PC2` | **A11** | `PK3` |
 
 Echo is on **PORT K, not PORT C**. Port C has no interrupt capability on the
 ATmega2560 — no external interrupt and no pin-change interrupt — so echo timing

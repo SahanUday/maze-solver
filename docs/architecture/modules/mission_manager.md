@@ -27,7 +27,7 @@ owns the one motion controller they feed ([motion_control](motion_control.md)).
 - `MissionParams`, `missionParams()` - the part range, the explorer's and the marker exit's
   parameters, the controller gains and the line follower's, every one at its `spec/` value. The caller
   may set `parts`, `wallsOnly` and `finish`, the stop source of Section B's exploring (`FinishSource`;
-  none by default).
+  the robot's white-run detector by default, [section_b](section_b.md)).
 - `missionReset(ms)`, `missionFail(ms, code)` - the caller fails a run for a precondition it found
   missing (`NoImu`).
 - `missionTick(ms, params, perception, go)` - one tick of a run: the start, then the parts.
