@@ -1,8 +1,9 @@
 // ============================================================================
 //  test_section_b.cpp  --  Section B's mission (BEntry, BExplore, BProve) in the host world's
 //  Section B preset: a 9x9 maze from the seeded generator, the entry corner tile with marker B on
-//  it, and a white finish tile the robot does not know about. The stop source plugged in reads that
-//  tile; the real detector is #69. The entry is put at every corner and either wall opening.
+//  it, and a white finish tile the robot does not know about, in its black tape edge. The robot's
+//  own detector finds it (missionParams(): the white run under the IR array), from the simulated IR
+//  readings. The entry is put at every corner and either wall opening.
 // ============================================================================
 
 #include <stdio.h>
@@ -30,21 +31,12 @@ void tearDown(void)
     seeds::report();
 }
 
-// The stop source of these tests: the robot's centre is over the world's finish tile.
-static bool onFinishTile(const void *ctx, const Perception &)
-{
-    const World &w = *static_cast<const World *>(ctx);
-    return w.floor.surfaceAt(static_cast<float>(w.plant.x), static_cast<float>(w.plant.y)) ==
-           world::Surface::Finish;
-}
-
-static MissionParams paramsFor(const World &w, Part first, Part last)
+// The robot's parameters, its finish detector among them, over `first` to `last`.
+static MissionParams paramsFor(const World &, Part first, Part last)
 {
     MissionParams p = missionParams();
     p.parts.first = first;
     p.parts.last = last;
-    p.finish.told = onFinishTile;
-    p.finish.ctx = &w;
     return p;
 }
 
@@ -290,6 +282,7 @@ static void test_with_no_finish_source_it_explores_everything_and_proves_nothing
         MissionParams p = missionParams();
         p.parts.first = Part::BEntry;
         p.parts.last = Part::BProve;
+        p.finish = FinishSource{};
         const Outcome o = run(w, ms, p, RUN_TICKS, 3);
         TEST_ASSERT_EQUAL(static_cast<int>(MissionPhase::Done), static_cast<int>(o.phase));
         TEST_ASSERT_EQUAL(static_cast<int>(MissionFault::None), static_cast<int>(o.fault));
@@ -364,6 +357,35 @@ static void test_the_section_b_parts_are_built_and_only_the_proof_carries_on_a_m
     TEST_ASSERT_EQUAL(static_cast<int>(MissionFault::BadConfig), static_cast<int>(ms.fault));
 }
 
+// A white run that began before BEntry (the line's white board under the array at the hand-over,
+// the robot standing still so a break in it never ends) is not the finish tile's. Without arming,
+// a run of 80 mm or more told the finish on the first step, on a tile next to the entry. 60 mm
+// is under the threshold and must not matter either way.
+static void test_a_white_run_carried_in_from_before_the_entry_is_not_the_finish()
+{
+    for (const float carriedMm : {60.0f, 150.0f}) {
+        for (const uint32_t seed : {1u, 2u}) {
+            for (int corner = 0; corner < 4; ++corner) {
+                World w;
+                world::bridgeIn(w, Entry{N, corner, 0, seed});
+                world::startOnEntryTile(w);
+                int fi = 0;
+                int fj = 0;
+                TEST_ASSERT_TRUE(findFinish(w, fi, fj));
+                w.pc.white.on = true;
+                w.pc.white.startMm = w.pc.odo.distMm - carriedMm;
+                MissionManager ms;
+                begin(ms);
+                const MissionParams p = paramsFor(w, Part::BEntry, Part::BExplore);
+                const Outcome o = run(w, ms, p);
+                TEST_ASSERT_EQUAL(static_cast<int>(MissionPhase::Done), static_cast<int>(o.phase));
+                TEST_ASSERT_EQUAL(fi, w.cellI());
+                TEST_ASSERT_EQUAL(fj, w.cellJ());
+            }
+        }
+    }
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -375,5 +397,6 @@ int main()
     RUN_TEST(test_a_finish_that_is_never_told_ends_in_no_route);
     RUN_TEST(test_a_turn_that_cannot_move_is_a_stuck_turn_in_section_b_too);
     RUN_TEST(test_the_section_b_parts_are_built_and_only_the_proof_carries_on_a_map);
+    RUN_TEST(test_a_white_run_carried_in_from_before_the_entry_is_not_the_finish);
     return UNITY_END();
 }

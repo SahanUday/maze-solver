@@ -1,7 +1,7 @@
 # floor_pattern
 
-What the IR array sees as the robot drives out of the maze: the approach marker and the gap before the
-ramp. Pure logic in `include/sense/FloorPattern.h`, tested by `test/unit/test_floor_pattern/`. It sits on the
+What the IR array sees as the robot drives: the approach marker and the gap before the ramp on the way
+out of Section A's maze, and the white of Section B's finish tile. Pure logic in `include/sense/FloorPattern.h`, tested by `test/unit/test_floor_pattern/`. It sits on the
 line view ([line_view](line_view.md)) and takes the odometer position of the array's sensing line.
 
 ## Interface
@@ -10,6 +10,9 @@ line view ([line_view](line_view.md)) and takes the odometer position of the arr
   `Air` means nothing is under the array: at least `airChannels` channels read `airCounts` or more.
 - `floorPatternStep(f, seen, distMm, params, centreMm)` - feed one sweep per tick; returns `PatternEvent::None`,
   `Marker` (with `centreMm`, the middle of the marker's black box) or `Gap`.
+- `whiteRunStep(r, seen, distMm, glitchMm)` - feed one sweep to a `WhiteRun`; returns how far the array
+  has run over white without a break, 0 off white. Perception keeps one (`Perception::whiteRunMm`) and
+  Section B's finish detector reads it ([section_b](section_b.md)). `whiteRunReset(r)` forgets it.
 - `PatternParams` - the frame and centre windows, the minimum gap, and the glitch length. Values in
   `spec/tuning/FloorPattern.h`: the windows of each marker (`MARKER_A_FRAME_MIN/MAX_MM`,
   `MARKER_A_CENTRE_MIN/MAX_MM`; marker B has its own set), `GAP_MIN_MM`, `FLOOR_GLITCH_MM`,
@@ -31,11 +34,19 @@ The gap is air for at least `gapMinMm`, reported once per run. The array reads 1
 over the gap. The black floor reads 976 to 1013 and the black tape up to 1023 on the few channels it covers, so
 air needs most of the array saturated at once; the margin is a few counts.
 
+**The white run** starts on the first White sweep and grows with the odometer. Any other class, Mixed
+included, is a break; one shorter than `glitchMm` of travel (`FINISH_GLITCH_MM`, 10 mm), either way, is
+bridged and the run goes on, a longer one ends it. While a break is pending the run reports the white up to
+it. Backing up shortens the run; behind where the white began, it ends. A turn in place does not move
+the odometer, so it neither grows nor ends the run. The finish tile gives about 215 mm of white; marker
+B's frames 36.5 mm each, split by its black box ([0026](../decisions/0026-finish-on-a-long-white-run.md)).
+
 ## Invariants
 
 - Both events fire once per run of the class that produced them.
 - `centreMm` is in the same coordinates as `distMm`.
 - `airCounts == 0` turns `Air` off.
+- The white run is 0 whenever the run is off, and never negative.
 
 ## Status
 
@@ -45,3 +56,7 @@ the axle, so a robot stopping on the tile's centre has only ~27 mm of it. The ma
 ([marker_exit](marker_exit.md)) feeds `Marker`; `Gap` and `BridgeHandover` (in `MarkerExit.h`) take the
 mission from the approach to the line follower; `floorPatternMarkerPending` accepts a marker the robot stopped a little short of. The gap detection's margin is a few counts, measured on one
 floor and one lighting.
+
+The white run: host tests (6) on the finish tile as measured (tape edge, one Mixed sweep, 215 mm of
+white), marker frames at the longest their window allows, bridged and ending breaks, Mixed and air as
+breaks, and backing up. The readings it rests on: 2026-11-27, one practice tile, the arena's lighting.

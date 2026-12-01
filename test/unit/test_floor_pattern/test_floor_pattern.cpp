@@ -1,5 +1,6 @@
 // ============================================================================
-//  test_floor_pattern.cpp  --  classifyFloor() and the marker / gap detector. No hardware needed.
+//  test_floor_pattern.cpp  --  classifyFloor(), the marker / gap detector and the white run that
+//  finds Section B's finish. No hardware needed.
 //  The proportions are the ones measured on the robot's marker: white ~36, black ~118, white ~37
 //  mm.
 // ============================================================================
@@ -9,6 +10,7 @@
 #include "mission/MarkerExit.h"
 #include "sense/FloorPattern.h"
 #include "spec/fixed/Hardware.h"
+#include "spec/tuning/FloorPattern.h"
 
 static PatternParams params()
 {
@@ -339,6 +341,105 @@ static void test_nothing_is_pending_before_the_far_frame_or_on_a_bare_floor()
     TEST_ASSERT_FALSE(floorPatternMarkerPending(g, p, 10.0f, centre));
 }
 
+// ---- WhiteRun: Section B's finish -------------------------------------------------
+
+struct WhiteResult {
+    float longestMm = 0.0f;
+    float reachedAtMm = -1.0f; // where the run first reached `ruleMm`; -1 never
+    float lastMm = 0.0f;       // the run at the end of the path
+};
+
+// Drive the white run along `segs`, one sweep per millimetre (backwards for a negative length).
+static WhiteResult whiteRun(const Seg *segs, int n, float ruleMm = FINISH_WHITE_MIN_MM,
+                            float glitchMm = FINISH_GLITCH_MM)
+{
+    WhiteRun r;
+    whiteRunReset(r);
+    WhiteResult out;
+    float pos = 0.0f;
+    for (int i = 0; i < n; ++i) {
+        const float step = segs[i].lengthMm < 0.0f ? -1.0f : 1.0f;
+        const float len = segs[i].lengthMm < 0.0f ? -segs[i].lengthMm : segs[i].lengthMm;
+        for (float x = 0.0f; x < len; x += 1.0f) {
+            pos += step;
+            const float run = whiteRunStep(r, segs[i].cls, pos, glitchMm);
+            if (run > out.longestMm) {
+                out.longestMm = run;
+            }
+            if (out.reachedAtMm < 0.0f && run >= ruleMm) {
+                out.reachedAtMm = pos;
+            }
+            out.lastMm = run;
+        }
+    }
+    return out;
+}
+
+// The tile as measured: the floor, its tape edge, a Mixed sweep at the white's edge, 215 mm of
+// white. The rule is met FINISH_WHITE_MIN_MM after the white began; past it the run ends.
+static void test_the_finish_tile_meets_the_rule_a_rule_length_into_its_white()
+{
+    const Seg segs[] = {{B, 100}, {B, 17}, {X, 2}, {W, FINISH_WHITE_MM}, {B, 17}, {B, 50}};
+    const WhiteResult r = whiteRun(segs, 6);
+    TEST_ASSERT_FLOAT_WITHIN(2.0f, 119.0f + FINISH_WHITE_MIN_MM, r.reachedAtMm);
+    TEST_ASSERT_FLOAT_WITHIN(2.0f, FINISH_WHITE_MM, r.longestMm);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, r.lastMm);
+}
+
+// A marker's frames, at the longest their window allows, are not the finish: the black box
+// between them is far longer than a glitch.
+static void test_a_marker_is_never_the_finish()
+{
+    const Seg segs[] = {{B, 50},
+                        {W, MARKER_B_FRAME_MAX_MM},
+                        {B, MARKER_B_BOX_MM},
+                        {W, MARKER_B_FRAME_MAX_MM},
+                        {B, 50}};
+    const WhiteResult r = whiteRun(segs, 5);
+    TEST_ASSERT_TRUE(r.reachedAtMm < 0.0f);
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, MARKER_B_FRAME_MAX_MM, r.longestMm);
+}
+
+// A dark speck shorter than the glitch is bridged; a break as long as it ends the run.
+static void test_a_short_break_is_bridged_and_a_long_one_ends_the_run()
+{
+    const Seg bridged[] = {{B, 20}, {W, 50}, {B, FINISH_GLITCH_MM - 2}, {W, 50}};
+    const WhiteResult a = whiteRun(bridged, 4);
+    TEST_ASSERT_FLOAT_WITHIN(2.0f, 100.0f + FINISH_GLITCH_MM - 2, a.longestMm);
+    TEST_ASSERT_TRUE(a.reachedAtMm > 0.0f);
+
+    const Seg broken[] = {{B, 20}, {W, 50}, {B, FINISH_GLITCH_MM + 2}, {W, 50}};
+    const WhiteResult b = whiteRun(broken, 4);
+    TEST_ASSERT_TRUE(b.reachedAtMm < 0.0f);
+    TEST_ASSERT_FLOAT_WITHIN(2.0f, 50.0f, b.longestMm);
+}
+
+// An edge (Mixed) or air breaks the white as black does.
+static void test_mixed_and_air_break_the_white_too()
+{
+    const Seg mixed[] = {{W, 60}, {X, 20}, {W, 60}};
+    TEST_ASSERT_TRUE(whiteRun(mixed, 3).reachedAtMm < 0.0f);
+    const Seg air[] = {{W, 60}, {A, 20}, {W, 60}};
+    TEST_ASSERT_TRUE(whiteRun(air, 3).reachedAtMm < 0.0f);
+}
+
+// Backing up shortens the run with the path; behind where the white began, it ends.
+static void test_backing_up_shortens_the_run_and_behind_its_start_ends_it()
+{
+    const Seg back[] = {{B, 10}, {W, 60}, {W, -30}};
+    TEST_ASSERT_FLOAT_WITHIN(2.0f, 30.0f, whiteRun(back, 3).lastMm);
+    const Seg behind[] = {{B, 10}, {W, 60}, {W, -30}, {B, -40}};
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, whiteRun(behind, 4).lastMm);
+}
+
+// Off white from the start: nothing.
+static void test_no_white_no_run()
+{
+    const Seg segs[] = {{B, 300}, {X, 20}, {A, 30}};
+    const WhiteResult r = whiteRun(segs, 3);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, r.longestMm);
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -368,5 +469,11 @@ int main()
     RUN_TEST(test_air_again_restarts_the_wait);
     RUN_TEST(test_a_marker_still_under_way_is_pending_even_when_the_far_frame_is_short);
     RUN_TEST(test_nothing_is_pending_before_the_far_frame_or_on_a_bare_floor);
+    RUN_TEST(test_the_finish_tile_meets_the_rule_a_rule_length_into_its_white);
+    RUN_TEST(test_a_marker_is_never_the_finish);
+    RUN_TEST(test_a_short_break_is_bridged_and_a_long_one_ends_the_run);
+    RUN_TEST(test_mixed_and_air_break_the_white_too);
+    RUN_TEST(test_backing_up_shortens_the_run_and_behind_its_start_ends_it);
+    RUN_TEST(test_no_white_no_run);
     return UNITY_END();
 }

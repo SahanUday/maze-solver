@@ -26,14 +26,47 @@ two constants, flash, and place the robot where the first part expects it:
 | `AExplore` | `AExplore` | Explore until the marker, then stop | On the Section A start tile |
 | `Line` | `Line` | Follow the line (no end rule yet, #60) | On the line, past the gap |
 | `Line` | `BProve` | The same today. Later it will be the line plus Section B | On the line, past the gap |
-| `BEntry` | `BProve` | Section B alone: explore from the entry tile, then prove the path. Host-tested only; with no finish detector yet (#69) it ends when every reachable tile is entered | On the Section B entry tile, facing in, the bridge's opening behind |
+| `BEntry` | `BProve` | Section B alone: explore from the entry tile until it stops on the white finish tile, then prove the path. Needs a line calibration (the finish is seen by the IR array) | On the Section B entry tile, facing in, the bridge's opening behind |
 
 Refused selections:
 
 - `AProve`, because it isn't built yet.
 - `AExit` or `BProve` as the first part, because they carry on a map and can't start alone.
 - A last part before the first, which fails to compile.
-- Without a line calibration, the run ends after `AExplore` whatever the last part is, and `Line` alone is refused.
+- Without a line calibration, the run ends after `AExplore` whatever the last part is, and a run that starts at `Line` or a Section B part is refused.
+
+## Bench firmware: check and measure the robot
+
+`tools/bench/bench.cpp` is a separate firmware for the bench: it checks every sensor and motor and
+takes the measurements the constants in `include/spec/` need. It runs the mission's own drivers,
+perception, motion controller and IR calibration, so what it reads is what the mission sees.
+
+```
+pio run -e bench -t upload        # then the serial monitor at 250000 baud, and type h
+pio run -e mega -t upload         # put the mission back afterwards
+```
+
+Keep the robot still for the first two seconds (the gyro is zeroed). **The motors never move on their
+own:** only `o`, `s` and `t` start them, and any key stops them. Hard limits hold whatever the
+controller does: duty 600 of 799, 3 s open loop, 20 s and 2100 mm per move, a stop at 130 mm from a
+wall ahead, and a stop when a wheel pushes but does not turn.
+
+| Command | What it does |
+|---|---|
+| `w` | every sensor once, and the slowest tick since the last `w` |
+| `v [ms]` | stream that line every `ms` (default 100, down to 10) until any key |
+| `z` | zero the odometer and encoder counts (push the robot along a tape, then `w`) |
+| `b` | zero the gyro again (hold still) |
+| `m [ms] [label]` | hold still and measure: mean, sd, min, max of each IR channel, ultrasonic, the incline and the gyro, plus the heading drift |
+| `k`, `f`, `save`, `cal` | IR calibration: start a capture, slide every channel over white and black, finish (in use at once), write it to EEPROM for the mission, show it |
+| `o <L> <R> <ms>` | open loop: a fixed signed duty on each wheel; prints the counts and speed per wheel |
+| `s <mm> [mm/s]` | closed-loop straight with the mission's controller; prints the time and the error |
+| `t <deg>` | closed-loop turn in place, CCW positive |
+| `p`, `h`, `x` | settings, help, stop |
+
+Lines starting with `#` are for people; the rest are CSV whose first field says what they are
+(`status`, `stat`, `open`, `move`, `result`, `cal`), so a saved log can be split with `grep`. Lift
+the wheels off the floor for the first `o` and `s`.
 
 ## Hardware: the Mega shield
 

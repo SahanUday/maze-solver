@@ -11,11 +11,13 @@
 - `perceiverReset(pc)`, `perceiverSetCalibration(pc, cal)` - the calibration comes from the EEPROM
   store at boot; this also works out which channels it accepts (`lineCalibrationUsable`).
 - `perceiverSetLevel(pc, counts)` - the forward-axis reading on level ground, from `InclineLevel`.
-- `PerceiveParams` - `mmPerCount`, `dtMs`, `frozenMs`, `frontFrozenMm`, `wall`, `irPitchMm`. Every default is the
+- `PerceiveParams` - `mmPerCount`, `dtMs`, `frozenMs`, `frontFrozenMm`, `wall`, `irPitchMm`,
+  `whiteGlitchMm`. Every default is the
   value in the `spec/` headers, so a default-constructed one is the spec.
 - `perceive(pc, state, params, out)` - fills `Perception`: `motion` (distance, speed, heading, yaw
   rate), `inclineCounts`, `walls` ([wall_sense](wall_sense.md)), `sideBlindMs`, `line`, `floor` ([floor_pattern](floor_pattern.md): black, white, air or mixed)
-  ([line_view](line_view.md)).
+  ([line_view](line_view.md)), and `whiteRunMm`, how far the array has run over white without a break
+  (`WhiteRun`, [floor_pattern](floor_pattern.md)), which Section B's finish detector reads.
 
 ## Incline
 
