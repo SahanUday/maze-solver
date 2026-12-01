@@ -37,7 +37,9 @@ robot gets from the line onto the tile is #60.
 
 **BExplore** is `cellExplorerStep`. While it steps, each tick it asks the finish source; when it says
 "finish" the explorer is asked to stop on the tile it is heading for, as the marker is in Section A. The
-marker is not watched: the entry tile has one on it and it is not a goal. With no source plugged in the
+marker is not watched: the entry tile has one on it and it is not a goal. The source is asked only
+once the array has been off white since the exploring began (`SectionB::finishArmed`, set when
+`Perception::whiteRunMm` is 0): a white run carried in from the line's board is not the finish's. With no source plugged in the
 search ends when every reachable tile has been entered (`wallsOnly`) and no finish is known; with one
 that never says so the search ends in `NoRoute`, after the rescans.
 
