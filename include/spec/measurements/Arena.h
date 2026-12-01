@@ -1,7 +1,8 @@
 // ============================================================================
 //  spec/measurements/Arena.h  --  the arena as built: tiles, walls, markers, bridge floor.
 //  Each marker and bridge line has its own constants, even where the rules say they match.
-//  A is the mid-evaluation arena (tag v0.1-section-a); B is Section B's, not yet measured.
+//  A is the mid-evaluation arena (tag v0.1-section-a); B is Section B's, not yet measured (but for
+//  the finish tile).
 // ============================================================================
 
 #pragma once
@@ -26,6 +27,12 @@ constexpr float MARKER_A_BOX_MM = 118.0f;
 // Section B, before the bridge-in. A's sizes until measured (#54).
 constexpr float MARKER_B_FRAME_MM = 36.5f;
 constexpr float MARKER_B_BOX_MM = 118.0f;
+
+// ---- Finish tile --------------------------------------------- [MEASURED] --
+// Section B's finish: a white square on a tile, edged with black tape, ~17 mm of it on each side.
+// The white along a side, by ruler on the practice tile (2026-11-27). Where the finish is placed
+// changes from run to run; only its look is fixed. Detection: tuning/FloorPattern.h.
+constexpr float FINISH_WHITE_MM = 215.0f;
 
 // ---- Bridge-out floor ---------------------------------------- [MEASURED] --
 // Along the exit direction from marker A's tile centre (PR #28 scans): the tile edge, ~20 mm of

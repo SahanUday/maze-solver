@@ -113,7 +113,7 @@ inline int farthestTile(const mazegen::RandomMaze &m, int from)
 }
 
 // The maze behind the board, marker B on its entry tile, and a white finish tile (the farthest
-// from the entry) the robot sees only on it.
+// from the entry, its white FINISH_WHITE_MM square) the robot sees only on it.
 inline void bridgeIn(World &w, const Entry &e)
 {
     const int n = e.size;
@@ -134,7 +134,7 @@ inline void bridgeIn(World &w, const Entry &e)
     if (finish >= 0) {
         const Point centre = f.frame.at(PITCH * static_cast<float>(finish % n),
                                         PITCH * static_cast<float>(n - 1 - finish / n));
-        f.addSquare(centre, PITCH / 2, Surface::Finish);
+        f.addSquare(centre, FINISH_WHITE_MM / 2, Surface::Finish); // in its black tape edge
     }
     const float box = MARKER_B_BOX_MM / 2;
     f.addSquare({0.0f, 0.0f}, box + MARKER_B_FRAME_MM, Surface::Marker);

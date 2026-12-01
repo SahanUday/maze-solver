@@ -20,7 +20,7 @@
 
 struct MissionParams : CellExplorerParams, MarkerExitParams {
     PartRange parts;     // which parts to run: the whole course by default
-    FinishSource finish; // what tells Section B's exploring the finish is reached; none by default
+    FinishSource finish; // what tells Section B's exploring the finish is reached
     MotionControlParams control;
     LineParams line;
 };
@@ -67,6 +67,7 @@ inline MissionParams missionParams()
     p.pattern.centreMaxMm = MARKER_A_CENTRE_MAX_MM;
     p.pattern.gapMinMm = GAP_MIN_MM;
     p.pattern.glitchMm = FLOOR_GLITCH_MM;
+    p.finish = finishOnWhiteSource();
 
     LineParams &l = p.line;
     l.kp = KP_LINE;

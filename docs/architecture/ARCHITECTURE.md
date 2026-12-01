@@ -207,19 +207,19 @@ Per-module detail is in [`modules/`](modules/); the measured values are in `incl
 | Controller | `include/motion/MotionControl.h`, `include/motion/MotionTypes.h` | linear PID on the odometer + angular PID on the gyro, mixed into left and right duty |
 | Moves | `include/motion/MotionPrimitives.h` | straight run along a held heading; in-place turn |
 | Output | `include/motion/DriveCommand.h` | the `{left, right, enable}` handed to the motors |
-| Perception | `include/sense/Perception.h` | once per tick, `RobotState` in and one derived `Perception` out: distance, speed, yaw rate, incline, the wall view and the line view |
+| Perception | `include/sense/Perception.h` | once per tick, `RobotState` in and one derived `Perception` out: distance, speed, yaw rate, incline, the wall view, the line view, the floor class and the white run |
 | Cell step | `include/mission/StepCell.h` | one move to the next cell centre that votes on the cell's three walls on the way, can carry on through the centre without stopping, anchors its stop on a wall ahead, and hands back the corridor's measured heading as a gyro correction; drives such a move back a tile at a time |
 | Cell explorer | `include/mission/CellExplorer.h` | explores a maze cell by cell (sense, turn, step) through the cell step and `lib/maze`, generic in the maze size; reverses out of a dead end instead of turning round in it ([0025](decisions/0025-back-out-of-a-dead-end.md)); the caller can ask it to stop on a tile or to drive to a chosen one over checked edges |
 | Marker exit | `include/mission/MarkerExit.h` | tells the approach marker, finds the way out of its tile and drives over the gap to the line |
 | Mission manager | `include/mission/MissionManager.h`, `MissionParams.h`, `Parts.h`, `RunStart.h` | the run, part by part ([0016](decisions/0016-cut-the-run-into-parts.md)): starts it, runs the parts from a first to a last (the whole course, one part, or a stretch) and owns the one motion controller; no run ends on time ([0022](decisions/0022-no-run-ends-on-time.md)) |
 | Operator panel | `include/panel/PanelMode.h`, `PanelStart.h`, `PanelLeds.h` | what the DIP bank means, when the operator lets the run begin and what the two LEDs show, as pure functions; includes nothing from the mission ([0021](decisions/0021-operator-panel-built-apart-from-the-robot-logic.md)) |
 | Run loop | `include/mission/RunLoop.h` | one tick of a run: perception, then the mission manager; `src/main.cpp` applies it to the motors |
-| Section B | `include/mission/SectionB.h`, `FinishSource.h` | Section B's maze: begins the 17x17 map on the entry tile, explores until a plugged-in stop source says "finish", then looks at the edges that could still shorten the path until it is proved (by tile count) or the next one is out of reach. Host-tested only |
+| Section B | `include/mission/SectionB.h`, `FinishSource.h` | Section B's maze: begins the 17x17 map on the entry tile, explores until the finish is told (by default the robot's detector: 80 mm of white in a row under the IR array, [0026](decisions/0026-finish-on-a-long-white-run.md)), then looks at the edges that could still shorten the path until it is proved (by tile count) or the next one is out of reach. Host-tested; the finish tile's readings are from the robot |
 | Wall sensing | `include/sense/WallSense.h` | ultrasonic readings to "wall or open" per side, and a heading trim that centres the robot |
 | Incline | `include/sense/Tilt.h` | nose-up slope in accelerometer counts from the forward axis, and a level capture that nothing calls yet (the bench level is used) |
 | Line view | `include/sense/LineView.h` | one sweep of the IR array to where the line is |
 | Line follower | `include/motion/LineFollow.h` | steers on the line view's centroid as a heading offset; searches for a lost line toward the side it was last seen; ignores an all-white view on the ramp |
-| Floor pattern | `include/sense/FloorPattern.h` | the IR array's floor class (black, white, air, mixed) along the path: the approach marker and the gap before the ramp |
+| Floor pattern | `include/sense/FloorPattern.h` | the IR array's floor class (black, white, air, mixed) along the path: the approach marker and the gap before the ramp; and how long the white under the array has lasted, which tells Section B's finish |
 
 ## Dual build target
 

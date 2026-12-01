@@ -26,14 +26,14 @@ two constants, flash, and place the robot where the first part expects it:
 | `AExplore` | `AExplore` | Explore until the marker, then stop | On the Section A start tile |
 | `Line` | `Line` | Follow the line (no end rule yet, #60) | On the line, past the gap |
 | `Line` | `BProve` | The same today. Later it will be the line plus Section B | On the line, past the gap |
-| `BEntry` | `BProve` | Section B alone: explore from the entry tile, then prove the path. Host-tested only; with no finish detector yet (#69) it ends when every reachable tile is entered | On the Section B entry tile, facing in, the bridge's opening behind |
+| `BEntry` | `BProve` | Section B alone: explore from the entry tile until it stops on the white finish tile, then prove the path. Needs a line calibration (the finish is seen by the IR array) | On the Section B entry tile, facing in, the bridge's opening behind |
 
 Refused selections:
 
 - `AProve`, because it isn't built yet.
 - `AExit` or `BProve` as the first part, because they carry on a map and can't start alone.
 - A last part before the first, which fails to compile.
-- Without a line calibration, the run ends after `AExplore` whatever the last part is, and `Line` alone is refused.
+- Without a line calibration, the run ends after `AExplore` whatever the last part is, and a run that starts at `Line` or a Section B part is refused.
 
 ## Bench firmware: check and measure the robot
 
