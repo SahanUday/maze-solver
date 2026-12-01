@@ -195,7 +195,8 @@ bool parseFloat(const char *tok, float &out)
     }
     char *end = nullptr;
     out = static_cast<float>(strtod(tok, &end));
-    // strtod reads "nan" and "inf"; every range check downstream is false for NaN, so refuse both here.
+    // strtod reads "nan" and "inf"; every range check downstream is false for NaN, so refuse both
+    // here.
     return end != tok && *end == '\0' && isfinite(out);
 }
 
