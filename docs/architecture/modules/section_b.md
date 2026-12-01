@@ -13,8 +13,11 @@ the start-relative 17x17 map of [0014](../decisions/0014-explore-section-b-in-a-
 ## Interface
 
 - `FinishSource` (`FinishSource.h`) - what says the robot is on the finish: a plain function pointer
-  `told(ctx, perception)` and its context. In `MissionParams::finish`, none by default. The host tests
-  plug in the world's finish tile; the real detector (#69) takes its place later.
+  `told(ctx, perception)` and its context, in `MissionParams::finish`.
+- `finishOnWhite`, `finishOnWhiteSource()` - the robot's detector, which `missionParams()` plugs in: the
+  array has run over white for `FINISH_WHITE_MIN_MM` without a break (`Perception::whiteRunMm`,
+  [floor_pattern](floor_pattern.md)). Where the tile is placed does not matter
+  ([0026](../decisions/0026-finish-on-a-long-white-run.md)).
 - `SectionB` - the state: whether the finish is known and its map tile, the proof's step, the edge being
   looked at and its tries, how many looks, the length proved.
 - `sectionBEnter(sb, ce, fb, closeBehind)` - begin the map on the tile the robot stands on (North is its
@@ -34,7 +37,9 @@ robot gets from the line onto the tile is #60.
 
 **BExplore** is `cellExplorerStep`. While it steps, each tick it asks the finish source; when it says
 "finish" the explorer is asked to stop on the tile it is heading for, as the marker is in Section A. The
-marker is not watched: the entry tile has one on it and it is not a goal. With no source plugged in the
+marker is not watched: the entry tile has one on it and it is not a goal. The source is asked only
+once the array has been off white since the exploring began (`SectionB::finishArmed`, set when
+`Perception::whiteRunMm` is 0): a white run carried in from the line's board is not the finish's. With no source plugged in the
 search ends when every reachable tile has been entered (`wallsOnly`) and no finish is known; with one
 that never says so the search ends in `NoRoute`, after the rescans.
 
@@ -78,10 +83,10 @@ therefore runs until it is proved, ends unproved or faults, however long that ta
   (#75) is what bounds this. Section B alone is run from `BEntry`.
 - **The proof is by tile count on the 17x17 map**, so it may look at edges of the maze's outer wall that
   the folded 9x9 map would not need. The time version is #76.
-- **The finish is the robot's centre over the tile in the tests.** The real detector reads the white
-  under the array, ahead of the axle; it is #69.
-- **Host only.** The marker B and tile sizes in the Section B preset are those of A until they are
-  measured (#54). Nothing of Section B has run on the robot.
+- **Any 80 mm of white is a finish.** Nothing else in Section B is known to be that long a white
+  ([0026](../decisions/0026-finish-on-a-long-white-run.md)).
+- **Host only.** Marker B's sizes in the Section B preset are those of A until it is measured (#54).
+  The finish tile's white was read on the robot (2026-11-27); the whole of Section B has not run there.
 
 ## Status
 
@@ -90,6 +95,7 @@ explores from the entry tile, stops within 40 mm of the finish tile's centre wit
 never leaves the maze, and the path it holds after the proof is as long as the generator's own shortest
 path, without turning round in a dead end it drove into. The longest of those 16 runs needs about
 475 s (explore 62-341 s), just inside the officials' 8 minutes, which the firmware does not enforce.
-`BExplore` alone (facing the finish from a tile next to it), no source, a source that is never told
+The finish is found by the robot's own detector from the simulated IR readings of the measured tile
+(215 mm of white in its tape edge). `BExplore` alone (facing the finish from a tile next to it), no source, a source that is never told
 (`NoRoute`) and a turn that cannot move (`StuckTurn`) are each tested. The proof's choices (the edge's
 other side, the unproved end, a cut route, a silent edge and when it turns) are tested without a world.

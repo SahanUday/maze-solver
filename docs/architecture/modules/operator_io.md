@@ -23,5 +23,6 @@ positions. There is no `Serial` output: the LEDs are the readout.
 
 ## Status
 
-Not wired, not run on the robot. The DIP and the LEDs need no flag: unwired, the DIP reads 0 and a write to
-an unconnected pin does nothing. Wire the LEDs first (the only readout), then the DIP, then the button.
+Wired on the PCB and checked on the robot 2026-11-30 (decisions/0029): each DIP position, both LEDs and the
+button respond on their pins, and `BUTTON_WIRED` is true. With the wheels lifted the run waited 20 s untouched
+and started only after a press. The flag and the no-button start are still to be deleted (#64).

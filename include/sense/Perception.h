@@ -2,8 +2,8 @@
 //  sense/Perception.h  --  RobotState in, one derived Perception out per tick. No hardware, no
 //  Arduino.h - testable under env:native.
 //
-//  RobotState is raw (counts, deg, mm); this derives distance, walls, the line and the incline,
-//  and passes the yaw rate through. It never writes RobotState.
+//  RobotState is raw (counts, deg, mm); this derives distance, walls, the line, the floor and the
+//  incline, and passes the yaw rate through. It never writes RobotState.
 //  docs/architecture/modules/perception.md
 // ============================================================================
 
@@ -34,6 +34,7 @@ struct Perception {
     uint16_t sideBlindMs = 0;
     LineView line;
     FloorClass floor = FloorClass::Black; // the line view, and "nothing under the array"
+    float whiteRunMm = 0.0f; // how far the array has run over white without a break (WhiteRun)
     bool startPressed =
         false; // the run has begun; set by the run loop, not derived from RobotState
 };
@@ -49,6 +50,7 @@ struct PerceiveParams {
     bool irD1OnRight = IR_D1_ON_RIGHT;
     uint16_t irAirCounts = IR_AIR_COUNTS; // see classifyFloor(); 0 = no air detection
     uint8_t irAirChannels = IR_AIR_CHANNELS;
+    float whiteGlitchMm = FINISH_GLITCH_MM; // a shorter break in the white is bridged
 };
 
 // The last three distinct echoes of one side sensor. A reading that is not the median of its
@@ -72,6 +74,7 @@ struct Perceiver {
     uint8_t usable = 0; // channels the calibration accepted
     uint8_t mask = 0;   // black channels, with hysteresis
     uint8_t norm[IR_CHANNEL_COUNT] = {0, 0, 0, 0, 0, 0, 0, 0};
+    WhiteRun white;
 };
 
 inline void perceiverReset(Perceiver &pc)
@@ -183,4 +186,5 @@ inline void perceive(Perceiver &pc, const RobotState &state, const PerceiveParam
     pc.mask = lineMaskUpdate(pc.norm, pc.mask);
     out.line = lineView(pc.norm, pc.mask, pc.usable, p.irPitchMm, p.irD1OnRight);
     out.floor = classifyFloor(out.line, state.irRaw, p.irAirCounts, p.irAirChannels);
+    out.whiteRunMm = whiteRunStep(pc.white, out.floor, pc.odo.distMm, p.whiteGlitchMm);
 }
