@@ -56,5 +56,6 @@ normally" is the mission's `Done`; it does not wait for a map save (#63).
 
 ## Status
 
-Host tests only; nothing is wired and none of this has run on the robot. The accepted setting is not kept:
+Host tests, and on the robot 2026-11-30 with the button wired: no start for 20 s untouched, then a start
+after a press. The blink timings and how readable the LEDs are have not been judged. The accepted setting is not kept:
 nothing reads it yet (#66, #67).
