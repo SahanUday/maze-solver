@@ -17,6 +17,7 @@
 // ============================================================================
 
 #include <Arduino.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -194,7 +195,8 @@ bool parseFloat(const char *tok, float &out)
     }
     char *end = nullptr;
     out = static_cast<float>(strtod(tok, &end));
-    return end != tok && *end == '\0';
+    // strtod reads "nan" and "inf"; every range check downstream is false for NaN, so refuse both here.
+    return end != tok && *end == '\0' && isfinite(out);
 }
 
 void printCsv(int32_t v)
@@ -492,12 +494,15 @@ void measureFinish()
     printStat(F("incline"), g_stat[STAT_INCLINE]);
     printStat(F("gyroYaw"), g_stat[STAT_GYRO_YAW]);
     const float drift = headingWrapDeg(g_per.motion.headingDeg - g_measureHeading0);
+    // Divide by the time that really passed: a key can end the run before g_measureMs.
+    uint32_t elapsedMs = g_state.timestampMs - g_actStartMs;
+    elapsedMs = elapsedMs == 0 ? 1 : elapsedMs;
     Serial.print(F("# "));
     Serial.print(g_measureTicks);
     Serial.print(F(" ticks; us n = ticks with an echo, 0 = none heard; heading moved "));
     Serial.print(drift, 2);
     Serial.print(F(" deg = "));
-    Serial.print(drift * 60000.0f / static_cast<float>(g_measureMs), 2);
+    Serial.print(drift * 60000.0f / static_cast<float>(elapsedMs), 2);
     Serial.println(F(" deg/min"));
 }
 
