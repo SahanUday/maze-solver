@@ -76,11 +76,12 @@ constexpr int16_t US_OFFSET_LEFT_MM = 40;
 // capture read 197.3; the wall had slipped, and a retake gave 202.1).
 constexpr int16_t US_OFFSET_RIGHT_MM = 56;
 
-// ---- Side ultrasonic position ------------------------ <<TBD CALIBRATION>> --
-// How far ahead of the wheel axle the side modules sit (the middle of the two cans): the robot's
-// CAD (top view, 2026-11-27) puts the cans 40 and 65 mm ahead, the front module's face 85 (84 on
-// the bench). Where a side wall's end is heard also depends on the beam: measure that driving past
-// wall ends.
+// ---- Side ultrasonic position -------------------------------------- [MEASURED] --
+// How far ahead of the wheel axle the side modules sit: the robot's CAD (top view, 2026-11-27) puts
+// the cans 40 and 65 mm ahead (their middle is 52.5), the front module's face 85 (84 on the bench).
+// 50 mm is used: driving past wall ends put the edge about 43 mm ahead, but that came from a photo
+// (+-15 mm), so it does not move the CAD value
+// (docs/calibration/2026-11-30-side-sonars-and-the-maze.md).
 constexpr float US_SIDE_FORWARD_MM = 50.0f;
 
 // ---- Ultrasonic range ---------------------------------------- <<TBD HARDWARE>> --
