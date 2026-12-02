@@ -45,6 +45,11 @@ struct SectionB {
     maze::Dir closedDir = maze::Dir::South;
     uint8_t rescansSeen = 0;
 
+    // The finish is asked for only once the array has been off white since the exploring began: a
+    // white run carried in from before (the line's board under the array at the hand-over) is not
+    // the finish tile's. Perception::whiteRunMm is 0 once the white has been broken for good.
+    bool finishArmed = false;
+
     bool finishKnown = false;
     SectionBMap::Index finish = 0; // the tile the robot stopped on when the finish was told
 
@@ -68,6 +73,7 @@ inline void sectionBEnter(SectionB &sb, CellExplorerB &ce, const MotionFeedback 
 {
     cellExplorerStart(ce, fb);
     sb.closed = closeBehind;
+    sb.finishArmed = false;
     sb.closedDir = maze::opposite(ce.map.heading);
     sb.rescansSeen = ce.rescans;
     if (closeBehind) {
@@ -88,7 +94,10 @@ inline BStatus sectionBExploreStep(SectionB &sb, CellExplorerB &ce, const CellEx
     // Told while stepping: stop on the tile being driven to, as the marker does in Section A. The
     // finish has to be told before the robot commits to the next tile, about 50 mm before the
     // finish tile's centre: told later, it stops one tile further on and `sb.finish` is wrong.
-    if (ce.phase == ExplorePhase::Step && !ce.stopHere && finishTold(fs, pc)) {
+    if (pc.whiteRunMm <= 0.0f) {
+        sb.finishArmed = true;
+    }
+    if (ce.phase == ExplorePhase::Step && !ce.stopHere && sb.finishArmed && finishTold(fs, pc)) {
         cellExplorerStopHere(ce);
     }
     const ExploreInput in;

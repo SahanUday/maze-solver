@@ -11,7 +11,7 @@
 
 // ---- Walls and corridors -------------------------------------- [MEASURED] --
 // The team's maze, by ruler (2026-11-27). It is built by hand, so no two tiles are quite the same.
-//   WALL_THICKNESS_MM   one wall board: 8-10 mm
+//   WALL_THICKNESS_MM   one wall board: 9 mm
 //   CORRIDOR_*_MM       the gap between two facing walls, inside face to inside face: 245-258 mm
 constexpr float WALL_THICKNESS_MM = 9.0f;
 constexpr float CORRIDOR_MIN_MM = 245.0f;
