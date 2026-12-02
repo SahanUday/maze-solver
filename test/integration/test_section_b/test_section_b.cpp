@@ -443,6 +443,35 @@ static void test_past_the_measured_sizes_the_map_is_never_wrong()
     TEST_ASSERT_LESS_OR_EQUAL_INT(1, stuckTurns);
 }
 
+// A white run that began before BEntry (the line's white board under the array at the hand-over,
+// the robot standing still so a break in it never ends) is not the finish tile's. Without arming,
+// a run of 80 mm or more told the finish on the first step, on a tile next to the entry. 60 mm
+// is under the threshold and must not matter either way.
+static void test_a_white_run_carried_in_from_before_the_entry_is_not_the_finish()
+{
+    for (const float carriedMm : {60.0f, 150.0f}) {
+        for (const uint32_t seed : {1u, 2u}) {
+            for (int corner = 0; corner < 4; ++corner) {
+                World w;
+                world::bridgeIn(w, Entry{N, corner, 0, seed});
+                world::startOnEntryTile(w);
+                int fi = 0;
+                int fj = 0;
+                TEST_ASSERT_TRUE(findFinish(w, fi, fj));
+                w.pc.white.on = true;
+                w.pc.white.startMm = w.pc.odo.distMm - carriedMm;
+                MissionManager ms;
+                begin(ms);
+                const MissionParams p = paramsFor(w, Part::BEntry, Part::BExplore);
+                const Outcome o = run(w, ms, p);
+                TEST_ASSERT_EQUAL(static_cast<int>(MissionPhase::Done), static_cast<int>(o.phase));
+                TEST_ASSERT_EQUAL(fi, w.cellI());
+                TEST_ASSERT_EQUAL(fj, w.cellJ());
+            }
+        }
+    }
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -456,5 +485,6 @@ int main()
     RUN_TEST(test_a_finish_that_is_never_told_ends_in_no_route);
     RUN_TEST(test_a_turn_that_cannot_move_is_a_stuck_turn_in_section_b_too);
     RUN_TEST(test_the_section_b_parts_are_built_and_only_the_proof_carries_on_a_map);
+    RUN_TEST(test_a_white_run_carried_in_from_before_the_entry_is_not_the_finish);
     return UNITY_END();
 }

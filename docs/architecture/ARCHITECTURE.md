@@ -172,6 +172,21 @@ A future driver on A8/A9 (a battery sense, say) must not write `DIDR2` wholesale
 setting bits 2–4 (`ADC10`–`ADC12`) disables the digital input buffers on the
 echo pins, and `PINK` then reads 0 for them.
 
+### The shield PCB
+
+A shield that plugs onto the Mega routes the panel, a reset button and every pin
+([`hardware/shield/`](../../hardware/shield/README.md), designed, boards printed), but on the map
+before [`decisions/0029`](decisions/0029-follow-the-pcb-for-the-pin-map.md). The robot is built on a
+hand-routed board with the pins above, and that wiring is the reference: the printed shield is not
+re-routed to match it, and a new shield revision would take those pins.
+Reasoning: [`decisions/0023`](decisions/0023-shield-pcb-for-the-mega.md).
+
+Power is split in two. `+5V` from the buck feeds the sensors, encoders and
+motor-driver logic. The Mega's 5 V pins are on their own net, reached only through
+switch SW4: ON to run on the battery, OFF before plugging in USB. 10 kΩ pull-downs
+on D8 and D10 keep the motors off while the Mega is not driving them. Reasoning:
+[`decisions/0024`](decisions/0024-the-mega-5v-on-its-own-switch.md).
+
 ## Driver/algorithm boundary — RobotState
 
 `include/core/RobotState.h` is the only channel between hardware and logic.
@@ -223,7 +238,7 @@ Per-module detail is in [`modules/`](modules/); the measured values are in `incl
 
 ## Dual build target
 
-`platformio.ini` defines four environments, all extending `[common]`
+`platformio.ini` defines five environments, all extending `[common]`
 (`-std=gnu++17`, `-Wall`, `-Wextra`, `-Werror`, `-fno-exceptions`) so none
 drifts out of parity
 with the others:
@@ -235,6 +250,10 @@ with the others:
 - `env:native_san`, `env:native_cov` — the same host tests built with
   sanitizers, and with coverage instrumentation. What they are for is in the
   [testing guide](../testing.md).
+- `env:bench` — the bench firmware: `env:mega` with `src/main.cpp` swapped for
+  `tools/bench/bench.cpp`, a serial console that drives the same drivers,
+  perception, motion controller and IR calibration to check the robot and
+  measure it. Not the mission; CI builds it so it keeps compiling.
 
 ## Continuous integration
 

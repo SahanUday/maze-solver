@@ -8,7 +8,7 @@ bench firmware (`env:bench`, branch `feat/bench-firmware`). Values: `spec/measur
 
 | What | Measured |
 |---|---|
-| Wall board | 8-10 mm thick (9 used) |
+| Wall board | 9 mm thick |
 | Corridor, inside face to inside face | 245-258 mm, not the same everywhere |
 | Tile pitch, centre to centre (corridor + one wall) | 254-267 mm |
 
