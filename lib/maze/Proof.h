@@ -116,18 +116,19 @@ inline Proof explorerProof(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
 }
 
 // First step of the shortest path from `from` to `goal` over checked edges, keeping out of the
-// start tile when another way exists (re-entering it before the finish aborts the attempt). False:
-// no such path, or `from` is the goal. Uses the planner's scratch.
+// start tile when another way exists (re-entering it before the finish aborts the attempt); with
+// `mustAvoidStart` always, so that a goal reachable only through it has no route. False: no such
+// path, or `from` is the goal. Uses the planner's scratch.
 template <uint8_t N>
 inline bool explorerRoute(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
-                          typename ExplorerT<N>::Index goal, Dir &step)
+                          typename ExplorerT<N>::Index goal, Dir &step, bool mustAvoidStart = false)
 {
     using Index = typename ExplorerT<N>::Index;
     if (from == goal) {
         return false;
     }
     if (detail::flood(e, from, goal, true, true) == detail::kNoPath &&
-        detail::flood(e, from, goal, true, false) == detail::kNoPath) {
+        (mustAvoidStart || detail::flood(e, from, goal, true, false) == detail::kNoPath)) {
         return false;
     }
     // Walk back from the goal: the step that leaves `from` is the first.

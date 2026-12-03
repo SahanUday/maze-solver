@@ -261,6 +261,44 @@ static void test_the_proof_turns_only_to_an_edge_not_yet_checked()
     }
 }
 
+// The edge that could shorten the path is the start tile's own east edge, and the robot is north of
+// the start tile: the only checked way to look at it crosses the start tile. Kept out of it, the
+// robot does not go, and the proof ends unproved; not kept out, it drives there.
+static void test_a_look_only_reachable_through_the_start_tile_is_not_driven_to_when_kept_out()
+{
+    for (const bool keepOut : {false, true}) {
+        CellExplorerB ce;
+        cellExplorerReset(ce);
+        const Perception pc;
+        cellExplorerStart(ce, pc.motion);
+        const SectionBMap::Index above = north(kStart);
+        const SectionBMap::Index below =
+            static_cast<SectionBMap::Index>(kStart + SectionBMap::kSide);
+        const SectionBMap::Index belowEast = static_cast<SectionBMap::Index>(below + 1);
+        const SectionBMap::Index east = static_cast<SectionBMap::Index>(kStart + 1);
+        // The known path from the start tile to `east` goes round, three steps; the edge between
+        // them is unchecked and could make it one.
+        maze::markOpen(ce.map, kStart, Dir::South);
+        maze::markOpen(ce.map, below, Dir::East);
+        maze::markOpen(ce.map, belowEast, Dir::North);
+        maze::markOpen(ce.map, above, Dir::South);
+        ce.map.pos = above;
+        SectionB sb = lookingFor(east);
+        CellExplorerParams p;
+        p.keepOutOfStart = keepOut;
+        const BStatus st = runUntilSettled(sb, ce, p, 60);
+        TEST_ASSERT_EQUAL(0, sb.proved);
+        if (keepOut) {
+            TEST_ASSERT_EQUAL(static_cast<int>(BStatus::Done), static_cast<int>(st));
+            TEST_ASSERT_EQUAL(0, sb.looks);
+        } else {
+            TEST_ASSERT_EQUAL(static_cast<int>(BStatus::Running), static_cast<int>(st));
+            TEST_ASSERT_EQUAL(1, sb.looks);
+            TEST_ASSERT_EQUAL(kStart, sb.lookTile);
+        }
+    }
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -275,5 +313,6 @@ int main()
     RUN_TEST(test_a_wall_found_on_the_way_makes_the_proof_choose_again);
     RUN_TEST(test_a_silent_edge_seen_from_the_other_side_becomes_that_wall);
     RUN_TEST(test_the_proof_turns_only_to_an_edge_not_yet_checked);
+    RUN_TEST(test_a_look_only_reachable_through_the_start_tile_is_not_driven_to_when_kept_out);
     return UNITY_END();
 }

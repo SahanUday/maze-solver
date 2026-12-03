@@ -18,20 +18,22 @@ constexpr uint8_t PART_COUNT = 7;
 //
 //   FIRST      LAST       what runs                                  put the robot
 //   AExplore   BProve     the whole course (the competition): today  on the Section A start tile
-//                         AExplore, AExit, Line, and it stays in Line
-//                         (no end rule yet, #60, so the Section B
-//                         parts are not reached; AProve is skipped)
+//                         AExplore, AProve, AExit, Line, and it stays
+//                         in Line (no end rule yet, #60, so the
+//                         Section B parts are not reached)
 //   AExplore   Line       Section A, out to the line, then the line  on the Section A start tile
 //   AExplore   AExit      Section A and out to the line, then stop   on the Section A start tile
-//   AExplore   AExplore   explore until the marker, then stop        on the Section A start tile
-//                         (the stop-and-brake is not covered by host tests)
+//   AExplore   AProve     Section A explored and proved, then stop   on the Section A start tile
+//                         on the marker tile
+//   AExplore   AExplore   explore until the marker, find the way     on the Section A start tile
+//                         out of its tile, then stop
 //   Line       Line       follow the line (no end rule yet, #60)     on the line, past the gap
 //   BEntry     BProve     Section B alone: explore from the entry    on the entry tile, facing in
 //                         tile until it stops on the white finish,   (the bridge's opening behind)
 //                         then prove the path
 //
-//   Refused (BadConfig): FIRST = AProve (not built), AExit or BProve (they carry on a map and
-//   cannot start alone); LAST before FIRST does not compile.
+//   Refused (BadConfig): FIRST = AProve, AExit or BProve (they carry on a map and cannot start
+//   alone); LAST before FIRST does not compile.
 //   Without a line calibration the run is walls-only and ends after AExplore whatever LAST says;
 //   a FIRST of Line or a Section B part is then refused (Section B's finish is seen by the IR
 //   array). Parts and what they need: mission/Parts.h.

@@ -34,8 +34,9 @@ should cover them all, with the same boot messages, status line, phase lines and
   reach them yet: `Line` has no end rule (#60, `LINE_END_LOST_MM` is 0), so it stays in `Line`. Once it
   ends, the run goes on into them.
 
-The host tests do not reach the explorer's "stop and brake at once" path (`ExploreStatus::Braked`,
-used only when the run ends with `AExplore`, `Parts.h`); the firmware's default run goes on to the exit part.
+Not run on the robot, from Section A's proof (#62, [0032](architecture/decisions/0032-prove-section-a-and-stop-on-the-marker-tile.md)):
+the stop on the marker's tile and the way out read from the sonar's three edges, `AProve` and the map A
+save (its time, estimated at 0.22 s, and the LEDs).
 
 ## Decided not to do
 

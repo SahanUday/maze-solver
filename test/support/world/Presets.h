@@ -117,6 +117,23 @@ inline void wallsOf(const mazegen::RandomMaze &m, Arena &a)
     }
 }
 
+// Section A from a random maze (MazeGen.h): marker A on a corner tile, the way out through one of
+// the tile's two outer walls (`opening` 0 or 1, as Entry), the board and the line behind it.
+inline void randomSectionA(World &w, int corner, int opening, uint32_t seed)
+{
+    const int n = SECTION_A_SIZE_TILES;
+    const mazegen::RandomMaze m = mazegen::randomMaze(static_cast<uint8_t>(n), seed, 2);
+    Arena &a = w.arena;
+    a.reset(n);
+    wallsOf(m, a);
+    const int ei = (corner == 1 || corner == 2) ? n - 1 : 0;
+    const int ej = (corner == 2 || corner == 3) ? n - 1 : 0;
+    const int out = CORNER_OUTER_SIDES[corner][opening];
+    a.side(ei, ej, out) = false;
+    a.build();
+    w.floor = bridgeOutFloor(a, ei, ej, out);
+}
+
 // The tile farthest from `from` by steps; -1 in a maze of one tile.
 inline int farthestTile(const mazegen::RandomMaze &m, int from)
 {

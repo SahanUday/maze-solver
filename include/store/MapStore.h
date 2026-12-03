@@ -7,7 +7,8 @@
 //
 //    header        magic, layout version                        STORE_HEADER_ADDR
 //    calibration   the IR line calibration                      STORE_CAL_ADDR
-//    map A         Section A's 7x7 map and the marker's tile   STORE_MAP_A_ADDR
+//    map A         Section A's 7x7 map, the marker's tile,     STORE_MAP_A_ADDR
+//                  the way out of it and the proved length
 //    map B x 2     Section B's 17x17 map and the run's finish,  STORE_MAP_B_ADDR[0..1]
 //                  in two slots written in turn, newest wins
 //
@@ -48,7 +49,7 @@ constexpr uint16_t STORE_MAGIC = 0x4D53; // "MS"
 constexpr uint8_t STORE_LAYOUT_VERSION = 1;
 // Each block's format: bumped when that block's size or meaning changes, and only it is refused.
 constexpr uint8_t STORE_CAL_FORMAT = 1;
-constexpr uint8_t STORE_MAP_A_FORMAT = 2;
+constexpr uint8_t STORE_MAP_A_FORMAT = 3;
 constexpr uint8_t STORE_MAP_B_FORMAT = 1;
 
 // Ids that seed each block's CRC.
@@ -61,10 +62,14 @@ struct StoredRun {
     uint16_t proved = 0; // the proved path's length in tiles; 0 = not proved
 };
 
-// Section A's run, kept with its map: the tile the marker was told on.
+// Section A's run, kept with its map: the tile the marker was told on, the edge of that tile the
+// way out of the maze leaves by (a maze::Dir, the map's own frame) and the proved path's length.
 struct StoredMarker {
     bool known = false;
     uint8_t tile = 0; // map A index of the marker's tile
+    bool exitKnown = false;
+    uint8_t exit = 0;    // the edge of the marker's tile the way out leaves by: a maze::Dir
+    uint16_t proved = 0; // the proved path's length in tiles from the start tile; 0 = not proved
 };
 
 // ---- Sizes and addresses
@@ -74,7 +79,7 @@ constexpr uint16_t STORE_HEADER_PAYLOAD = 3; // magic, version
 constexpr uint16_t STORE_CAL_PAYLOAD = IR_CHANNEL_COUNT * (2 + 2 + 4);
 static_assert(sizeof(StoreMapA::Index) == sizeof(uint8_t),
               "StoredMarker::tile holds a map A index");
-constexpr uint16_t STORE_MARKER_PAYLOAD = 1 + 1;
+constexpr uint16_t STORE_MARKER_PAYLOAD = 1 + 1 + 1 + 1 + 2;
 constexpr uint16_t STORE_MAP_A_PAYLOAD =
     StoreMapA::kCells + sizeof(StoreMapA::visited) + STORE_MARKER_PAYLOAD;
 constexpr uint16_t STORE_RUN_PAYLOAD = 1 + 2 + 2;
@@ -253,6 +258,9 @@ inline uint16_t storeEncodeMapA(StoreSink &s, const StoreMapA &m, const StoredMa
     store_detail::putMap(s, m);
     store_detail::put8(s, marker.known ? 1 : 0);
     store_detail::put8(s, marker.tile);
+    store_detail::put8(s, marker.exitKnown ? 1 : 0);
+    store_detail::put8(s, marker.exit);
+    store_detail::put16(s, marker.proved);
     return store_detail::finish(s);
 }
 
@@ -402,7 +410,7 @@ inline bool storeReadCalibration(const EepromPort &p, LineCalibration &cal)
     return true;
 }
 
-// Map A and the tile the marker was told on.
+// Map A, the tile the marker was told on, the way out of it and the proved length.
 inline bool storeReadMapA(const EepromPort &p, StoreMapA &m, StoredMarker &marker)
 {
     if (!storeCheck(p).mapA) {
@@ -412,6 +420,9 @@ inline bool storeReadMapA(const EepromPort &p, StoreMapA &m, StoredMarker &marke
     store_detail::getMap(src, m);
     marker.known = store_detail::get8(src) != 0;
     marker.tile = store_detail::get8(src);
+    marker.exitKnown = store_detail::get8(src) != 0;
+    marker.exit = store_detail::get8(src);
+    marker.proved = store_detail::get16(src);
     return true;
 }
 
@@ -505,6 +516,32 @@ inline bool storeSaveMapB(const EepromPort &p, uint8_t slot, uint16_t seq, const
     return store_detail::saveBlock(
         p, STORE_MAP_B_ADDR[slot], STORE_MAP_B_PAYLOAD, storeMapBId(slot), written,
         [seq, &m, &run](StoreSink &s) { return storeEncodeMapB(s, seq, m, run); });
+}
+
+// Makes both map B slots unreadable: a map B must not outlive the map A it was explored beside (a
+// fresh map A paired with an old map B would give the stored-path run a Section A and a Section B
+// that were never one course). Each good slot has its stored CRC's low byte inverted, which no CRC
+// check passes; the rest of the block is left as it was. Waits for the chip, then reads both slots
+// back: false if either still reads good.
+inline bool storeInvalidateMapB(const EepromPort &p, uint16_t *written = nullptr)
+{
+    bool ok = true;
+    for (uint8_t slot = 0; slot < 2; ++slot) {
+        const StoreBlock id = storeMapBId(slot);
+        if (!store_detail::blockGood(p, STORE_MAP_B_ADDR[slot], STORE_MAP_B_PAYLOAD, id)) {
+            continue; // nothing to pair with
+        }
+        const uint16_t crcAddr =
+            static_cast<uint16_t>(STORE_MAP_B_ADDR[slot] + STORE_MAP_B_PAYLOAD);
+        eepromWaitReady(p); // a read is made only after the last write has finished
+        const uint8_t crcLow = p.read(p.ctx, crcAddr);
+        if (eepromUpdate(p, crcAddr, static_cast<uint8_t>(~crcLow)) && written != nullptr) {
+            *written = static_cast<uint16_t>(*written + 1);
+        }
+        eepromWaitReady(p);
+        ok = ok && !store_detail::blockGood(p, STORE_MAP_B_ADDR[slot], STORE_MAP_B_PAYLOAD, id);
+    }
+    return ok;
 }
 
 // The header and the calibration, each read back. Once both read back right the old record is

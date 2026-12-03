@@ -1,10 +1,12 @@
 // ============================================================================
-//  test_run_save.cpp  --  when the run saves its maps (mission/RunSave.h): at the first finish and
-//  after the proof, only when armed, into the slot that does not hold the newest good copy, and
-//  never before the caller says the robot stands still (runSaveNow). The mission is set up by hand;
-//  the whole run is in test/integration/test_section_b.
+//  test_run_save.cpp  --  when the run saves its maps (mission/RunSave.h): map A when Section A's
+//  last part ends (and map B made unreadable with it), map B at the first finish and after the
+//  proof, only when armed, into the slot that does not hold the newest good copy, and never before
+//  the caller says the robot stands still (runSaveNow). The mission is set up by hand; the whole
+//  runs are in test/integration/test_section_a and test_section_b.
 // ============================================================================
 
+#include <stdio.h>
 #include <string.h>
 #include <unity.h>
 
@@ -15,8 +17,8 @@
 void setUp(void) {}
 void tearDown(void) {}
 
-// A mission standing on Section B's finish, just told. `exploredA`: Section A ran in this run.
-static void atFinish(MissionManager &ms, bool exploredA)
+// A mission standing on Section B's finish, just told.
+static void atFinish(MissionManager &ms)
 {
     missionReset(ms);
     ms.stage = RunStage::Running;
@@ -27,12 +29,22 @@ static void atFinish(MissionManager &ms, bool exploredA)
         ms.exploreB.map.cell[i] = static_cast<uint8_t>(i * 7);
     }
     maze::markVisited(ms.exploreB.map, StoreMapB::kStart);
-    if (exploredA) {
-        maze::markVisited(ms.explore.map, StoreMapA::kStart);
-        ms.explore.map.cell[3] = 0x9A;
-        ms.marker.tileKnown = true;
-        ms.marker.tile = 5;
-    }
+}
+
+// A mission that has found the way out of Section A's marker tile, standing in `part` (running, or
+// done when `done`): what AExplore leaves, with the proof's length from AProve.
+static void inSectionA(MissionManager &ms, Part part, bool done)
+{
+    missionReset(ms);
+    ms.stage = done ? RunStage::Done : RunStage::Running;
+    ms.part = part;
+    ms.explore.map.cell[3] = 0x9A;
+    ms.explore.map.cell[20] = 0x15;
+    ms.marker.tileKnown = true;
+    ms.marker.tile = 5;
+    ms.marker.exitKnown = true;
+    ms.marker.exitDir = maze::Dir::West;
+    ms.sectionA.proved = 7;
 }
 
 // The caller's part: after a tick, if a save is due, make it (the robot is standing still).
@@ -45,7 +57,7 @@ static bool saveIfDue(RunSave &rs, const MissionManager &ms)
 static void test_nothing_is_saved_unarmed_or_with_no_eeprom()
 {
     MissionManager ms;
-    atFinish(ms, true);
+    atFinish(ms);
 
     FakeEeprom e;
     RunSave rs;
@@ -63,10 +75,10 @@ static void test_nothing_is_saved_unarmed_or_with_no_eeprom()
     TEST_ASSERT_FALSE(runSaveDue(none));
 }
 
-static void test_the_first_finish_saves_both_maps_and_the_finish_only_when_told_to_write()
+static void test_the_first_finish_saves_map_b_and_the_finish_only_when_told_to_write()
 {
     MissionManager ms;
-    atFinish(ms, true);
+    atFinish(ms);
     FakeEeprom e;
     e.busyCalls = 2;
     RunSave rs;
@@ -88,10 +100,7 @@ static void test_the_first_finish_saves_both_maps_and_the_finish_only_when_told_
     StoredMarker marker;
     StoreMapB b;
     StoredRun run;
-    TEST_ASSERT_TRUE(storeReadMapA(e.port(), a, marker));
-    TEST_ASSERT_TRUE(sameMap(ms.explore.map, a));
-    TEST_ASSERT_TRUE(marker.known); // the tile the mission told the marker on goes with the map
-    TEST_ASSERT_EQUAL(5, marker.tile);
+    TEST_ASSERT_FALSE(storeReadMapA(e.port(), a, marker)); // map A is saved where Section A ends
     TEST_ASSERT_TRUE(storeReadMapB(e.port(), b, run));
     TEST_ASSERT_TRUE(sameMap(ms.exploreB.map, b));
     TEST_ASSERT_TRUE(run.finishKnown);
@@ -100,12 +109,193 @@ static void test_the_first_finish_saves_both_maps_and_the_finish_only_when_told_
     TEST_ASSERT_EQUAL(0, storeCheck(e.port()).mapB);
 }
 
+// Section A's last part has ended, or has not: the save of map A is due then and only then.
+static void test_map_a_is_saved_where_section_a_ends_and_not_before()
+{
+    struct Row {
+        Part part;
+        bool done;      // the run ended with this part
+        bool exitKnown; // Section A found the way out in this run
+        RunStage stage; // overrides, for a fault
+        bool due;
+    };
+    const Row rows[] = {
+        // AExit begun: AProve (or AExplore, with no AProve in the range) was the last part of A.
+        {Part::AExit, false, true, RunStage::Running, true},
+        {Part::Line, false, true, RunStage::Running, true},
+        // The run ends with Section A.
+        {Part::AProve, true, true, RunStage::Done, true},
+        {Part::AExplore, true, true, RunStage::Done, true},
+        // Not yet: AProve is running, or AExplore has handed over to it.
+        {Part::AProve, false, true, RunStage::Running, false},
+        {Part::AExplore, false, true, RunStage::Running, false},
+        // No way out found in this run (the run began at the line, or on Section B).
+        {Part::Line, false, false, RunStage::Running, false},
+        {Part::BProve, false, false, RunStage::Running, false},
+        // A fault is no end.
+        {Part::AExit, false, true, RunStage::Fault, false},
+    };
+    for (unsigned r = 0; r < sizeof rows / sizeof rows[0]; ++r) {
+        MissionManager ms;
+        inSectionA(ms, rows[r].part, rows[r].done);
+        ms.stage = rows[r].stage;
+        ms.marker.exitKnown = rows[r].exitKnown;
+        FakeEeprom e;
+        RunSave rs;
+        runSaveInit(rs, e.port(), storeCheck(e.port()));
+        runSaveArm(rs, true);
+        char msg[24];
+        snprintf(msg, sizeof msg, "row %u", r);
+        runSaveTick(rs, ms);
+        TEST_ASSERT_EQUAL_MESSAGE(rows[r].due, runSaveDue(rs), msg);
+        TEST_ASSERT_EQUAL_MESSAGE(0u, e.writes, msg); // nothing before the caller has stopped
+        if (!rows[r].due) {
+            continue;
+        }
+        TEST_ASSERT_TRUE_MESSAGE(runSaveNow(rs, ms), msg);
+        StoreMapA a;
+        StoredMarker marker;
+        TEST_ASSERT_TRUE_MESSAGE(storeReadMapA(e.port(), a, marker), msg);
+        TEST_ASSERT_TRUE_MESSAGE(sameMap(ms.explore.map, a), msg);
+        TEST_ASSERT_TRUE_MESSAGE(marker.known && marker.exitKnown, msg);
+        TEST_ASSERT_EQUAL_MESSAGE(5, marker.tile, msg);
+        TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(maze::Dir::West), marker.exit, msg);
+        TEST_ASSERT_EQUAL_MESSAGE(7, marker.proved, msg);
+        // Once.
+        for (int i = 0; i < 50; ++i) {
+            runSaveTick(rs, ms);
+        }
+        TEST_ASSERT_FALSE_MESSAGE(runSaveDue(rs), msg);
+    }
+}
+
+// A fresh map A never pairs with an old map B: both slots are made unreadable first, the save of
+// map B that follows starts over, and a power cut at any byte leaves either the old pair or a
+// fresh map A with no map B.
+static void test_a_fresh_map_a_never_pairs_with_an_old_map_b()
+{
+    FakeEeprom base;
+    {
+        // A run before: map A, then map B twice (both slots good).
+        MissionManager ms;
+        inSectionA(ms, Part::AExit, false);
+        RunSave rs;
+        runSaveInit(rs, base.port(), storeCheck(base.port()));
+        runSaveArm(rs, true);
+        TEST_ASSERT_TRUE(saveIfDue(rs, ms));
+        atFinish(ms);
+        for (int i = 0; i < 2; ++i) {
+            rs.finishSeen = false;
+            rs.proofSeen = false;
+            TEST_ASSERT_TRUE(saveIfDue(rs, ms));
+            ms.exploreB.map.cell[7] = static_cast<uint8_t>(i + 1);
+        }
+    }
+    const StoreStatus before = storeCheck(base.port());
+    TEST_ASSERT_TRUE(before.mapA);
+    TEST_ASSERT_TRUE(before.mapB >= 0);
+
+    MissionManager ms;
+    inSectionA(ms, Part::AExit, false);
+    for (uint16_t i = 0; i < StoreMapA::kCells; ++i) {
+        ms.explore.map.cell[i] = static_cast<uint8_t>(i * 5 + 1); // not the stored map A
+    }
+    StoreMapA old;
+    StoredMarker oldMarker;
+    TEST_ASSERT_TRUE(storeReadMapA(base.port(), old, oldMarker));
+
+    // How many writes the save takes.
+    FakeEeprom probe = base;
+    {
+        RunSave rs;
+        runSaveInit(rs, probe.port(), before);
+        runSaveArm(rs, true);
+        TEST_ASSERT_TRUE(saveIfDue(rs, ms));
+        TEST_ASSERT_EQUAL(-1, rs.goodSlot); // no good copy of map B is held any more
+        TEST_ASSERT_EQUAL(-1, storeCheck(probe.port()).mapB);
+    }
+    const long total = static_cast<long>(probe.writes - base.writes);
+    TEST_ASSERT_TRUE(total > 40);
+
+    int sawOldPair = 0;
+    int sawFresh = 0;
+    for (long k = 0; k <= total; ++k) {
+        FakeEeprom e = base;
+        e.writesLeft = k;
+        RunSave rs;
+        runSaveInit(rs, e.port(), before);
+        runSaveArm(rs, true);
+        TEST_ASSERT_EQUAL(k >= total, saveIfDue(rs, ms));
+        e.writesLeft = -1;
+        StoreMapA a;
+        StoredMarker marker;
+        const StoreStatus st = storeCheck(e.port());
+        if (!st.mapA) {
+            continue; // cut in the middle of map A's own write: the only copy is lost, by design
+        }
+        TEST_ASSERT_TRUE(storeReadMapA(e.port(), a, marker));
+        if (sameMap(a, old)) {
+            ++sawOldPair; // the old map A: its map B may be there or not
+        } else {
+            TEST_ASSERT_TRUE(sameMap(a, ms.explore.map));
+            TEST_ASSERT_EQUAL_MESSAGE(-1, st.mapB, "a fresh map A with an old map B");
+            ++sawFresh;
+        }
+    }
+    TEST_ASSERT_TRUE(sawOldPair > 0);
+    TEST_ASSERT_TRUE(sawFresh > 0);
+
+    // The map B saved after it starts over: slot 0, sequence 0.
+    RunSave rs;
+    runSaveInit(rs, probe.port(), storeCheck(probe.port()));
+    runSaveArm(rs, true);
+    atFinish(ms);
+    TEST_ASSERT_TRUE(saveIfDue(rs, ms));
+    TEST_ASSERT_EQUAL(0, storeCheck(probe.port()).mapB);
+    TEST_ASSERT_EQUAL(0, storeCheck(probe.port()).seqB);
+}
+
+// A map B that cannot be made unreadable is a reason not to write the fresh map A over the old one:
+// the pair that was stored stays whole.
+static void test_a_map_b_that_stays_readable_keeps_the_old_map_a()
+{
+    FakeEeprom e;
+    MissionManager ms;
+    inSectionA(ms, Part::AExit, false);
+    RunSave rs;
+    runSaveInit(rs, e.port(), storeCheck(e.port()));
+    runSaveArm(rs, true);
+    TEST_ASSERT_TRUE(saveIfDue(rs, ms));
+    atFinish(ms);
+    TEST_ASSERT_TRUE(saveIfDue(rs, ms));
+    StoreMapA old;
+    StoredMarker oldMarker;
+    TEST_ASSERT_TRUE(storeReadMapA(e.port(), old, oldMarker));
+
+    // The cell of map B's CRC does not take the write: it stays good.
+    e.lostAddr = STORE_MAP_B_ADDR[0] + STORE_MAP_B_PAYLOAD;
+    e.lostWrites = 1000;
+    MissionManager next;
+    inSectionA(next, Part::AExit, false);
+    next.explore.map.cell[40] = 0x33;
+    RunSave again;
+    runSaveInit(again, e.port(), storeCheck(e.port()));
+    runSaveArm(again, true);
+    TEST_ASSERT_FALSE(saveIfDue(again, next));
+    TEST_ASSERT_TRUE(runSaveFailed(again));
+    StoreMapA after;
+    StoredMarker markerAfter;
+    TEST_ASSERT_TRUE(storeReadMapA(e.port(), after, markerAfter));
+    TEST_ASSERT_TRUE(sameMap(old, after));
+    TEST_ASSERT_EQUAL(0, storeCheck(e.port()).mapB);
+}
+
 static void test_a_run_that_skipped_section_a_keeps_the_stored_map_a()
 {
     FakeEeprom e;
     {
         MissionManager ms;
-        atFinish(ms, true);
+        inSectionA(ms, Part::AExit, false);
         RunSave rs;
         runSaveInit(rs, e.port(), storeCheck(e.port()));
         runSaveArm(rs, true);
@@ -115,8 +305,9 @@ static void test_a_run_that_skipped_section_a_keeps_the_stored_map_a()
     StoredMarker markerBefore;
     TEST_ASSERT_TRUE(storeReadMapA(e.port(), before, markerBefore));
 
+    // A run that began on Section B's entry tile: it saves map B and leaves map A as it is.
     MissionManager ms;
-    atFinish(ms, false);
+    atFinish(ms);
     RunSave rs;
     runSaveInit(rs, e.port(), storeCheck(e.port()));
     runSaveArm(rs, true);
@@ -126,13 +317,14 @@ static void test_a_run_that_skipped_section_a_keeps_the_stored_map_a()
     TEST_ASSERT_TRUE(storeReadMapA(e.port(), after, markerAfter));
     TEST_ASSERT_TRUE(sameMap(before, after));
     TEST_ASSERT_EQUAL(markerBefore.tile, markerAfter.tile);
-    TEST_ASSERT_EQUAL(1, storeCheck(e.port()).mapB); // map B went to the other slot
+    TEST_ASSERT_EQUAL(markerBefore.exit, markerAfter.exit);
+    TEST_ASSERT_EQUAL(0, storeCheck(e.port()).mapB);
 }
 
 static void test_the_end_of_the_proof_saves_again_in_the_other_slot_and_each_event_once()
 {
     MissionManager ms;
-    atFinish(ms, false);
+    atFinish(ms);
     FakeEeprom e;
     RunSave rs;
     runSaveInit(rs, e.port(), storeCheck(e.port()));
@@ -177,7 +369,7 @@ static void test_a_save_goes_to_the_slot_that_does_not_hold_the_newest_copy_from
     // Two earlier runs: slot 0 then slot 1.
     for (int runNo = 0; runNo < 2; ++runNo) {
         MissionManager ms;
-        atFinish(ms, false);
+        atFinish(ms);
         RunSave rs;
         runSaveInit(rs, e.port(), storeCheck(e.port()));
         runSaveArm(rs, true);
@@ -188,7 +380,7 @@ static void test_a_save_goes_to_the_slot_that_does_not_hold_the_newest_copy_from
     TEST_ASSERT_EQUAL(1, st.seqB);
 
     MissionManager ms;
-    atFinish(ms, false);
+    atFinish(ms);
     RunSave rs;
     runSaveInit(rs, e.port(), st);
     runSaveArm(rs, true);
@@ -203,14 +395,14 @@ static void test_a_failed_save_is_reported_and_the_good_slot_is_not_given_up()
     FakeEeprom e;
     {
         MissionManager ms;
-        atFinish(ms, false);
+        atFinish(ms);
         RunSave rs;
         runSaveInit(rs, e.port(), storeCheck(e.port()));
         runSaveArm(rs, true);
         TEST_ASSERT_TRUE(saveIfDue(rs, ms));
     }
     MissionManager ms;
-    atFinish(ms, false);
+    atFinish(ms);
     RunSave rs;
     runSaveInit(rs, e.port(), storeCheck(e.port()));
     runSaveArm(rs, true);
@@ -232,7 +424,10 @@ int main()
 {
     UNITY_BEGIN();
     RUN_TEST(test_nothing_is_saved_unarmed_or_with_no_eeprom);
-    RUN_TEST(test_the_first_finish_saves_both_maps_and_the_finish_only_when_told_to_write);
+    RUN_TEST(test_the_first_finish_saves_map_b_and_the_finish_only_when_told_to_write);
+    RUN_TEST(test_map_a_is_saved_where_section_a_ends_and_not_before);
+    RUN_TEST(test_a_fresh_map_a_never_pairs_with_an_old_map_b);
+    RUN_TEST(test_a_map_b_that_stays_readable_keeps_the_old_map_a);
     RUN_TEST(test_a_run_that_skipped_section_a_keeps_the_stored_map_a);
     RUN_TEST(test_the_end_of_the_proof_saves_again_in_the_other_slot_and_each_event_once);
     RUN_TEST(test_a_save_goes_to_the_slot_that_does_not_hold_the_newest_copy_from_boot);

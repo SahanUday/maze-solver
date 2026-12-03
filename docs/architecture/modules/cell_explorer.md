@@ -28,10 +28,13 @@ step ([step_cell](step_cell.md)), the turn ([motion_primitives](motion_primitive
   step is heading for, and `ExploreInput` says each tick whether a stop brakes at once
   (`brakeOnStop`) and whether one is due only once the step has ended (`lateStopOffer`; the explorer
   sets `lateTaken` when it takes it).
+- `cellExplorerContinue(ce)` - after a stop, go on exploring from the tile (clears the stop and the
+  drive-to mode and begins to sense). `cellExplorerEdgeToNew(ce, dir)` - the edge is not a known wall
+  and leads off the map or to an unvisited tile: a candidate for the way out of the marker's tile.
 - `cellExplorerDriveTo(ce, target)` - head for map tile `target` over checked edges instead of
   exploring. Call it standing on a centre, after `Explored` or `AtTarget`, or after `Stopped` once
-  `cellExplorerClearStop(ce)` has cleared the stop (Section B's proof does). It lasts until the next
-  reset.
+  `cellExplorerClearStop(ce)` has cleared the stop (the proofs do). It lasts until the next reset or
+  `cellExplorerContinue`.
 - `cellExplorerClearStop(ce)` - forget a requested stop (`stopHere`, a decided or late stop, braking)
   so the explorer can go on from the tile it stopped on.
 - `cellExplorerBeginTurn(ce, fb, dir)` and `cellExplorerTurnStep(...)` - a turn the caller starts
@@ -68,7 +71,8 @@ step ([step_cell](step_cell.md)), the turn ([motion_primitives](motion_primitive
 **Drive-to-tile mode** (`cellExplorerDriveTo`) runs the same Sense, Turn and Step; only the next tile
 differs. It comes from `explorerRoute` ([maze](maze.md)): the shortest path over checked edges,
 keeping out of the map's start tile (Section A's START, Section B's entry tile) when another way
-exists. The rules say only that re-entering "the START tile" before the FINISH aborts the attempt, so
+exists, and with `CellExplorerParams::keepOutOfStart` never entering it (the planner and the route
+refuse it instead of falling back to it; Section A's proof sets it, [section_a](section_a.md)). The rules say only that re-entering "the START tile" before the FINISH aborts the attempt, so
 the entry tile is avoided too. The way ahead is a checked edge, so a silent front is not retried or
 peeked at, and a centre on a straight route is rolled through. The walls are still read and recorded
 on the way, and a new wall changes the route. On the target tile the explorer stops on the centre and
@@ -106,7 +110,7 @@ was going, and the status is `Braked` once the wheels have stood still `STOP_STI
 
 Tested through the mission manager in a simulated arena (ray-cast walls, a plant with stiction,
 encoder and gyro noise, ultrasonic dropouts and strays): see [mission_manager](mission_manager.md). The `Braked`
-path is not reached by those tests. Ran on the robot at the mid-evaluation (tag `v0.1-section-a`) as
+path is the way `AExplore` ends on the marker's tile, so every Section A run in those tests takes it. Ran on the robot at the mid-evaluation (tag `v0.1-section-a`) as
 part of the Section A run, before the mission was split. The split changed no output on the host:
 every tick of `test_section_a` and `test_run_loop` is the same before and after.
 

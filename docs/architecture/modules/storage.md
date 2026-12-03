@@ -15,13 +15,13 @@ against a fake EEPROM (`test/support/FakeEeprom.h`). Why it is built this way:
 | 0 | 68 | old calibration record | read to move it into the layout, then retired (magic cleared) |
 | 128 | 5 | header | magic `0x4D53` ("MS"), layout version (`STORE_LAYOUT_VERSION`, 1) |
 | 136 | 66 | calibration | `white[8]`, `black[8]` (2 bytes each), `scale[8]` (4 bytes each) |
-| 208 | 60 | map A | 49 cell bytes, 7 visited bytes of the 7x7 map, then the marker: known (1), its tile (1) |
+| 208 | 64 | map A | 49 cell bytes, 7 visited bytes of the 7x7 map, then the marker: known (1), its tile (1), the way out known (1) and its direction (1), the proved length (2) |
 | 272, 608 | 335 each | map B, slots 0 and 1 | sequence number (2), 289 cell bytes, 37 visited bytes of the 17x17 map, then the run: finish known (1), finish tile (2), proved length (2) |
 
 Every value is low byte first. Each block ends with a CRC-16/CCITT-FALSE (polynomial `0x1021`, from
 `0xFFFF`) over the block's format version, its id (header 1, calibration 2, map A 3, map B 4 and 5) and
 the payload, low byte first. The formats are `STORE_CAL_FORMAT`, `STORE_MAP_A_FORMAT` and
-`STORE_MAP_B_FORMAT` (1, 2 and 1; the header's is the layout version): a change inside one block bumps its
+`STORE_MAP_B_FORMAT` (1, 3 and 1; the header's is the layout version): a change inside one block bumps its
 format and costs only that block. `STORE_LAYOUT_VERSION` is bumped only when a block moves, and then
 every block is refused. The addresses and sizes are `constexpr` in `MapStore.h`, with
 `static_assert`s that no block overlaps another or the old record, and that the layout fits
@@ -56,12 +56,20 @@ every block is refused. The addresses and sizes are `constexpr` in `MapStore.h`,
 0.25 s once), then `storeCheck()`s the layout and hands the result to the run loop. It prints whether
 each map is kept. Nothing reads the maps yet (#65, #66).
 
-**During a run** `runSaveTick()` watches the mission. When Section B's finish is first told it notes a
-save of map A with the marker's tile (if Section A's start tile was visited in this run) and map B
-with the finish; when `BProve`
-ends it notes a save of map B with the proved length. Each event once, only in a run armed by explore
-mode. Map B goes to the slot that does not hold the newest good copy, with the next sequence number; that
-slot becomes the newest good one once its save is read back.
+**During a run** `runSaveTick()` watches the mission. When Section A's last part ends, the robot stopped
+on the marker's tile with the way out known (`AProve` done, or `AExplore` when it is the last part),
+before `AExit`, it notes a save of map A with the marker's tile, the way out and the proved length (0 when
+unproved). That save first makes both of map B's slots unreadable (`storeInvalidateMapB`: one byte of
+each good slot's CRC is inverted and the slot read again) and forgets the newest good slot and
+sequence, then writes map A: a map B kept from an earlier run never pairs with a new map A, and a power
+cut between the two leaves no map B rather than a mismatched one. When Section B's finish is first told
+it notes a save of map B with the finish; when `BProve` ends, of map B with the proved length. Each
+event once, only in a run armed by explore mode. Map B goes to the slot that does not hold the newest
+good copy, with the next sequence number; that slot becomes the newest good one once its save is read
+back. A save that includes map A is about 0.22 s longer than one of map B alone (64 bytes at 3.4 ms by the
+datasheet; not measured on the robot). The path itself is not stored: it is recomputed from the map
+between the start tile and the marker's tile
+([0032](../decisions/0032-prove-section-a-and-stop-on-the-marker-tile.md)).
 
 **A save** is made by `main.cpp` in the tick that made it due, in place of applying that tick's command:
 `motorsEnable(false)` (both duties zero, the drivers off), `runLoopSave()`, a return. The next tick goes
@@ -98,8 +106,12 @@ slot is not taken for the new one); a whole Section B run in the host world savi
 the proof with the robot under 1 mm from standing still each time. The Mega build compiles under
 `-Wstack-usage=128`. Not yet on the robot: the old calibration's move, the time a save takes (#54), the
 LED pattern, and a power cycle keeping the calibration and the maps (T10). Section B cannot reach its
-finish on the robot until #60 and #69. Section A's path is not stored as a path: map A keeps the map and
-the tile the marker was told on ([0031](../decisions/0031-map-a-keeps-the-markers-tile.md)); the proved
-length joins them when #62 builds it. The map A block holds no other format: the record of format 1
-(the map alone) is refused like any other block of another format, and map A is then saved again by
-the next explore run.
+finish on the robot until #60 and #69. Section A's path is not stored as a path: map A keeps the map, the
+tile the marker was told on ([0031](../decisions/0031-map-a-keeps-the-markers-tile.md)), the way out and the
+proved length ([0032](../decisions/0032-prove-section-a-and-stop-on-the-marker-tile.md)). The map A
+block holds no other format: a record of format 1 or 2 is refused like any other block of another
+format, and map A is then saved again by the next explore run. Tested on the host: the new block
+round-trips, the layout is 64 bytes with map A ending where map B begins, an invalidated map B reads
+as none while the rest is untouched, map A is saved where Section A ends and not before, and a new map A
+never pairs with an old map B (`test_store`, `test_run_save`). Not run on the robot: the save's time and
+the LEDs at the marker's tile.

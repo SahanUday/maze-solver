@@ -4,10 +4,11 @@
 //  hardware, no Arduino.h - testable under env:native.
 //
 //  The marker (white frame, black box, white frame under the array) is a floor pattern read while
-//  the robot steps. On its tile the way out is straight on or to a side: with a wall ahead the
-//  robot stands and reads both sides (Stand), turns to the one that answers from far or not at all
-//  (Turn), then drives on (Approach) until the first line view past the gap.
-//  docs/architecture/modules/marker_exit.md
+//  the robot steps. The robot stops on its tile and stands there reading the three edges it faces
+//  (Stand): the way out is the one that answers from beyond the maze or not at all. The map marks
+//  it a wall, so that exploring on never drives out through it, and keeps its direction. Later,
+//  with the maze explored and the robot back on the tile, it turns to that edge (Turn) and drives
+//  on (Approach) until the first line view past the gap. docs/architecture/modules/marker_exit.md
 // ============================================================================
 
 #pragma once
@@ -20,6 +21,7 @@
 #include "sense/FloorPattern.h"
 #include "sense/LineView.h"
 #include "sense/Perception.h"
+#include "sense/WallSense.h"
 #include "spec/fixed/Hardware.h"
 #include "spec/fixed/Rules.h"
 #include "spec/measurements/Robot.h"
@@ -59,7 +61,8 @@ enum class ExitPhase : uint8_t { Stand, Turn, Approach };
 
 enum class ApproachStatus : uint8_t { Running, HandOver, NoLine };
 
-enum class ExitChoice : uint8_t { Wait, Left, Right, NoWay };
+// What standing on the marker's tile made of the three edges it faces.
+enum class ExitChoice : uint8_t { Wait, Front, Left, Right, NoWay };
 
 struct MarkerExitParams {
     PatternParams pattern;
@@ -78,12 +81,16 @@ struct MarkerExit {
     FloorPattern floor;
     bool atMarker = false;       // the marker has been seen
     float markerCentreMm = 0.0f; // the black box's middle, on the odometer of the array's line
-    bool sideExit = false;       // the way out was to a side of the marker's tile
-    // Standing on the marker's tile to find the way out: the side readings, a silent one counted
-    // as the sensor's range, sampled every other tick.
+    bool sideExit = false;       // the way out is to a side of the heading it is left from
+    // Standing on the marker's tile to find the way out: the readings of the front, left and right
+    // sensors, a silent one counted as the sensor's range, sampled every other tick.
+    bool standing = false;
     uint16_t standMs = 0;
-    uint16_t exitMm[2][16] = {{0}, {0}};
+    uint16_t exitMm[3][16] = {{0}, {0}, {0}};
     uint8_t exitN = 0;
+    // The way out of the marker's tile, once found (markerExitStandStep): a map direction.
+    bool exitKnown = false;
+    maze::Dir exitDir = maze::Dir::North;
     Straight approach;
     BridgeHandover bridge;
     bool gapSeen = false;
@@ -157,10 +164,12 @@ inline void markerTileKeep(MarkerExit &me, maze::ExplorerT<SECTION_A_SIZE_TILES>
 }
 
 // Drive on from here, straight along `headingDeg`, over the strip and the gap. The pattern starts
-// afresh: what the array has seen so far belongs to the marker.
+// afresh: what the array has seen so far belongs to the marker. The robot stands on the tile's
+// centre, which is the box's middle: the marker's centre on the odometer is where the axle is.
 inline void markerExitBeginApproach(MarkerExit &me, const MarkerExitParams &p,
                                     const MotionFeedback &fb, float headingDeg)
 {
+    me.markerCentreMm = fb.distMm;
     straightBegin(me.approach, fb, 1000.0f, p.approachSpeedMmS, 0.0f, headingDeg);
     bridgeHandoverReset(me.bridge);
     floorPatternReset(me.floor);
@@ -168,37 +177,70 @@ inline void markerExitBeginApproach(MarkerExit &me, const MarkerExitParams &p,
     me.phase = ExitPhase::Approach;
 }
 
-// Stand on the marker's tile and read both sides.
+// Stand on the marker's tile and read the three edges.
 inline void markerExitBeginStand(MarkerExit &me)
 {
     me.phase = ExitPhase::Stand;
+    me.standing = true;
     me.standMs = 0;
     me.exitN = 0;
 }
 
-// One tick standing. Once `senseMs` have passed, both sides may be unwalled: the other tile of the
-// maze, and the way out. The way out is the one that answers from far or not at all: a tile's far
-// wall is within 2.5 m, the room beyond the exit is not. Medians, for the dropouts. `leftOpen` and
-// `rightOpen`: the map holds no wall on that edge of the tile.
-inline ExitChoice markerExitStandStep(MarkerExit &me, const Perception &pc, uint16_t senseMs,
-                                      uint16_t dtMs, bool leftOpen, bool rightOpen)
+// One tick standing. After `senseMs`, the way out is told from the three edges: a tile's far wall
+// is within 2.5 m, the room beyond the exit is not (unmeasured on the robot). Each sensor's reading
+// is the median of the samples (a dropout is counted as silence, a silence as the sensor's range),
+// and an edge counts only if the map holds no wall there and no tile the robot has been in beyond
+// it (`front`, `left`, `right`: the caller's say). The edge that reads farthest is the way out, and
+// it must not read as a wall. A silent front may be a wall inside the sensor's dead zone; a silent
+// side cannot, so a side that is as far wins over it. Two edges as far as each other, or no edge
+// that is not a wall, are `NoWay`: the robot does not guess the way out of the maze.
+inline ExitChoice markerExitStandStep(MarkerExit &me, const Perception &pc, const WallParams &wall,
+                                      uint16_t senseMs, uint16_t dtMs, bool front, bool left,
+                                      bool right)
 {
     me.standMs = static_cast<uint16_t>(me.standMs + dtMs);
     if (me.exitN < 16 && ((me.standMs / dtMs) & 1u) != 0) {
-        me.exitMm[0][me.exitN] = pc.walls.leftValid ? pc.walls.leftMm : US_RANGE_CAP_MM;
-        me.exitMm[1][me.exitN] = pc.walls.rightValid ? pc.walls.rightMm : US_RANGE_CAP_MM;
+        me.exitMm[0][me.exitN] = pc.walls.frontValid ? pc.walls.frontMm : US_RANGE_CAP_MM;
+        me.exitMm[1][me.exitN] = pc.walls.leftValid ? pc.walls.leftMm : US_RANGE_CAP_MM;
+        me.exitMm[2][me.exitN] = pc.walls.rightValid ? pc.walls.rightMm : US_RANGE_CAP_MM;
         ++me.exitN;
     }
     if (me.standMs < senseMs) {
         return ExitChoice::Wait;
     }
-    if (!leftOpen && !rightOpen) {
+    const uint16_t mm[3] = {marker_exit_detail::medianOf(me.exitMm[0], me.exitN),
+                            marker_exit_detail::medianOf(me.exitMm[1], me.exitN),
+                            marker_exit_detail::medianOf(me.exitMm[2], me.exitN)};
+    const bool open[3] = {front && mm[0] >= wall.frontMm, left && mm[1] >= wall.sideMm,
+                          right && mm[2] >= wall.sideMm};
+    // A silent front ranks just below a silent side.
+    const uint16_t score[3] = {mm[0] >= US_RANGE_CAP_MM ? static_cast<uint16_t>(mm[0] - 1) : mm[0],
+                               mm[1], mm[2]};
+    int best = -1;
+    bool tied = false;
+    for (int i = 0; i < 3; ++i) {
+        if (!open[i]) {
+            continue;
+        }
+        if (best < 0 || score[i] > score[best]) {
+            best = i;
+            tied = false;
+        } else if (score[i] == score[best]) {
+            tied = true;
+        }
+    }
+    if (best < 0 || tied) {
         return ExitChoice::NoWay;
     }
-    const uint16_t leftMm = marker_exit_detail::medianOf(me.exitMm[0], me.exitN);
-    const uint16_t rightMm = marker_exit_detail::medianOf(me.exitMm[1], me.exitN);
-    const bool toLeft = leftOpen && (!rightOpen || leftMm >= rightMm);
-    return toLeft ? ExitChoice::Left : ExitChoice::Right;
+    return best == 0 ? ExitChoice::Front : (best == 1 ? ExitChoice::Left : ExitChoice::Right);
+}
+
+// The way out is told: kept as a map direction, and the stand is over.
+inline void markerExitFound(MarkerExit &me, maze::Dir dir)
+{
+    me.exitKnown = true;
+    me.exitDir = dir;
+    me.standing = false;
 }
 
 // One tick of the drive over the gap. HandOver: the line is in view past it, and the follower takes

@@ -26,6 +26,8 @@ the start-relative 17x17 map of [0014](../decisions/0014-explore-section-b-in-a-
 - `sectionBExploreStep(sb, ce, params, finish, perception, target)` - one tick of the exploring. Returns
   `BStatus::Done` when the finish was told and the robot stands on its tile (its map tile is
   `sb.finish`), `Fault` (`sb.fault`) or `Running`.
+- `SectionB` is a `ProveT<SECTION_B_SIZE_TILES>` (`Prove.h`), the proof state Section A shares
+  ([section_a](section_a.md)); `sectionBProveStep` maps `proveStep`'s status to `BStatus`.
 - `sectionBProveStep(sb, ce, params, perception, target)` - one tick of the proof. Returns `BStatus::Done`
   when the proof is over (`sb.proved` is the length, or 0 if it ended unproved or there is no finish),
   `Fault` (`sb.fault`) or `Running`.

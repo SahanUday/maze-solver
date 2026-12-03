@@ -469,6 +469,70 @@ static void test_the_start_tile_is_re_entered_only_where_it_cannot_be_avoided()
     TEST_ASSERT_LESS_OR_EQUAL_INT(10, reentered);
 }
 
+// A plan or a route kept out of the start tile never crosses it: what lies only behind it has no
+// way, while with a way round the tile is still avoided. Not kept out, it crosses when it must.
+static void test_a_plan_and_a_route_kept_out_of_the_start_tile_do_not_cross_it()
+{
+    using E = maze::Explorer;
+    const E::Index s = E::kStart;
+    const E::Index north = static_cast<E::Index>(s - E::kSide);
+    const E::Index south = static_cast<E::Index>(s + E::kSide);
+    for (const bool ring : {false, true}) {
+        E e;
+        explorerInit(e);
+        // A corridor north - start - south, walled on every other side; the robot is in the north
+        // tile and has been in the start tile, not in the south one. With `ring`, the east column
+        // is a way round the start tile: the east edges of the north and south tiles are open.
+        for (const E::Index t : {north, s, south}) {
+            markWall(e, t, Dir::West);
+        }
+        markWall(e, s, Dir::East);
+        if (!ring) {
+            markWall(e, north, Dir::East);
+            markWall(e, south, Dir::East);
+        }
+        markWall(e, north, Dir::North);
+        markWall(e, south, Dir::South);
+        markOpen(e, s, Dir::North);
+        markOpen(e, s, Dir::South);
+        markVisited(e, s);
+        markVisited(e, north);
+        e.pos = north;
+        if (ring) {
+            const E::Index a = static_cast<E::Index>(north + 1);
+            const E::Index b = static_cast<E::Index>(s + 1);
+            const E::Index c = static_cast<E::Index>(south + 1);
+            markOpen(e, north, Dir::East);
+            markOpen(e, a, Dir::South);
+            markOpen(e, b, Dir::South);
+            markOpen(e, c, Dir::West);
+            for (const E::Index t : {a, b, c}) {
+                markWall(e, t, Dir::East);
+                markVisited(e, t);
+            }
+            markWall(e, a, Dir::North);
+            markWall(e, c, Dir::South);
+        }
+        Dir step = Dir::North;
+        Dir route = Dir::North;
+        if (ring) {
+            TEST_ASSERT_TRUE(explorerPlan(e, step, true));
+            TEST_ASSERT_EQUAL(static_cast<int>(Dir::East),
+                              static_cast<int>(step)); // round, not through
+            TEST_ASSERT_TRUE(explorerRoute(e, north, south, route, true));
+            TEST_ASSERT_EQUAL(static_cast<int>(Dir::East), static_cast<int>(route));
+        } else {
+            TEST_ASSERT_FALSE(explorerPlan(e, step, true));
+            TEST_ASSERT_FALSE(explorerRoute(e, north, south, route, true));
+            // Not kept out of it, the same map has its way through.
+            TEST_ASSERT_TRUE(explorerPlan(e, step));
+            TEST_ASSERT_EQUAL(static_cast<int>(Dir::South), static_cast<int>(step));
+            TEST_ASSERT_TRUE(explorerRoute(e, north, south, route));
+            TEST_ASSERT_EQUAL(static_cast<int>(Dir::South), static_cast<int>(route));
+        }
+    }
+}
+
 static void test_starting_on_the_finish_does_not_move()
 {
     const SimResult res = run(kFinishRow, kFinishCol, Dir::South, 0, 1);
@@ -653,6 +717,7 @@ int main()
     RUN_TEST(test_every_start_tile_and_heading_reaches_the_white_tile);
     RUN_TEST(test_missed_side_readings_cost_time_not_the_finish);
     RUN_TEST(test_the_start_tile_is_re_entered_only_where_it_cannot_be_avoided);
+    RUN_TEST(test_a_plan_and_a_route_kept_out_of_the_start_tile_do_not_cross_it);
     RUN_TEST(test_starting_on_the_finish_does_not_move);
     RUN_TEST(test_the_cell_ahead_is_visited_once_the_robot_has_been_in_it);
     RUN_TEST(test_the_section_b_map_plans_a_path_longer_than_62_tiles);

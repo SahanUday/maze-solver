@@ -9,8 +9,8 @@
 //
 //  The explorer is the same as Section A's, on the 17x17 start-relative map (ADR 0014, 0019). The
 //  marker is not watched: the entry tile has one on it and it is not a goal. What says "finish" is
-//  plugged in (FinishSource.h). The proof is by tile count (lib/maze/Proof.h); estimating time is
-//  #76. docs/architecture/modules/section_b.md
+//  plugged in (FinishSource.h). The proof is Prove.h's, shared with Section A, by tile count
+//  (lib/maze/Proof.h); estimating time is #76. docs/architecture/modules/section_b.md
 // ============================================================================
 
 #pragma once
@@ -18,10 +18,10 @@
 #include <stdint.h>
 
 #include "Maze.h"
-#include "Proof.h"
 #include "mission/CellExplorer.h"
 #include "mission/Fault.h"
 #include "mission/FinishSource.h"
+#include "mission/Prove.h"
 #include "motion/MotionTypes.h"
 #include "sense/Perception.h"
 #include "spec/fixed/Rules.h"
@@ -35,10 +35,8 @@ enum class BStatus : uint8_t {
     Fault, // `SectionB::fault` says why
 };
 
-// Where the proof is: reading the map, driving to the tile of an unchecked edge, or turning to it.
-enum class ProveStep : uint8_t { Check, Go, Look };
-
-struct SectionB {
+// The proof's state (the step, the edge looked at, the length proved, the fault) is Prove.h's.
+struct SectionB : ProveT<SECTION_B_SIZE_TILES> {
     // The edge the robot came in through, closed on the map (sectionBEnter), and how many rescans
     // of the explorer have been seen: a rescan forgets every wall, so the closed edge is put back.
     bool closed = false;
@@ -52,15 +50,6 @@ struct SectionB {
 
     bool finishKnown = false;
     SectionBMap::Index finish = 0; // the tile the robot stopped on when the finish was told
-
-    ProveStep prove = ProveStep::Check;
-    bool looked = false; // lookTile and lookDir hold the edge the last look was for
-    SectionBMap::Index lookTile = 0;
-    maze::Dir lookDir = maze::Dir::North;
-    uint8_t lookTries = 0; // looks at that edge that recorded nothing
-    uint16_t proved = 0;   // the proved path's length in tiles (0 until proved)
-    uint16_t looks = 0;    // edges looked at for the proof
-    MissionFault fault = MissionFault::None;
 };
 
 // Begin the map where the robot stands: North is its heading now. `closeBehind`: it came onto this
@@ -127,95 +116,22 @@ inline BStatus sectionBExploreStep(SectionB &sb, CellExplorerB &ce, const CellEx
     return BStatus::Fault;
 }
 
-// One tick of the proof. Each round reads the map: proved, or an unchecked edge that could still
-// make the path shorter. The robot drives over checked edges to a tile beside that edge (ending
-// unproved if it can reach neither) and, if arriving has not checked the edge, faces it and stands
-// to read it. A wall seen on the way that cuts the route makes it choose again. A look that records
-// nothing (no echo either way) is tried `frontTries` times, then the edge is taken as a wall, as
-// the explorer takes a silent front.
+// One tick of the proof (Prove.h) of the path from the entry tile to the finish. Done when the
+// proof is over (`sb.proved` is the length, or 0 if it ended unproved), or there is no finish to
+// prove.
 inline BStatus sectionBProveStep(SectionB &sb, CellExplorerB &ce, const CellExplorerParams &p,
                                  const Perception &pc, MotionTarget &target)
 {
     if (!sb.finishKnown) {
         return BStatus::Done; // nothing to prove
     }
-    switch (sb.prove) {
-        case ProveStep::Check: {
-            const maze::Proof pr = maze::explorerProof(ce.map, SectionBMap::kStart, sb.finish);
-            if (pr.status == maze::ProofStatus::NoRoute) {
-                sb.fault = MissionFault::NoRoute;
-                return BStatus::Fault;
-            }
-            if (pr.status == maze::ProofStatus::Proved) {
-                sb.proved = pr.length;
-                return BStatus::Done;
-            }
-            SectionBMap::Index tile = static_cast<SectionBMap::Index>(pr.lookTile);
-            maze::Dir dir = pr.lookDir;
-            // The proof chose the edge by what is reachable from the entry tile, but the robot
-            // drives from where it stands. With no checked way from here to that side of the edge,
-            // look at it from its other side; with none to either, end the proof unproved.
-            maze::Dir first;
-            if (tile != ce.map.pos && !maze::explorerRoute(ce.map, ce.map.pos, tile, first)) {
-                SectionBMap::Index other = 0;
-                if (!SectionBMap::neighbour(tile, dir, other) ||
-                    (other != ce.map.pos &&
-                     !maze::explorerRoute(ce.map, ce.map.pos, other, first))) {
-                    return BStatus::Done;
-                }
-                tile = other;
-                dir = maze::opposite(dir);
-            }
-            if (sb.looked && tile == sb.lookTile && dir == sb.lookDir) {
-                if (++sb.lookTries >= p.frontTries) {
-                    maze::markWall(ce.map, tile, dir); // nothing answers: a wall
-                    sb.looked = false;
-                    sb.lookTries = 0;
-                    return BStatus::Running;
-                }
-            } else {
-                sb.lookTries = 0;
-            }
-            sb.looked = true;
-            sb.lookTile = tile;
-            sb.lookDir = dir;
-            ++sb.looks;
-            cellExplorerClearStop(ce);
-            cellExplorerDriveTo(ce, tile);
-            sb.prove = ProveStep::Go;
+    switch (proveStep(sb, ce, p, sb.finish, pc, target)) {
+        case ProveStatus::Running:
             return BStatus::Running;
-        }
-        case ProveStep::Go:
-        case ProveStep::Look: {
-            const ExploreInput in;
-            switch (cellExplorerStep(ce, p, in, pc, target)) {
-                case ExploreStatus::Running:
-                    return BStatus::Running;
-                case ExploreStatus::AtTarget:
-                    break;
-                case ExploreStatus::Fault:
-                    if (ce.fault == MissionFault::TargetUnreachable) {
-                        ce.fault = MissionFault::None; // a wall seen on the way: choose again
-                        sb.prove = ProveStep::Check;
-                        return BStatus::Running;
-                    }
-                    sb.fault = ce.fault;
-                    return BStatus::Fault;
-                case ExploreStatus::Explored:
-                case ExploreStatus::Stopped:
-                case ExploreStatus::Braked:
-                    sb.fault = MissionFault::NoRoute; // not reachable in the target mode
-                    return BStatus::Fault;
-            }
-            if (sb.prove == ProveStep::Go && ce.map.heading != sb.lookDir &&
-                (ce.map.cell[ce.map.pos] & maze::checkedBit(sb.lookDir)) == 0) {
-                cellExplorerBeginTurn(ce, pc.motion, sb.lookDir); // then Sense reads the edge
-                sb.prove = ProveStep::Look;
-            } else {
-                sb.prove = ProveStep::Check;
-            }
-            return BStatus::Running;
-        }
+        case ProveStatus::Done:
+            return BStatus::Done;
+        case ProveStatus::Fault:
+            return BStatus::Fault; // `sb.fault` says why
     }
     sb.fault = MissionFault::NoRoute;
     return BStatus::Fault;

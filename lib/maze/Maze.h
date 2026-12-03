@@ -268,10 +268,13 @@ template <uint8_t N> inline bool plan(ExplorerT<N> &e, Dir &step, bool avoidStar
 
 // First step of the shortest path to the nearest unvisited cell. Equal paths prefer straight on,
 // then right, left, back. The start tile is kept out of the path when there is another way
-// (re-entering it before the finish aborts the attempt). False: nothing unvisited is reachable.
-template <uint8_t N> inline bool explorerPlan(ExplorerT<N> &e, Dir &step)
+// (re-entering it before the finish aborts the attempt); with `mustAvoidStart` it is kept out
+// always, and a cell reachable only through it counts as not reachable. False: nothing unvisited
+// is reachable.
+template <uint8_t N>
+inline bool explorerPlan(ExplorerT<N> &e, Dir &step, bool mustAvoidStart = false)
 {
-    return detail::plan(e, step, true) || detail::plan(e, step, false);
+    return detail::plan(e, step, true) || (!mustAvoidStart && detail::plan(e, step, false));
 }
 
 // Forget every wall and visit, keep the pose. For when explorerPlan() runs dry before the finish

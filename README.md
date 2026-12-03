@@ -20,18 +20,18 @@ two constants, flash, and place the robot where the first part expects it:
 
 | FIRST | LAST | What runs | Put the robot |
 |---|---|---|---|
-| `AExplore` | `BProve` | The whole course (the competition setting). Today it runs `AExplore`, `AExit`, `Line` and stays in `Line`: the line has no end rule yet (#60), so the Section B parts are never reached. | On the Section A start tile |
+| `AExplore` | `BProve` | The whole course (the competition setting). Today it runs `AExplore`, `AProve`, `AExit`, `Line` and stays in `Line`: the line has no end rule yet (#60), so the Section B parts are never reached. | On the Section A start tile |
 | `AExplore` | `Line` | Section A, out to the line, then the line | On the Section A start tile |
-| `AExplore` | `AExit` | Section A, out to the line, then stop | On the Section A start tile |
-| `AExplore` | `AExplore` | Explore until the marker, then stop | On the Section A start tile |
+| `AExplore` | `AExit` | Section A (explore, prove the path), out to the line, then stop | On the Section A start tile |
+| `AExplore` | `AProve` | Section A and its proof, then stop on the marker's tile | On the Section A start tile |
+| `AExplore` | `AExplore` | Explore until the marker, stop on its tile and read the way out | On the Section A start tile |
 | `Line` | `Line` | Follow the line (no end rule yet, #60) | On the line, past the gap |
 | `Line` | `BProve` | The same today. Later it will be the line plus Section B | On the line, past the gap |
 | `BEntry` | `BProve` | Section B alone: explore from the entry tile until it stops on the white finish tile, then prove the path. Needs a line calibration (the finish is seen by the IR array) | On the Section B entry tile, facing in, the bridge's opening behind |
 
 Refused selections:
 
-- `AProve`, because it isn't built yet.
-- `AExit` or `BProve` as the first part, because they carry on a map and can't start alone.
+- `AProve`, `AExit` or `BProve` as the first part, because they carry on a map and can't start alone.
 - A last part before the first, which fails to compile.
 - Without a line calibration, the run ends after `AExplore` whatever the last part is, and a run that starts at `Line` or a Section B part is refused.
 

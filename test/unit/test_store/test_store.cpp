@@ -87,6 +87,9 @@ struct Filled {
         randomMap(b);
         marker.known = true;
         marker.tile = 23;
+        marker.exitKnown = true;
+        marker.exit = 3;
+        marker.proved = 0x0123;
         run.finishKnown = true;
         run.finish = 0x0123;
         run.proved = 17;
@@ -166,7 +169,7 @@ static void test_the_crc_is_crc16_ccitt_false()
 
 // The CRC after each block covers the block's format version, its id and the payload, in that
 // order: computed here from the bytes alone, not with the store's own seed. Every format is 1 but
-// map A's, which gained the marker's tile (2).
+// map A's, which gained the marker's tile (2), then the way out of it and the proved length (3).
 static void test_each_block_crc_covers_its_format_its_id_and_the_payload()
 {
     g_rng = 9;
@@ -178,7 +181,7 @@ static void test_each_block_crc_covers_its_format_its_id_and_the_payload()
     const Row rows[] = {
         {STORE_HEADER_ADDR, STORE_HEADER_PAYLOAD, 1, 1},
         {STORE_CAL_ADDR, STORE_CAL_PAYLOAD, 2, 1},
-        {STORE_MAP_A_ADDR, STORE_MAP_A_PAYLOAD, 3, 2},
+        {STORE_MAP_A_ADDR, STORE_MAP_A_PAYLOAD, 3, 3},
         {STORE_MAP_B_ADDR[0], STORE_MAP_B_PAYLOAD, 4, 1},
     };
     for (const Row &r : rows) {
@@ -203,8 +206,10 @@ static void test_the_layout_leaves_the_old_record_alone_and_fits_the_eeprom()
     TEST_ASSERT_TRUE(STORE_HEADER_ADDR >= STORE_OLD_CAL_BYTES);
     TEST_ASSERT_TRUE(STORE_END <= EEPROM_BYTES);
     TEST_ASSERT_EQUAL(66, STORE_CAL_BYTES);
-    TEST_ASSERT_EQUAL(60, STORE_MAP_A_BYTES);
+    TEST_ASSERT_EQUAL(64, STORE_MAP_A_BYTES);
     TEST_ASSERT_EQUAL(335, STORE_MAP_B_BYTES);
+    // Map A fills the room before map B: any more in it moves map B.
+    TEST_ASSERT_EQUAL(STORE_MAP_B_ADDR[0], STORE_MAP_A_ADDR + STORE_MAP_A_BYTES);
 }
 
 // What a load accepts after one thing has been done to a full, good EEPROM.
@@ -219,6 +224,7 @@ enum class Damage {
     CalibrationOfOldFormat,
     MapAOfOldFormat,
     MapAOfFormat1,
+    MapAOfFormat2,
     MapBOfOldFormat,
     MapAByte,
     MapAMarkerByte,
@@ -247,6 +253,7 @@ static void test_a_load_refuses_blank_damaged_and_old_version_data()
         {Damage::MapAOfOldFormat, true, true, false, 0},
         {Damage::MapBOfOldFormat, true, true, true, -1},
         {Damage::MapAOfFormat1, true, true, false, 0},
+        {Damage::MapAOfFormat2, true, true, false, 0},
         {Damage::MapAByte, true, true, false, 0},
         {Damage::MapAMarkerByte, true, true, false, 0},
         {Damage::MapBByte, true, true, true, -1},
@@ -294,6 +301,11 @@ static void test_a_load_refuses_blank_damaged_and_old_version_data()
                 // format 1, its CRC where the marker now is.
                 resealAsFormat(f.e, STORE_MAP_A_ADDR, STORE_MAP_A_PAYLOAD - STORE_MARKER_PAYLOAD,
                                StoreBlock::MapA, 1);
+                break;
+            case Damage::MapAOfFormat2:
+                // The record that had the marker's tile only (known, tile): sealed as format 2, its
+                // CRC where the way out and the proved length now are.
+                resealAsFormat(f.e, STORE_MAP_A_ADDR, STORE_MAP_A_PAYLOAD - 4, StoreBlock::MapA, 2);
                 break;
             case Damage::MapAMarkerByte:
                 m[STORE_MAP_A_ADDR + STORE_MAP_A_PAYLOAD - 1] ^= 0x01;
@@ -352,6 +364,9 @@ static void test_saved_blocks_load_back_identical()
         TEST_ASSERT_TRUE(sameMap(f.a, a));
         TEST_ASSERT_TRUE(marker.known);
         TEST_ASSERT_EQUAL(f.marker.tile, marker.tile);
+        TEST_ASSERT_TRUE(marker.exitKnown);
+        TEST_ASSERT_EQUAL(f.marker.exit, marker.exit);
+        TEST_ASSERT_EQUAL(f.marker.proved, marker.proved);
         TEST_ASSERT_TRUE(storeReadMapB(p, b, run));
         TEST_ASSERT_TRUE(sameMap(f.b, b));
         TEST_ASSERT_TRUE(run.finishKnown);
@@ -555,6 +570,59 @@ static void test_the_newest_slot_wins_across_the_sequence_wrap()
     TEST_ASSERT_FALSE(storeSeqNewer(7, 7));
 }
 
+// Map B made unreadable before a fresh map A is written (RunSave.h): only the slots that read good
+// are written, the rest of them and every other block stay as they were, and a power cut part-way
+// leaves a slot good and the call false.
+static void test_invalidating_map_b_unreadies_both_slots_and_leaves_the_rest()
+{
+    struct Row {
+        bool slot0, slot1;
+        uint16_t writes; // one byte of each good slot
+    };
+    const Row rows[] = {{true, true, 2}, {true, false, 1}, {false, true, 1}, {false, false, 0}};
+    for (const Row &r : rows) {
+        g_rng = 5;
+        Filled f;
+        StoreMapB b1;
+        randomMap(b1);
+        const EepromPort p = f.e.port();
+        if (r.slot1) {
+            TEST_ASSERT_TRUE(storeSaveMapB(p, 1, 6, b1, StoredRun{}));
+        }
+        if (!r.slot0) {
+            f.e.mem[STORE_MAP_B_ADDR[0] + 20] ^= 0x40; // slot 0 was never good
+        }
+        uint8_t before[EEPROM_BYTES];
+        memcpy(before, f.e.mem, EEPROM_BYTES);
+        uint16_t written = 0;
+        TEST_ASSERT_TRUE(storeInvalidateMapB(p, &written));
+        TEST_ASSERT_EQUAL(r.writes, written);
+        const StoreStatus st = storeCheck(p);
+        TEST_ASSERT_EQUAL(-1, st.mapB);
+        StoreMapB b;
+        StoredRun run;
+        TEST_ASSERT_FALSE(storeReadMapB(p, b, run));
+        TEST_ASSERT_TRUE(st.header && st.calibration && st.mapA);
+        // Nothing outside the slots' CRC bytes was written.
+        int changed = 0;
+        for (uint16_t i = 0; i < EEPROM_BYTES; ++i) {
+            changed += before[i] != f.e.mem[i] ? 1 : 0;
+        }
+        TEST_ASSERT_EQUAL(r.writes, changed);
+        // A map B saved afterwards reads back as one.
+        TEST_ASSERT_TRUE(storeSaveMapB(p, 0, 0, b1, StoredRun{}));
+        TEST_ASSERT_TRUE(storeReadMapB(p, b, run));
+        TEST_ASSERT_TRUE(sameMap(b1, b));
+    }
+    // The power goes before the first write: the slot reads good still, and the call says so.
+    g_rng = 5;
+    Filled f;
+    f.e.writesLeft = 0;
+    TEST_ASSERT_FALSE(storeInvalidateMapB(f.e.port()));
+    f.e.writesLeft = -1;
+    TEST_ASSERT_EQUAL(0, storeCheck(f.e.port()).mapB);
+}
+
 // The chip is slow: a save waits for it, never starts a write or a read while the last write is
 // busy, calls the idle hook while it waits, and writes only the bytes that differ.
 static void test_a_save_waits_for_the_chip_and_writes_only_what_differs()
@@ -652,6 +720,7 @@ int main()
     RUN_TEST(test_a_move_cut_by_a_power_off_keeps_the_old_record_for_the_next_boot);
     RUN_TEST(test_a_save_cut_at_any_byte_leaves_the_previous_map_or_the_new_one);
     RUN_TEST(test_the_newest_slot_wins_across_the_sequence_wrap);
+    RUN_TEST(test_invalidating_map_b_unreadies_both_slots_and_leaves_the_rest);
     RUN_TEST(test_a_save_waits_for_the_chip_and_writes_only_what_differs);
     RUN_TEST(test_a_block_is_written_again_once_if_it_does_not_read_back);
     RUN_TEST(test_the_old_record_stays_if_the_new_calibration_does_not_read_back);

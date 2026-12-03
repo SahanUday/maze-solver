@@ -5,9 +5,13 @@
 //  The mission does not know about the EEPROM: this watches it after each tick and says a save is
 //  due
 //
+//    - when Section A's last part has ended, the robot standing on the marker's tile: map A with
+//    the
+//      marker's tile, the way out of it and the proved length, if Section A found a way out in this
+//      run. It first makes both slots of map B unreadable: a fresh map A must never pair with an
+//      old map B (ADR 0032);
 //    - at the first finish (Section B's finish told: the robot has stopped on the tile, and the
-//      race clock stopped there too, rules p.5): map A with the marker's tile, if Section A was
-//      explored in this run, and map B with the finish;
+//      race clock stopped there too, rules p.5): map B with the finish;
 //    - when the proof has ended (BProve done): map B again, with the proved length.
 //
 //  A save waits for every byte (about 3.4 ms each, a second or so in all), so the caller makes it
@@ -32,10 +36,12 @@ struct RunSave {
     EepromPort port;    // not plugged: nothing is saved
     bool armed = false; // this run may overwrite the stored maps (explore mode)
 
+    bool sectionASeen = false;
     bool finishSeen = false;
     bool proofSeen = false;
     bool due = false;    // a save is due
-    bool dueA = false;   // ... and includes map A
+    bool dueA = false;   // ... and includes map A (and unreadies map B)
+    bool dueB = false;   // ... and includes map B
     bool failed = false; // the last save could not be read back
 
     int8_t goodSlot = -1; // map B's newest good slot, or -1
@@ -69,44 +75,79 @@ inline bool runSaveFailed(const RunSave &rs)
     return rs.failed;
 }
 
+namespace run_save_detail
+{
+
+// Section A found the way out of the marker's tile in this run, and its last part has ended: the
+// next part has begun (AExit or after), or the run ended with it.
+inline bool sectionAOver(const MissionManager &ms)
+{
+    if (!ms.marker.exitKnown) {
+        return false;
+    }
+    const bool laterPart = static_cast<uint8_t>(ms.part) > static_cast<uint8_t>(Part::AProve);
+    const bool endedHere =
+        ms.stage == RunStage::Done && (ms.part == Part::AExplore || ms.part == Part::AProve);
+    return (laterPart && ms.stage != RunStage::Fault) || endedHere;
+}
+
+} // namespace run_save_detail
+
 // After each mission tick: note a save the run has just made due.
 inline void runSaveTick(RunSave &rs, const MissionManager &ms)
 {
     if (!eepromPlugged(rs.port) || !rs.armed) {
         return;
     }
+    if (!rs.sectionASeen && run_save_detail::sectionAOver(ms)) {
+        rs.sectionASeen = true;
+        rs.due = true;
+        rs.dueA = true;
+    }
     if (!rs.finishSeen && ms.sectionB.finishKnown) {
         rs.finishSeen = true;
         rs.due = true;
-        rs.dueA = maze::explorerVisited(ms.explore.map, StoreMapA::kStart);
+        rs.dueB = true;
     }
     if (rs.finishSeen && !rs.proofSeen && ms.part == Part::BProve && ms.stage == RunStage::Done) {
         rs.proofSeen = true;
         rs.due = true;
+        rs.dueB = true;
     }
 }
 
 // Writes the save that is due and reads it back, waiting for the chip. A block that does not read
-// back does not stop the next one; the save is `failed` if any did not. When map B reads back, its
-// slot becomes the newest good one.
+// back does not stop the next one; the save is `failed` if any did not. Map A comes with map B
+// made unreadable first, and is not written if that failed (the old map A then still pairs with
+// the old map B). When map B reads back, its slot becomes the newest good one.
 inline bool runSaveNow(RunSave &rs, const MissionManager &ms)
 {
     const bool withA = rs.dueA;
+    const bool withB = rs.dueB;
     rs.due = false;
     rs.dueA = false;
+    rs.dueB = false;
     rs.written = 0;
 
     const EepromPort &p = rs.port;
-    bool ok = storeSaveHeader(p, &rs.written);
-    if (ok) {
-        if (withA) {
+    const bool headerOk = storeSaveHeader(p, &rs.written);
+    bool ok = headerOk;
+    if (headerOk && withA) {
+        if (storeInvalidateMapB(p, &rs.written)) {
+            rs.goodSlot = -1;
+            rs.goodSeq = 0;
             StoredMarker marker;
             marker.known = ms.marker.tileKnown;
             marker.tile = ms.marker.tile;
-            if (!storeSaveMapA(p, ms.explore.map, marker, &rs.written)) {
-                ok = false;
-            }
+            marker.exitKnown = ms.marker.exitKnown;
+            marker.exit = static_cast<uint8_t>(ms.marker.exitDir);
+            marker.proved = ms.sectionA.proved;
+            ok = storeSaveMapA(p, ms.explore.map, marker, &rs.written) && ok;
+        } else {
+            ok = false;
         }
+    }
+    if (headerOk && withB) {
         StoredRun run;
         run.finishKnown = ms.sectionB.finishKnown;
         run.finish = ms.sectionB.finish;

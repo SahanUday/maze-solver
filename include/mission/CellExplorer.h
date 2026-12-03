@@ -12,8 +12,9 @@
 //  generic in the maze size (ExplorerT<N>) and knows nothing of what ends the search. Its caller
 //  can ask it to stop on the tile it is heading for (cellExplorerStopHere) and says, each tick,
 //  whether a stop that was not yet asked for is due (ExploreInput); it tells the caller when it has
-//  explored everything reachable, or has stopped where asked. cellExplorerDriveTo() sends it to a
-//  chosen tile over checked edges instead. docs/architecture/modules/cell_explorer.md
+//  explored everything reachable, or has stopped where asked. cellExplorerContinue() takes that
+//  stop back and explores on; cellExplorerDriveTo() sends it to a chosen tile over checked edges
+//  instead. docs/architecture/modules/cell_explorer.md
 // ============================================================================
 
 #pragma once
@@ -64,6 +65,10 @@ struct CellExplorerParams {
     // The run reads walls only: the search ends (Explored) when every reachable tile has been
     // entered, instead of being rescanned and failed.
     bool wallsOnly = false;
+    // The explorer never plans or routes through the start tile: re-entering it before the finish
+    // aborts the attempt (rules p.5). What lies only behind it is then not explored, and a tile
+    // only reachable through it has no route. Off, it avoids the tile when another way exists.
+    bool keepOutOfStart = false;
     uint16_t dtMs = CONTROL_LOOP_PERIOD_MS;
 };
 
@@ -284,11 +289,11 @@ inline bool planNext(CellExplorerT<N> &ce, const CellExplorerParams &p, const Mo
             if (ce.map.pos == ce.target) {
                 return true; // at the target
             }
-            if (!explorerRoute(ce.map, ce.map.pos, ce.target, next)) {
+            if (!explorerRoute(ce.map, ce.map.pos, ce.target, next, p.keepOutOfStart)) {
                 ce.fault = MissionFault::TargetUnreachable;
                 return false;
             }
-        } else if (!explorerPlan(ce.map, next)) {
+        } else if (!explorerPlan(ce.map, next, p.keepOutOfStart)) {
             if (p.wallsOnly) {
                 return true; // every reachable tile has been entered
             }
@@ -389,8 +394,9 @@ template <uint8_t N> inline bool onWallsReady(CellExplorerT<N> &ce, const CellEx
     }
     maze::Dir next = ce.map.heading;
     const bool straightOn =
-        !ce.stopHere && (ce.targetMode ? maze::explorerRoute(ce.map, ce.map.pos, ce.target, next)
-                                       : maze::explorerPlan(ce.map, next) && ce.frontHeard);
+        !ce.stopHere &&
+        (ce.targetMode ? maze::explorerRoute(ce.map, ce.map.pos, ce.target, next, p.keepOutOfStart)
+                       : maze::explorerPlan(ce.map, next, p.keepOutOfStart) && ce.frontHeard);
     if (straightOn && next == ce.map.heading) {
         stepCellContinue(ce.step, p.step); // the next tile is straight on: no stop
         ce.step.openAhead =
@@ -459,10 +465,28 @@ template <uint8_t N> inline void cellExplorerClearStop(CellExplorerT<N> &ce)
     ce.stillMs = 0;
 }
 
+// Explore on from the tile a stop was asked for (cellExplorerStopHere) and taken: the stop is taken
+// back and the tile is read afresh, the map kept. Standing on a centre, as after Stopped.
+template <uint8_t N> inline void cellExplorerContinue(CellExplorerT<N> &ce)
+{
+    cellExplorerClearStop(ce);
+    ce.targetMode = false;
+    cell_explorer_detail::beginSense(ce);
+}
+
 // The edge `d` of the cell the robot is in is not a known wall.
 template <uint8_t N> inline bool cellExplorerEdgeOpen(const CellExplorerT<N> &ce, maze::Dir d)
 {
     return (ce.map.cell[ce.map.pos] & maze::wallBit(d)) == 0;
+}
+
+// The edge `d` of the cell the robot is in is not a known wall and leads off the map or to a tile
+// the robot has not been in: a way it has not been through.
+template <uint8_t N> inline bool cellExplorerEdgeToNew(const CellExplorerT<N> &ce, maze::Dir d)
+{
+    typename maze::ExplorerT<N>::Index other = 0;
+    return cellExplorerEdgeOpen(ce, d) && (!maze::ExplorerT<N>::neighbour(ce.map.pos, d, other) ||
+                                           !maze::explorerVisited(ce.map, other));
 }
 
 // The gyro heading when the robot is square to the map's current heading.
@@ -611,6 +635,9 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                 const bool still = ce.step.straight.refSpeedMmS == 0.0f && standingStill(fb);
                 ce.stillMs = still ? static_cast<uint16_t>(ce.stillMs + p.dtMs) : 0;
                 if (ce.stillMs >= STOP_STILL_MS) {
+                    ce.steppedIn =
+                        ce.decided && !ce.step.blocked; // facing on from the tile it came in by
+                    ce.reversed = 0;
                     return ExploreStatus::Braked;
                 }
             }

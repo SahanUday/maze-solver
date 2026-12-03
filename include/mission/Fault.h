@@ -15,7 +15,7 @@ enum class MissionFault : uint8_t {
     StuckStep,        // a step made no progress
     Stall,            // motors pushed hard and nothing moved
     TooManyStops,     // blocked steps over the limit: something keeps stopping the robot
-    NoLine = 8,       // drove on from the marker and found no line past the gap
+    NoLine = 8,       // no way out of the marker's tile, or no line past the gap
     LineLost,         // the line was gone, and searched for in vain
     BadConfig,        // the parts asked for cannot run: not built, or not able to start alone
     TargetUnreachable // no path to the target over checked edges

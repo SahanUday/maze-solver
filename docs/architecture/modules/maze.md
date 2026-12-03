@@ -18,8 +18,9 @@ Decision:
 - `explorerObserveOpen(e, front, left, right)` - the edges heard open from the current cell.
 - `explorerVisited(e, idx)` - the robot has been in the cell. `markWall`, `markOpen` and `markVisited`
   are what the observations use.
-- `explorerPlan(e, step)` - first step toward the nearest unvisited cell, keeping out of the start
-  tile when another way exists. `false` when none is reachable.
+- `explorerPlan(e, step, mustAvoidStart)` - first step toward the nearest unvisited cell, keeping out of
+  the start tile when another way exists; with `mustAvoidStart` never through it, so an unvisited cell
+  reachable only through it is not planned to. `false` when none is reachable.
 - `explorerFace(e, dir)`, `explorerAdvance(e)` - record a turn, and a move of one tile (refused
   through a known wall or off the map).
 - `explorerRetreat(e)` - one tile back, still facing the same way: an `explorerAdvance` undone (a move
@@ -30,9 +31,9 @@ Decision:
   shortest it can be? `Proved` with its length; `NotYet` with the cell and direction of the first
   unchecked edge on the best possible path (and that path's length); or `NoRoute`. It uses the
   planner's scratch and stores nothing.
-- `explorerRoute(e, from, goal, step)` (`Proof.h`) - the first step of the shortest path from `from`
-  to `goal` over checked edges, keeping out of the start tile when another way exists. `false` when
-  there is none or `from` is the goal. The explorer's drive-to-tile mode uses it.
+- `explorerRoute(e, from, goal, step, mustAvoidStart)` (`Proof.h`) - the first step of the shortest path
+  from `from` to `goal` over checked edges, keeping out of the start tile when another way exists (never
+  through it with `mustAvoidStart`). `false` when there is none or `from` is the goal. The explorer's drive-to-tile mode uses it.
 
 ## How it works
 
@@ -82,7 +83,9 @@ and a goal it looks at the edge the proof names until it says proved, and the le
 shortest of a search over the maze itself. Letting unchecked edges pass the closed flood, or naming
 the farthest unchecked edge instead of the nearest, each fails it.
 
-`explorerRoute` is tested through the explorer (`test_section_a`, [cell_explorer](cell_explorer.md)).
+`explorerRoute` is tested through the explorer (`test_section_a`, [cell_explorer](cell_explorer.md)); the
+start-tile avoidance of the plan and the route on its own, with and without another way round, in
+`test_maze`.
 
 A test on the 17x17 map (`ExplorerT<9>`) plans a 96-tile serpentine to the far corner. The Section B
 map has not run on the robot.

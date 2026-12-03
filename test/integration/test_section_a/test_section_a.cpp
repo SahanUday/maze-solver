@@ -127,6 +127,117 @@ static MissionParams stopAtMarker()
     return p;
 }
 
+// ---- Section A as a whole: explore, prove, back to the marker, out
+// --------------------------------- Steps along open sides from tile (fi, fj) to (ti, tj): the true
+// shortest path, by tile count.
+static int trueSteps(const Arena &a, int fi, int fj, int ti, int tj)
+{
+    static const int di[4] = {1, 0, -1, 0}; // the arena's sides: east, north, west, south
+    static const int dj[4] = {0, 1, 0, -1};
+    int dist[N * N];
+    int queue[N * N];
+    for (int &d : dist) {
+        d = -1;
+    }
+    int head = 0;
+    int tail = 0;
+    queue[tail++] = fj * N + fi;
+    dist[fj * N + fi] = 0;
+    while (head < tail) {
+        const int c = queue[head++];
+        for (int d = 0; d < 4; ++d) {
+            const int ni = c % N + di[d];
+            const int nj = c / N + dj[d];
+            if (a.side(c % N, c / N, d) || ni < 0 || nj < 0 || ni >= N || nj >= N ||
+                dist[nj * N + ni] >= 0) {
+                continue;
+            }
+            dist[nj * N + ni] = dist[c] + 1;
+            queue[tail++] = nj * N + ni;
+        }
+    }
+    return dist[tj * N + ti];
+}
+
+// The map direction of an arena side for a run begun facing `facing` (the map runs clockwise from
+// the start heading, the arena's sides counter-clockwise).
+static maze::Dir mapDirOfSide(int arenaSide, int facing)
+{
+    return static_cast<maze::Dir>((facing - arenaSide) & 3);
+}
+
+// What a whole run of Section A did, seen as it left AProve for AExit.
+struct SectionAOutcome {
+    MissionPhase phase = MissionPhase::WaitStart;
+    MissionFault fault = MissionFault::None;
+    bool reachedExit = false;   // AExit began
+    int proved = -1;            // the proved length, as AExit began
+    int startEntries = 0;       // times the robot entered the start tile during AProve
+    bool onMarkerTile = false;  // the map says so, as AExit began
+    float offMarkerMm = 1.0e9f; // from the marker tile's centre, as AExit began
+    bool leftTheMaze = false;   // the robot's tile was ever outside the arena before AExit
+    int exitDirOk = -1;         // the exit kept is the one the arena has
+    bool exitIsAWall = false;   // ... and marked a wall on the map
+    bool reachedLine = false;
+    int visitedAtExit = 0;
+    bool visited[maze::kCells] = {};
+};
+
+static SectionAOutcome runSectionA(World &w, int facing, bool keepOut, uint32_t lineTicks = 20)
+{
+    SectionAOutcome o;
+    MissionManager ms;
+    begin(ms);
+    MissionParams p = missionParams();
+    p.proveKeepsOutOfStart = keepOut;
+    Part part = ms.part;
+    int entriesAtProve = 0;
+    uint32_t onLine = 0;
+    for (uint32_t t = 0; t < RUN_TICKS && onLine < lineTicks; ++t) {
+        const Perception pc = w.sense();
+        const DriveCommand cmd = missionStep(ms, p, pc);
+        const float fix = missionTakeHeadingFix(ms);
+        if (fix != 0.0f) {
+            headingSet(w.heading, w.heading.deg - fix);
+        }
+        w.drive(cmd);
+        if (ms.part != part) {
+            if (ms.part == Part::AProve) {
+                entriesAtProve = w.metrics.startTileEntries;
+            }
+            if (ms.part == Part::AExit) {
+                o.reachedExit = true;
+                o.proved = ms.sectionA.proved;
+                o.startEntries = w.metrics.startTileEntries - entriesAtProve;
+                o.onMarkerTile = ms.explore.map.pos == ms.marker.tile;
+                o.offMarkerMm = markerOffsetMm(w);
+                o.visitedAtExit = visitedCells(ms);
+                for (uint8_t k = 0; k < maze::kCells; ++k) {
+                    o.visited[k] = maze::explorerVisited(ms.explore.map, k);
+                }
+                const maze::Dir want = mapDirOfSide(w.floor.frame.dir, facing);
+                o.exitDirOk = ms.marker.exitKnown && ms.marker.exitDir == want ? 1 : 0;
+                o.exitIsAWall = (ms.explore.map.cell[ms.marker.tile] & maze::wallBit(want)) != 0;
+            }
+            part = ms.part;
+        }
+        if (!o.reachedExit &&
+            (w.cellI() < 0 || w.cellI() >= N || w.cellJ() < 0 || w.cellJ() >= N)) {
+            o.leftTheMaze = true;
+        }
+        if (ms.phase == MissionPhase::Fault || ms.phase == MissionPhase::Done) {
+            break;
+        }
+        if (ms.phase == MissionPhase::Line) {
+            ++onLine;
+            o.reachedLine = true;
+        }
+    }
+    o.phase = ms.phase;
+    o.fault = ms.fault;
+    return o;
+}
+
 // ---- Photo maze ----------------------------------------------------------------------------
 static void test_every_start_tile_and_heading_reaches_the_marker()
 {
@@ -164,6 +275,12 @@ static void test_every_start_tile_and_heading_reaches_the_marker()
                                          "map position wrong");
                 TEST_ASSERT_TRUE_MESSAGE(markerTileIs(ms, 0, N - 1, i, j, facing),
                                          "the marker's tile was not kept");
+                // Stopped on the tile, it read the way out: kept, and a wall on the map.
+                const maze::Dir out = mapDirOfSide(w.floor.frame.dir, facing);
+                TEST_ASSERT_TRUE_MESSAGE(ms.marker.exitKnown && ms.marker.exitDir == out,
+                                         "the way out was not found");
+                TEST_ASSERT_TRUE_MESSAGE((ms.explore.map.cell[ms.marker.tile] & maze::wallBit(out)),
+                                         "the way out is not a wall on the map");
                 TEST_ASSERT_TRUE_MESSAGE(w.metrics.minNoseMm > model::NOSE_MM - 1.0f, "hit a wall");
                 TEST_ASSERT_TRUE_MESSAGE(w.metrics.minSideMm > model::BODY_HALF_WIDTH_MM - 15.0f,
                                          "rubbed a wall");
@@ -658,7 +775,7 @@ static void test_every_start_reaches_the_line_and_follows_it_round_the_bend()
             const LineOutcome o = runToLine(w, ms, missionParams(), 1000);
             TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionPhase::Line),
                                       static_cast<int>(o.phase), "not following the line");
-            // Out through the marker's tile without a stop, the tile is kept all the same.
+            // Through the proof and back to the marker's tile, which was kept where it was told.
             TEST_ASSERT_TRUE_MESSAGE(markerTileIs(ms, 0, N - 1, i, j, (i + j) & 3),
                                      "the marker's tile was not kept");
             TEST_ASSERT_TRUE_MESSAGE(o.worstStraightMm < 15.0f, "wandered on the straight");
@@ -694,8 +811,14 @@ static void test_an_exit_to_the_side_is_turned_to_and_driven_out()
         const LineOutcome o = runToLine(w, ms, missionParams(), 500);
         TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionPhase::Line), static_cast<int>(o.phase),
                                   "did not leave by the side");
-        TEST_ASSERT_TRUE(ms.marker.sideExit); // it turned
+        // The start faces east and the exit is north: a map direction to the left of the heading.
+        TEST_ASSERT_TRUE(ms.marker.exitKnown);
+        TEST_ASSERT_EQUAL(static_cast<int>(mapDirOfSide(1, 0)),
+                          static_cast<int>(ms.marker.exitDir));
         TEST_ASSERT_TRUE(markerTileIs(ms, 3, 3, 0, 3, 0));
+        // With the way north open below it too, the robot comes back to the marker heading north
+        // and needs no turn; with the tile a dead end it turns to the exit.
+        TEST_ASSERT_EQUAL(exitSide == 0, ms.marker.sideExit);
         TEST_ASSERT_TRUE(o.worstStraightMm < 15.0f);
         TEST_ASSERT_TRUE(w.metrics.minNoseMm > model::NOSE_MM - 1.0f);
     }
@@ -902,6 +1025,191 @@ static void test_a_deep_dead_end_is_reversed_out_of_to_where_the_way_turns()
     }
 }
 
+// From every start tile and heading, Section A ends with the shortest path proved by its true tile
+// count, the robot back on the marker's tile, and then on the line. The explorer never leaves
+// through the way out; kept out of the start tile (the default) it never enters it once it has
+// reached the marker. Either way the proof is the same here.
+static void test_every_start_proves_the_shortest_path_and_goes_out_from_the_marker()
+{
+    for (const bool keepOut : {true, false}) {
+        int runs = 0;
+        int entered = 0;
+        for (int i = 0; i < N; ++i) {
+            for (int j = 0; j < N; ++j) {
+                if (i == 0 && j == N - 1) {
+                    continue;
+                }
+                for (int facing = 0; facing < 4; ++facing) {
+                    World w;
+                    world::photoMaze(w);
+                    w.start(i, j, facing);
+                    const SectionAOutcome o = runSectionA(w, facing, keepOut);
+                    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionPhase::Line),
+                                              static_cast<int>(o.phase), "did not reach the line");
+                    TEST_ASSERT_TRUE_MESSAGE(o.reachedExit, "AExit never began");
+                    TEST_ASSERT_EQUAL_MESSAGE(trueSteps(w.arena, i, j, 0, N - 1), o.proved,
+                                              "not the true shortest path");
+                    TEST_ASSERT_TRUE_MESSAGE(o.onMarkerTile, "not back on the marker's tile");
+                    TEST_ASSERT_TRUE_MESSAGE(o.offMarkerMm < 40.0f, "stopped off the marker");
+                    TEST_ASSERT_FALSE_MESSAGE(o.leftTheMaze, "left the maze before the exit");
+                    TEST_ASSERT_EQUAL_MESSAGE(1, o.exitDirOk, "the way out is wrong");
+                    TEST_ASSERT_TRUE_MESSAGE(o.exitIsAWall, "the way out is not a wall");
+                    if (keepOut) {
+                        TEST_ASSERT_EQUAL_MESSAGE(0, o.startEntries,
+                                                  "entered the start tile while proving");
+                    }
+                    entered += o.startEntries > 0 ? 1 : 0;
+                    ++runs;
+                }
+            }
+        }
+        TEST_ASSERT_EQUAL(60, runs);
+        // Free to cross it, some starts do (else the switch would mean nothing).
+        TEST_ASSERT_TRUE_MESSAGE(keepOut || entered > 0, "no run crossed the start tile");
+    }
+}
+
+// Random mazes with the marker on any corner and the way out through either of its outer walls: the
+// proof is the true shortest path (or, kept out of the start tile, ends unproved when the look it
+// needs lies behind it), and the run goes on to the line.
+static void test_random_mazes_prove_the_shortest_path_and_go_out_either_way()
+{
+    int proved = 0;
+    int unproved = 0;
+    for (int corner = 0; corner < 4; ++corner) {
+        for (int opening = 0; opening < 2; ++opening) {
+            for (uint32_t seed = 100; seed < 103; ++seed) {
+                World probe;
+                world::randomSectionA(probe, corner, opening, seed);
+                const int mi = probe.floor.originI();
+                const int mj = probe.floor.originJ();
+                for (int i = 0; i < N; ++i) {
+                    for (int j = 0; j < N; ++j) {
+                        const int facing = (i + j) & 3;
+                        if (i == mi && j == mj) {
+                            continue;
+                        }
+                        World w;
+                        world::randomSectionA(w, corner, opening, seed);
+                        w.start(i, j, facing);
+                        const SectionAOutcome o = runSectionA(w, facing, true);
+                        TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionPhase::Line),
+                                                  static_cast<int>(o.phase),
+                                                  "did not reach the line");
+                        TEST_ASSERT_TRUE_MESSAGE(o.proved == trueSteps(w.arena, i, j, mi, mj) ||
+                                                     o.proved == 0,
+                                                 "a proof that is not the shortest path");
+                        TEST_ASSERT_TRUE_MESSAGE(o.onMarkerTile && o.offMarkerMm < 50.0f,
+                                                 "not back on the marker's tile");
+                        TEST_ASSERT_FALSE_MESSAGE(o.leftTheMaze, "left the maze before the exit");
+                        TEST_ASSERT_EQUAL_MESSAGE(1, o.exitDirOk, "the way out is wrong");
+                        TEST_ASSERT_EQUAL_MESSAGE(0, o.startEntries, "entered the start tile");
+                        (o.proved == 0 ? unproved : proved) += 1;
+                    }
+                }
+            }
+        }
+    }
+    TEST_ASSERT_GREATER_THAN_MESSAGE(100, proved, "too few runs proved the path");
+    TEST_ASSERT_LESS_THAN_MESSAGE(proved, unproved, "most runs ended unproved");
+}
+
+// A corridor whose start tile has a tile behind it: kept out of the start tile, the proof does not
+// walk through it to look at a tile that cannot shorten the path; free to, it does.
+static void test_the_proof_keeps_out_of_the_start_tile_unless_told_not_to()
+{
+    for (const bool keepOut : {true, false}) {
+        World w;
+        corridorToTheExit(w);
+        w.start(1, 3, 0);
+        const SectionAOutcome o = runSectionA(w, 0, keepOut);
+        TEST_ASSERT_EQUAL(static_cast<int>(MissionPhase::Line), static_cast<int>(o.phase));
+        TEST_ASSERT_EQUAL(2, o.proved);
+        const int behind = mapindex::of(maze::kSide, 0, 3, 1, 3, 0);
+        TEST_ASSERT_EQUAL_MESSAGE(keepOut ? 0 : 1, o.visited[behind] ? 1 : 0,
+                                  "the tile behind the start");
+        TEST_ASSERT_EQUAL_MESSAGE(keepOut, o.startEntries == 0, "start tile entries");
+    }
+}
+
+// The marker's tile with no way out of it: all three edges are walls. The robot stands, hears them
+// all, and does not guess: no line.
+static void test_a_marker_tile_with_no_way_out_is_no_line()
+{
+    World w;
+    corridorToTheExit(w);
+    w.arena.side(N - 1, 3, 0) = true; // the east edge shut
+    w.arena.build();
+    w.start(1, 3, 0);
+    MissionManager ms;
+    begin(ms);
+    const Outcome o = run(w, ms, missionParams());
+    TEST_ASSERT_EQUAL(static_cast<int>(MissionPhase::Fault), static_cast<int>(o.phase));
+    TEST_ASSERT_EQUAL(static_cast<int>(MissionFault::NoLine), static_cast<int>(o.fault));
+    TEST_ASSERT_FALSE(ms.marker.exitKnown);
+}
+
+// The way out of the marker's tile is read from the three sensors' echoes (markerExitStandStep):
+// an edge that heard nothing is open to the outside; a side that heard far is open to the maze.
+static void test_the_way_out_is_the_edge_that_heard_nothing()
+{
+    constexpr uint16_t SILENT = 0xFFFF; // no echo
+    enum { F, L, R };
+    struct Case {
+        uint16_t mm[3]; // front, left, right; SILENT: no echo
+        bool candidate[3];
+        ExitChoice expect;
+        const char *why;
+    };
+    const Case cases[] = {
+        {{SILENT, 100, 100}, {true, true, true}, ExitChoice::Front, "front silent"},
+        {{100, SILENT, 100}, {true, true, true}, ExitChoice::Left, "left silent"},
+        {{100, 100, SILENT}, {true, true, true}, ExitChoice::Right, "right silent"},
+        // Both sides open, the exit the silent one.
+        {{100, 700, SILENT}, {true, true, true}, ExitChoice::Right, "exit beside an open side"},
+        {{100, SILENT, 700}, {true, true, true}, ExitChoice::Left, "exit beside an open side"},
+        // A silent front may be a wall in the dead zone; a silent side cannot.
+        {{SILENT, 100, SILENT}, {true, true, true}, ExitChoice::Right, "a side beats the front"},
+        {{SILENT, SILENT, 100}, {true, true, true}, ExitChoice::Left, "a side beats the front"},
+        // A silent front against an open side that heard far: the silent one is the exit.
+        {{SILENT, 700, 100}, {true, true, true}, ExitChoice::Front, "silent over far"},
+        // Nothing open, or two as far as each other: no guess.
+        {{100, 100, 100}, {true, true, true}, ExitChoice::NoWay, "all walls"},
+        {{100, SILENT, SILENT}, {true, true, true}, ExitChoice::NoWay, "two silent sides"},
+        {{SILENT, 100, 100}, {false, true, true}, ExitChoice::NoWay, "front already a known wall"},
+        {{100, 100, SILENT}, {true, true, false}, ExitChoice::NoWay, "right is an old way"},
+        {{100, 700, 700}, {true, true, true}, ExitChoice::NoWay, "two open, none silent"},
+    };
+    const MissionParams p = missionParams();
+    for (const Case &c : cases) {
+        for (const bool dropouts : {false, true}) {
+            MarkerExit me;
+            ExitChoice got = ExitChoice::Wait;
+            uint16_t tick = 0;
+            for (; tick < 100 && got == ExitChoice::Wait; ++tick) {
+                Perception pc;
+                // A reading now and then lost (no echo this time).
+                const bool lost = dropouts && tick % 5 == 2;
+                const uint16_t front = c.mm[F];
+                pc.walls.frontValid = front != SILENT && !(lost && front != SILENT);
+                pc.walls.frontMm = front;
+                pc.walls.leftValid = c.mm[L] != SILENT && !(lost && c.mm[L] != SILENT);
+                pc.walls.leftMm = c.mm[L];
+                pc.walls.rightValid = c.mm[R] != SILENT && !(lost && c.mm[R] != SILENT);
+                pc.walls.rightMm = c.mm[R];
+                got = markerExitStandStep(me, pc, p.step.wall, p.senseMs, p.dtMs, c.candidate[F],
+                                          c.candidate[L], c.candidate[R]);
+                if (tick == 0) {
+                    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(ExitChoice::Wait),
+                                              static_cast<int>(got), "decided before senseMs");
+                }
+            }
+            TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(c.expect), static_cast<int>(got), c.why);
+            TEST_ASSERT_TRUE_MESSAGE(tick * p.dtMs >= p.senseMs, "decided before senseMs");
+        }
+    }
+}
+
 // A run is a stretch of the parts (Parts.h): Section A alone, the line alone with the robot placed
 // on it, or a selection that cannot run, which is refused before the robot moves.
 static void test_a_run_can_be_any_stretch_of_the_parts()
@@ -921,8 +1229,11 @@ static void test_a_run_can_be_any_stretch_of_the_parts()
         {Part::Line, Part::Line, true, false, MissionPhase::Line, MissionFault::None},
         // The way out of the marker tile needs the map the exploring built.
         {Part::AExit, Part::Line, false, false, MissionPhase::Fault, MissionFault::BadConfig},
-        // Not built: Section A's second look needs the exploring to go on after the marker.
+        // The proof needs the map and the marker's tile the exploring built.
         {Part::AProve, Part::Line, false, false, MissionPhase::Fault, MissionFault::BadConfig},
+        // Exploring alone ends stopped on the marker's tile; with the proof, back on it.
+        {Part::AExplore, Part::AExplore, false, false, MissionPhase::Done, MissionFault::None},
+        {Part::AExplore, Part::AProve, false, false, MissionPhase::Done, MissionFault::None},
         // The last part is before the first.
         {Part::Line, Part::AExplore, false, false, MissionPhase::Fault, MissionFault::BadConfig},
         // No line calibration: nothing to follow.
@@ -961,7 +1272,7 @@ static void test_a_run_can_be_any_stretch_of_the_parts()
                                   "the run ended in the wrong phase");
         TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(c.fault), static_cast<int>(ms.fault),
                                   "wrong fault");
-        if (c.last == Part::AExit && c.first == Part::AExplore) {
+        if (c.first == Part::AExplore && c.last != Part::Line) {
             TEST_ASSERT_FALSE_MESSAGE(sawLine, "the line part ran in a run that ends before it");
         }
         if (c.onLine) {
@@ -1043,6 +1354,11 @@ int main()
     RUN_TEST(test_a_line_that_never_comes_is_no_line);
     RUN_TEST(test_a_line_lost_is_searched_for_and_then_the_motors_are_cut);
     RUN_TEST(test_an_exit_to_the_side_is_turned_to_and_driven_out);
+    RUN_TEST(test_every_start_proves_the_shortest_path_and_goes_out_from_the_marker);
+    RUN_TEST(test_random_mazes_prove_the_shortest_path_and_go_out_either_way);
+    RUN_TEST(test_the_proof_keeps_out_of_the_start_tile_unless_told_not_to);
+    RUN_TEST(test_a_marker_tile_with_no_way_out_is_no_line);
+    RUN_TEST(test_the_way_out_is_the_edge_that_heard_nothing);
     RUN_TEST(test_a_run_can_be_any_stretch_of_the_parts);
     return UNITY_END();
 }

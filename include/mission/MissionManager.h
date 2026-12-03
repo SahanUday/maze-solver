@@ -20,6 +20,7 @@
 #include "mission/MissionParams.h"
 #include "mission/Parts.h"
 #include "mission/RunStart.h"
+#include "mission/SectionA.h"
 #include "mission/SectionB.h"
 #include "motion/DriveCommand.h"
 #include "motion/LineFollow.h"
@@ -50,7 +51,8 @@ struct MissionManager {
     Part lastPart = Part::AExplore; // where this run ends, once started
     RunStart start;
 
-    CellExplorer explore;
+    CellExplorer explore; // Section A's map: AExplore, AProve and AExit
+    SectionA sectionA;
     CellExplorerB exploreB; // Section B's map: BEntry, BExplore and BProve
     SectionB sectionB;
     MarkerExit marker;
@@ -90,7 +92,6 @@ enum class PartStatus : uint8_t {
     Running,
     Done,     // the next part begins on the next tick
     HandOver, // ended while moving on: the next part acts in this tick
-    DoneHold, // ended; hold the wheels with no control step this tick
     Fault,    // `fault` says why
 };
 
@@ -117,6 +118,9 @@ inline MissionPhase phaseOf(const MissionManager &ms)
         case RunStage::Running:
             switch (ms.part) {
                 case Part::AExplore:
+                    // Standing on the marker's tile, reading the three edges for the way out.
+                    return ms.marker.standing ? MissionPhase::Sense
+                                              : explorePhase(ms.explore.phase);
                 case Part::AProve:
                     return explorePhase(ms.explore.phase);
                 case Part::AExit:
@@ -177,12 +181,20 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
         case Part::AExplore:
             cellExplorerStart(ms.explore, fb);
             break;
+        case Part::AProve:
+            sectionAProveBegin(ms.sectionA);
+            break;
         case Part::AExit:
-            if (cellExplorerEdgeOpen(ms.explore, ms.explore.map.heading)) {
+            if (!ms.marker.exitKnown) {
+                break; // runAExit() refuses: the exploring never found the way out
+            }
+            if (ms.explore.map.heading == ms.marker.exitDir) {
                 beginApproach(ms, p, fb);
             } else {
-                // A wall ahead: the way out is to a side. Stand and read both sides first.
-                markerExitBeginStand(ms.marker);
+                // The robot stands on the marker's tile, facing another way: turn to the way out.
+                ms.marker.sideExit = true;
+                ms.marker.phase = ExitPhase::Turn;
+                cellExplorerBeginTurn(ms.explore, fb, ms.marker.exitDir);
             }
             break;
         case Part::Line:
@@ -200,33 +212,47 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
             break;
         case Part::BProve:
             break; // carries on the map and the finish BExplore left
-        case Part::AProve:
-            break; // not built: resolveRange() keeps a run out of it
     }
 }
 
-// Section A's maze. Done on the marker's tile; HandOver as soon as the marker is told when the way
-// out is straight on and AExit follows (no stop).
+// Section A's maze, until the marker is told. The robot stops on the marker's tile (always: with
+// the maze not yet explored, a way out that is left open would be driven through by the exploring
+// that follows), stands there and reads the three edges for the way out (markerExitStandStep),
+// marks it a wall on the map and keeps its direction. Done once it has.
 inline PartStatus runAExplore(MissionManager &ms, const MissionParams &p, const Perception &pc,
                               MotionTarget &target)
 {
     const MotionFeedback &fb = pc.motion;
-    Part next = Part::AExplore;
-    const bool hasNext = partAfter(Part::AExplore, ms.lastPart, next);
-    const bool exitFollows = hasNext && next == Part::AExit;
+    if (ms.marker.standing) {
+        const maze::Dir front = ms.explore.map.heading;
+        const maze::Dir left = maze::turnLeft(front);
+        const maze::Dir right = maze::turnRight(front);
+        const ExitChoice c = markerExitStandStep(
+            ms.marker, pc, p.step.wall, p.senseMs, p.dtMs, cellExplorerEdgeToNew(ms.explore, front),
+            cellExplorerEdgeToNew(ms.explore, left), cellExplorerEdgeToNew(ms.explore, right));
+        if (c == ExitChoice::Wait) {
+            return PartStatus::Running;
+        }
+        if (c == ExitChoice::NoWay) {
+            ms.fault = MissionFault::NoLine; // no way out of the tile
+            return PartStatus::Fault;
+        }
+        const maze::Dir out =
+            c == ExitChoice::Front ? front : (c == ExitChoice::Left ? left : right);
+        maze::markWall(ms.explore.map, ms.explore.map.pos, out);
+        markerExitFound(ms.marker, out);
+        return PartStatus::Done;
+    }
 
-    // The marker is told only while stepping, and not without a calibration.
+    // The marker is told only while stepping, and not without a calibration. The stop brakes at
+    // once: the step may already be rolling on through the tile's centre (the way ahead is open).
     ExploreInput in;
-    in.brakeOnStop = !hasNext;
+    in.brakeOnStop = true;
     float lateCentreMm = 0.0f;
     const bool looking =
         !p.wallsOnly && ms.explore.phase == ExplorePhase::Step && !ms.marker.atMarker;
     if (looking && markerWatch(ms.marker, pc, p.pattern)) {
         cellExplorerStopHere(ms.explore);
-        if (exitFollows && cellExplorerEdgeOpen(ms.explore, ms.explore.map.heading)) {
-            markerTileKeep(ms.marker, ms.explore.map.pos);
-            return PartStatus::HandOver; // straight through: no stop
-        }
     } else if (looking) {
         in.lateStopOffer = markerPending(ms.marker, fb, p.pattern, lateCentreMm);
     }
@@ -240,14 +266,13 @@ inline PartStatus runAExplore(MissionManager &ms, const MissionParams &p, const 
         case ExploreStatus::Running:
             return PartStatus::Running;
         case ExploreStatus::Explored: // every reachable tile has been entered
-        case ExploreStatus::AtTarget: // Section A's parts never drive to a target (BProve does)
+        case ExploreStatus::AtTarget: // Section A's parts never drive to a target (AProve does)
             return PartStatus::Done;
-        case ExploreStatus::Stopped:
+        case ExploreStatus::Stopped: // stopped on the centre it was heading for
+        case ExploreStatus::Braked:  // braked where the marker was told, about on the centre
             markerTileKeep(ms.marker, ms.explore.map.pos);
-            return PartStatus::Done;
-        case ExploreStatus::Braked:
-            markerTileKeep(ms.marker, ms.explore.map.pos);
-            return PartStatus::DoneHold;
+            markerExitBeginStand(ms.marker);
+            return PartStatus::Running;
         case ExploreStatus::Fault:
             ms.fault = ms.explore.fault;
             return PartStatus::Fault;
@@ -255,29 +280,35 @@ inline PartStatus runAExplore(MissionManager &ms, const MissionParams &p, const 
     return PartStatus::Fault;
 }
 
-// The marker tile and the way out of it. HandOver when the line is in view past the gap.
+// The rest of Section A: explored, the path to the marker's tile proved, and the way back to it
+// driven (SectionA.h). The explorer keeps out of the start tile unless told otherwise.
+inline PartStatus runAProve(MissionManager &ms, const MissionParams &p, const Perception &pc,
+                            MotionTarget &target)
+{
+    CellExplorerParams ep = p;
+    ep.wallsOnly = true; // the search ends when every tile it can reach has been entered
+    ep.keepOutOfStart = p.proveKeepsOutOfStart;
+    switch (sectionAProveStep(ms.sectionA, ms.explore, ep, ms.marker.tile, pc, target)) {
+        case ProveStatus::Running:
+            return PartStatus::Running;
+        case ProveStatus::Done:
+            return PartStatus::Done;
+        case ProveStatus::Fault:
+            ms.fault = ms.sectionA.fault;
+            return PartStatus::Fault;
+    }
+    return PartStatus::Fault;
+}
+
+// The way out of the marker's tile, known from AExplore: turn to it, drive on over the strip and
+// the gap. HandOver when the line is in view past the gap.
 inline PartStatus runAExit(MissionManager &ms, const MissionParams &p, const Perception &pc,
                            MotionTarget &target)
 {
     const MotionFeedback &fb = pc.motion;
     switch (ms.marker.phase) {
-        case ExitPhase::Stand: {
-            const maze::Dir left = maze::turnLeft(ms.explore.map.heading);
-            const maze::Dir right = maze::turnRight(ms.explore.map.heading);
-            const ExitChoice c = markerExitStandStep(ms.marker, pc, p.senseMs, p.dtMs,
-                                                     cellExplorerEdgeOpen(ms.explore, left),
-                                                     cellExplorerEdgeOpen(ms.explore, right));
-            if (c == ExitChoice::NoWay) {
-                ms.fault = MissionFault::NoLine; // no way out of the tile
-                return PartStatus::Fault;
-            }
-            if (c != ExitChoice::Wait) {
-                ms.marker.sideExit = true;
-                ms.marker.phase = ExitPhase::Turn;
-                cellExplorerBeginTurn(ms.explore, fb, c == ExitChoice::Left ? left : right);
-            }
-            return PartStatus::Running;
-        }
+        case ExitPhase::Stand:
+            break; // the way out was not told: AExplore never ran (partBegin kept the phase)
         case ExitPhase::Turn: {
             const TurnStatus ts = cellExplorerTurnStep(ms.explore, p, fb, target);
             if (ts == TurnStatus::Fault) {
@@ -302,6 +333,7 @@ inline PartStatus runAExit(MissionManager &ms, const MissionParams &p, const Per
             return PartStatus::Running;
         }
     }
+    ms.fault = MissionFault::BadConfig;
     return PartStatus::Fault;
 }
 
@@ -358,6 +390,8 @@ inline PartStatus runPart(MissionManager &ms, const MissionParams &p, const Perc
     switch (ms.part) {
         case Part::AExplore:
             return runAExplore(ms, p, pc, target);
+        case Part::AProve:
+            return runAProve(ms, p, pc, target);
         case Part::AExit:
             return runAExit(ms, p, pc, target);
         case Part::Line:
@@ -368,10 +402,8 @@ inline PartStatus runPart(MissionManager &ms, const MissionParams &p, const Perc
             return runBExplore(ms, p, pc, target);
         case Part::BProve:
             return runBProve(ms, p, pc, target);
-        case Part::AProve:
-            break;
     }
-    ms.fault = MissionFault::BadConfig; // not built
+    ms.fault = MissionFault::BadConfig;
     return PartStatus::Fault;
 }
 
@@ -473,12 +505,6 @@ inline DriveCommand tick(MissionManager &ms, const MissionParams &p, const Perce
             if (st == PartStatus::Fault) {
                 missionFail(ms, ms.fault);
                 return DriveCommand{};
-            }
-            if (st == PartStatus::DoneHold) {
-                ms.stage = RunStage::Done;
-                DriveCommand hold;
-                hold.enable = true; // enabled at zero duty: holds the wheels
-                return hold;
             }
             break;
         }
