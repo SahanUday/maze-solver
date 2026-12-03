@@ -22,7 +22,7 @@ The manager owns the one motion controller they feed ([motion_control](motion_co
   the last is a compile error; a selection that cannot run is refused at the start (`BadConfig`).
 - `MissionManager` - the state: `stage` (`WaitStart`, `Running`, `Done`, `Fault`), the running `part`,
   `phase` as the status line numbers it, `fault`, the start latch (`RunStart`), the `CellExplorer`
-  (Section A's map) with its `SectionA` (Section A's proof), the `CellExplorerB` with its `SectionB`
+  (Section A's map) with the `ProveT` `proveA` (Section A's proof, `Prove.h`), the `CellExplorerB` with its `SectionB`
   (Section B's map and proof), the `MarkerExit`, the `LineFollow` and the motion controller's integrals.
 - `MissionParams`, `missionParams()` - the part range, the explorer's and the marker exit's
   parameters, the controller gains and the line follower's, every one at its `spec/` value. The caller
