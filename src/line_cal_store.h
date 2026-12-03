@@ -16,6 +16,6 @@
 // `migrated` (if given) says the move was made and read back.
 bool lineCalLoad(LineCalibration &cal, bool *migrated = nullptr);
 
-// Waits for every byte (about 0.2 s): not during a run. True if it reads back the same; the old
-// record, if any, is then retired.
+// Waits for every byte (about 0.2 s): not while the robot moves. True if it reads back the same;
+// the old record, if any, is then retired.
 bool lineCalSave(const LineCalibration &cal);

@@ -14,7 +14,7 @@
 //              floor is #60)
 //    BExplore  Section B's maze: explore until the finish is told
 //    BProve    after the finish: prove the shortest path (built). The maps are saved at the finish
-//              and after the proof, outside the parts (RunSave.h)
+//              and after the proof, outside the parts, with the robot standing still (RunSave.h)
 //
 //  docs/architecture/decisions/0016-cut-the-run-into-parts.md
 // ============================================================================

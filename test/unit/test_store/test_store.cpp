@@ -1,7 +1,7 @@
 // ============================================================================
-//  test_store.cpp  --  the EEPROM layout (store/MapStore.h) and its writer (store/StoreWriter.h)
-//  against a fake EEPROM: what a load refuses, what it gives back, the move of the old calibration,
-//  a power cut at every byte of a save, and a writer that never waits.
+//  test_store.cpp  --  the EEPROM layout (store/MapStore.h) against a fake EEPROM: what a load
+//  refuses, what it gives back, the move of the old calibration, a power cut at every byte of a
+//  save, and a save that reads every block back and writes it once more if it did not take.
 // ============================================================================
 
 #include <stdio.h>
@@ -11,7 +11,6 @@
 
 #include "../../support/FakeEeprom.h"
 #include "store/MapStore.h"
-#include "store/StoreWriter.h"
 
 void setUp(void) {}
 void tearDown(void) {}
@@ -65,30 +64,16 @@ template <uint8_t N> static bool sameMap(const maze::ExplorerT<N> &a, const maze
            memcmp(a.visited, b.visited, sizeof a.visited) == 0;
 }
 
-static void runToEnd(StoreWriter &w, const EepromPort &p)
+// A save as the run makes one: the header, map A (optional) and map B in `slot`. True if every
+// block read back.
+static bool saveAll(const EepromPort &p, const StoreMapA *a, uint8_t slot, uint16_t seq,
+                    const StoreMapB &b, const StoredRun &run)
 {
-    for (int i = 0; i < 100000 && storeWriterBusy(w); ++i) {
-        storeWriterTick(w, p);
+    bool ok = storeSaveHeader(p);
+    if (ok && a != nullptr) {
+        ok = storeSaveMapA(p, *a);
     }
-}
-
-// A save as the run makes one: the header, map A (optional) and map B in `slot`.
-static void queueSave(StoreWriter &w, const StoreMapA *a, uint8_t slot, uint16_t seq,
-                      const StoreMapB &b, const StoredRun &run)
-{
-    storeWriterClear(w);
-    StoreSink h = storeSinkToBuffer(storeWriterAdd(w, STORE_HEADER_ADDR, STORE_HEADER_BYTES),
-                                    StoreBlock::Header);
-    storeEncodeHeader(h);
-    if (a != nullptr) {
-        StoreSink s = storeSinkToBuffer(storeWriterAdd(w, STORE_MAP_A_ADDR, STORE_MAP_A_BYTES),
-                                        StoreBlock::MapA);
-        storeEncodeMapA(s, *a);
-    }
-    StoreSink s = storeSinkToBuffer(storeWriterAdd(w, STORE_MAP_B_ADDR[slot], STORE_MAP_B_BYTES),
-                                    storeMapBId(slot));
-    storeEncodeMapB(s, seq, b, run);
-    storeWriterStart(w);
+    return ok && storeSaveMapB(p, slot, seq, b, run);
 }
 
 // Every block of the layout written and good: calibration, map A, map B in slot 0.
@@ -98,7 +83,6 @@ struct Filled {
     StoreMapA a;
     StoreMapB b;
     StoredRun run;
-    StoreWriter w;
 
     Filled()
     {
@@ -108,10 +92,8 @@ struct Filled {
         run.finish = 0x0123;
         run.proved = 17;
         const EepromPort p = e.port();
-        TEST_ASSERT_TRUE(storeSaveCalibrationBlocking(p, cal));
-        queueSave(w, &a, 0, 5, b, run);
-        runToEnd(w, p);
-        TEST_ASSERT_EQUAL(static_cast<int>(SaveState::Verified), static_cast<int>(w.state));
+        TEST_ASSERT_TRUE(storeSaveCalibration(p, cal));
+        TEST_ASSERT_TRUE(saveAll(p, &a, 0, 5, b, run));
     }
 };
 
@@ -370,7 +352,7 @@ static void test_values_are_stored_low_byte_first_whatever_the_host()
     LineCalibration cal = someCalibration(0);
     cal.white[0] = 0x1234;
     cal.scale[0] = 0xA1B2C3D4u;
-    TEST_ASSERT_TRUE(storeSaveCalibrationBlocking(e.port(), cal));
+    TEST_ASSERT_TRUE(storeSaveCalibration(e.port(), cal));
     TEST_ASSERT_EQUAL_HEX8(0x34, e.mem[STORE_CAL_ADDR + 0]);
     TEST_ASSERT_EQUAL_HEX8(0x12, e.mem[STORE_CAL_ADDR + 1]);
     const uint16_t scale0 = STORE_CAL_ADDR + 2 * IR_CHANNEL_COUNT * 2;
@@ -424,7 +406,7 @@ static void test_a_new_calibration_saved_retires_the_old_record()
 {
     FakeEeprom e;
     writeOldRecord(e, someCalibration(1));
-    TEST_ASSERT_TRUE(storeSaveCalibrationBlocking(e.port(), someCalibration(3)));
+    TEST_ASSERT_TRUE(storeSaveCalibration(e.port(), someCalibration(3)));
     LineCalibration cal;
     TEST_ASSERT_FALSE(storeReadOldCalibration(e.port(), cal));
     bool migrated = true;
@@ -498,9 +480,7 @@ static void test_a_save_cut_at_any_byte_leaves_the_previous_map_or_the_new_one()
 
     // How many writes the whole save takes.
     FakeEeprom probe = base.e;
-    StoreWriter w;
-    queueSave(w, nullptr, 1, 6, next, nextRun);
-    runToEnd(w, probe.port());
+    TEST_ASSERT_TRUE(saveAll(probe.port(), nullptr, 1, 6, next, nextRun));
     const long total = static_cast<long>(probe.writes - base.e.writes);
     TEST_ASSERT_TRUE(total > 300);
 
@@ -509,10 +489,7 @@ static void test_a_save_cut_at_any_byte_leaves_the_previous_map_or_the_new_one()
     for (long k = 0; k <= total; ++k) {
         FakeEeprom e = base.e;
         e.writesLeft = k;
-        queueSave(w, nullptr, 1, 6, next, nextRun);
-        runToEnd(w, e.port());
-        TEST_ASSERT_EQUAL(static_cast<int>(k < total ? SaveState::Failed : SaveState::Verified),
-                          static_cast<int>(w.state));
+        TEST_ASSERT_EQUAL(k >= total, saveAll(e.port(), nullptr, 1, 6, next, nextRun));
         e.writesLeft = -1;
         StoreMapB b;
         StoredRun run;
@@ -547,11 +524,8 @@ static void test_the_newest_slot_wins_across_the_sequence_wrap()
         StoreMapB b1;
         randomMap(b0);
         randomMap(b1);
-        StoreWriter w;
-        queueSave(w, nullptr, 0, r.seq0, b0, StoredRun{});
-        runToEnd(w, e.port());
-        queueSave(w, nullptr, 1, r.seq1, b1, StoredRun{});
-        runToEnd(w, e.port());
+        TEST_ASSERT_TRUE(saveAll(e.port(), nullptr, 0, r.seq0, b0, StoredRun{}));
+        TEST_ASSERT_TRUE(saveAll(e.port(), nullptr, 1, r.seq1, b1, StoredRun{}));
         const StoreStatus st = storeCheck(e.port());
         TEST_ASSERT_EQUAL(r.want, st.mapB);
         StoreMapB b;
@@ -564,7 +538,9 @@ static void test_the_newest_slot_wins_across_the_sequence_wrap()
     TEST_ASSERT_FALSE(storeSeqNewer(7, 7));
 }
 
-static void test_the_writer_never_waits_and_starts_one_write_at_a_time()
+// The chip is slow: a save waits for it, never starts a write or a read while the last write is
+// busy, calls the idle hook while it waits, and writes only the bytes that differ.
+static void test_a_save_waits_for_the_chip_and_writes_only_what_differs()
 {
     g_rng = 3;
     FakeEeprom e;
@@ -573,72 +549,75 @@ static void test_the_writer_never_waits_and_starts_one_write_at_a_time()
     StoreMapB b;
     randomMap(a);
     randomMap(b);
-    StoreWriter w;
-    queueSave(w, &a, 0, 0, b, StoredRun{});
-    int ticks = 0;
-    while (storeWriterBusy(w) && ticks < 100000) {
-        const uint32_t before = e.writes;
-        storeWriterTick(w, e.port());
-        TEST_ASSERT_TRUE(e.writes - before <= 1);
-        ++ticks;
-    }
-    TEST_ASSERT_EQUAL(static_cast<int>(SaveState::Verified), static_cast<int>(w.state));
+    uint16_t written = 0;
+    TEST_ASSERT_TRUE(storeSaveHeader(e.port(), &written));
+    TEST_ASSERT_TRUE(storeSaveMapA(e.port(), a, &written));
+    TEST_ASSERT_TRUE(storeSaveMapB(e.port(), 0, 0, b, StoredRun{}, &written));
     TEST_ASSERT_EQUAL(0u, e.writesBusy);
     TEST_ASSERT_EQUAL(0u, e.readsBusy);
-    TEST_ASSERT_EQUAL(e.writes, w.written);
-    TEST_ASSERT_TRUE(ticks > static_cast<int>(e.writes)); // it waited out the busy calls
+    TEST_ASSERT_EQUAL(e.writes, written);
+    TEST_ASSERT_TRUE(e.idles >= 3 * e.writes); // idle was called for every wait
 
-    // Saved again unchanged: nothing is written, and it is verified.
-    queueSave(w, &a, 0, 0, b, StoredRun{});
-    runToEnd(w, e.port());
-    TEST_ASSERT_EQUAL(static_cast<int>(SaveState::Verified), static_cast<int>(w.state));
-    TEST_ASSERT_EQUAL(0u, w.written);
+    // Saved again unchanged: nothing is written, and it reads back.
+    written = 0;
+    TEST_ASSERT_TRUE(storeSaveMapA(e.port(), a, &written));
+    TEST_ASSERT_TRUE(storeSaveMapB(e.port(), 0, 0, b, StoredRun{}, &written));
+    TEST_ASSERT_EQUAL(0u, written);
 }
 
-static void test_the_writer_reads_at_most_its_budget_in_a_tick()
+// A block that does not read back is written once more; a second miss fails the save. A write that
+// never reached the chip must not read back as the older good copy that was there before.
+static void test_a_block_is_written_again_once_if_it_does_not_read_back()
 {
-    FakeEeprom e;
-    StoreMapB b;
-    maze::explorerInit(b);
-    StoreWriter w;
-    queueSave(w, nullptr, 0, 0, b, StoredRun{});
-    runToEnd(w, e.port()); // written once
-    queueSave(w, nullptr, 0, 0, b, StoredRun{});
-    storeWriterTick(w, e.port(), 10);
-    TEST_ASSERT_EQUAL(static_cast<int>(SaveState::Writing), static_cast<int>(w.state));
-    TEST_ASSERT_EQUAL(1, w.at); // the 5 bytes of the header, then 5 of map B
-    TEST_ASSERT_EQUAL(10 - STORE_HEADER_BYTES, w.pos);
+    g_rng = 5;
+    Filled f;
+    StoreMapB next;
+    randomMap(next);
+    next.cell[98] = static_cast<uint8_t>(f.b.cell[98] ^ 0xFF); // the byte at +100 must differ
+    StoredRun run;
+    run.proved = 9;
+    struct Row {
+        uint32_t lost; // writes to one byte of slot 0 lost
+        bool ok;
+    };
+    const Row rows[] = {{0, true}, {1, true}, {2, false}, {1000, false}};
+    for (const Row &r : rows) {
+        FakeEeprom e = f.e;
+        e.lostAddr = STORE_MAP_B_ADDR[0] + 100;
+        e.lostWrites = r.lost;
+        uint16_t written = 0;
+        TEST_ASSERT_EQUAL(r.ok, storeSaveMapB(e.port(), 0, 6, next, run, &written));
+        StoreMapB b;
+        StoredRun back;
+        if (r.ok) {
+            TEST_ASSERT_TRUE(storeReadMapB(e.port(), b, back));
+            TEST_ASSERT_TRUE(sameMap(b, next));
+            TEST_ASSERT_EQUAL(9, back.proved);
+        } else {
+            // The slot is a mix of new and old bytes: not a good block, and not the old copy.
+            TEST_ASSERT_EQUAL(-1, storeCheck(e.port()).mapB);
+        }
+    }
+
+    // Nothing reaches the chip at all: the old copy in the slot is still good, but it is not the
+    // save, and the save must say so.
+    FakeEeprom e = f.e;
+    e.writesLeft = 0;
+    TEST_ASSERT_FALSE(storeSaveMapB(e.port(), 0, 6, next, run));
+    TEST_ASSERT_EQUAL(0, storeCheck(e.port()).mapB);
 }
 
-static void test_a_save_that_will_not_read_back_fails_after_a_second_try()
+// The old record is retired only once the new calibration has read back right.
+static void test_the_old_record_stays_if_the_new_calibration_does_not_read_back()
 {
     FakeEeprom e;
-    e.writesLeft = 0; // every write is lost
-    StoreMapB b;
-    maze::explorerInit(b);
-    StoreWriter w;
-    queueSave(w, nullptr, 0, 0, b, StoredRun{});
-    runToEnd(w, e.port());
-    TEST_ASSERT_EQUAL(static_cast<int>(SaveState::Failed), static_cast<int>(w.state));
-    TEST_ASSERT_EQUAL(STORE_WRITER_TRIES, w.tries);
-    TEST_ASSERT_EQUAL(-1, storeCheck(e.port()).mapB);
-}
-
-static void test_the_writer_refuses_what_does_not_fit_and_an_empty_save_is_done()
-{
-    StoreWriter w;
-    storeWriterClear(w);
-    TEST_ASSERT_NULL(storeWriterAdd(w, 0, STORE_WRITER_BUFFER + 1));
-    TEST_ASSERT_NOT_NULL(storeWriterAdd(w, 0, 1));
-    TEST_ASSERT_NOT_NULL(storeWriterAdd(w, 1, 1));
-    TEST_ASSERT_NOT_NULL(storeWriterAdd(w, 2, 1));
-    TEST_ASSERT_NULL(storeWriterAdd(w, 3, 1)); // out of regions
-    storeWriterClear(w);
-    storeWriterStart(w);
-    TEST_ASSERT_EQUAL(static_cast<int>(SaveState::Verified), static_cast<int>(w.state));
-    FakeEeprom e;
-    TEST_ASSERT_EQUAL(static_cast<int>(SaveState::Verified),
-                      static_cast<int>(storeWriterTick(w, e.port())));
+    writeOldRecord(e, someCalibration(2));
+    e.lostAddr = STORE_CAL_ADDR + 20; // one cell of the new block never takes
+    e.lostWrites = 1000;
+    TEST_ASSERT_FALSE(storeSaveCalibration(e.port(), someCalibration(2)));
+    LineCalibration cal;
+    TEST_ASSERT_TRUE(storeReadOldCalibration(e.port(), cal));
+    TEST_ASSERT_TRUE(sameCalibration(someCalibration(2), cal));
 }
 
 int main()
@@ -656,9 +635,8 @@ int main()
     RUN_TEST(test_a_move_cut_by_a_power_off_keeps_the_old_record_for_the_next_boot);
     RUN_TEST(test_a_save_cut_at_any_byte_leaves_the_previous_map_or_the_new_one);
     RUN_TEST(test_the_newest_slot_wins_across_the_sequence_wrap);
-    RUN_TEST(test_the_writer_never_waits_and_starts_one_write_at_a_time);
-    RUN_TEST(test_the_writer_reads_at_most_its_budget_in_a_tick);
-    RUN_TEST(test_a_save_that_will_not_read_back_fails_after_a_second_try);
-    RUN_TEST(test_the_writer_refuses_what_does_not_fit_and_an_empty_save_is_done);
+    RUN_TEST(test_a_save_waits_for_the_chip_and_writes_only_what_differs);
+    RUN_TEST(test_a_block_is_written_again_once_if_it_does_not_read_back);
+    RUN_TEST(test_the_old_record_stays_if_the_new_calibration_does_not_read_back);
     return UNITY_END();
 }

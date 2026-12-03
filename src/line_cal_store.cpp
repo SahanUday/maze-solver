@@ -19,5 +19,5 @@ bool lineCalLoad(LineCalibration &cal, bool *migrated)
 
 bool lineCalSave(const LineCalibration &cal)
 {
-    return storeSaveCalibrationBlocking(eepromAvrPort(), cal);
+    return storeSaveCalibration(eepromAvrPort(), cal);
 }

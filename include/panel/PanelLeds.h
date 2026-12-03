@@ -10,7 +10,8 @@
 #include "panel/PanelMode.h"
 #include "spec/tuning/Panel.h"
 
-enum class PanelRun : uint8_t { Waiting, Countdown, Running, EndedOk, EndedBad };
+// Saving: the maps are being written to the EEPROM, the robot standing still: do not touch it.
+enum class PanelRun : uint8_t { Waiting, Countdown, Running, Saving, EndedOk, EndedBad };
 
 struct PanelView {
     PanelRun run = PanelRun::Waiting;
@@ -55,6 +56,10 @@ constexpr PanelLeds panelLeds(const PanelView &view, uint32_t nowMs)
             return out;
         case PanelRun::Running:
             out.status = panelBlink(nowMs, PANEL_HEARTBEAT_HALF_PERIOD_MS);
+            return out;
+        case PanelRun::Saving:
+            out.status = panelBlink(nowMs, PANEL_FAST_BLINK_HALF_PERIOD_MS);
+            out.error = !out.status; // the two take turns
             return out;
         case PanelRun::EndedOk:
             out.status = true;

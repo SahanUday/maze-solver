@@ -62,15 +62,20 @@ inline DriveCommand runLoopTick(RunLoop &rl, const RobotState &state, bool go, f
     return cmd;
 }
 
-// Moves a save on without waiting; main.cpp also calls it between ticks, so the EEPROM is written
-// as fast as it takes bytes.
-inline void runLoopService(RunLoop &rl)
+// A map save is due (RunSave.h): the caller stops the robot and calls runLoopSave().
+inline bool runLoopSaveDue(const RunLoop &rl)
 {
-    runSaveService(rl.save);
+    return runSaveDue(rl.save);
 }
 
-// The run as the panel shows it. While a save is being written the robot has not ended, whatever
-// the mission says: no heartbeat means take it, and taking it then would cut the save.
+// Makes the save that is due, waiting for the EEPROM. The robot must be standing still, motors cut.
+inline bool runLoopSave(RunLoop &rl)
+{
+    return runSaveNow(rl.save, rl.mission);
+}
+
+// The run as the panel shows it. A run that ended with a map save that did not read back ended
+// badly: the robot has not got what the next trial needs.
 inline PanelRun runLoopPanelRun(const RunLoop &rl, bool counting)
 {
     switch (rl.mission.stage) {
@@ -79,12 +84,9 @@ inline PanelRun runLoopPanelRun(const RunLoop &rl, bool counting)
         case RunStage::Running:
             return PanelRun::Running;
         case RunStage::Done:
+            return runSaveFailed(rl.save) ? PanelRun::EndedBad : PanelRun::EndedOk;
         case RunStage::Fault:
             break;
     }
-    if (runSaveBusy(rl.save)) {
-        return PanelRun::Running;
-    }
-    return rl.mission.stage == RunStage::Done && !runSaveFailed(rl.save) ? PanelRun::EndedOk
-                                                                         : PanelRun::EndedBad;
+    return PanelRun::EndedBad;
 }

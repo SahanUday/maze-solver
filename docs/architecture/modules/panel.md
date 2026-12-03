@@ -40,21 +40,23 @@ safe, 3 speed fast, 4 calibrate, 0 refused.
 `panelLeds(PanelView{run, mode, noCalibration}, nowMs)` gives the `PanelLeds{status, error}` to show, from
 its inputs alone. `runLoopPanelRun()` ([run_loop](run_loop.md)) maps `RunStage` to `PanelRun`: `WaitStart`
 to `Waiting` (`Countdown` once accepted), `Running`, `Done` to `EndedOk`, `Fault` to `EndedBad` (so a run
-that cannot start, with no gyro, is ended badly). While a map save is being written the run shows as
-`Running` whatever its stage, and a save that could not be read back makes it `EndedBad`
-([storage](storage.md)).
+that cannot start, with no gyro, is ended badly). A run whose last map save could not be read back is
+`EndedBad` ([storage](storage.md)). `Saving` is shown by `main.cpp` itself while it waits for the EEPROM,
+because the control loop is not running then.
 
 | State | Status LED (green) | Error LED (red) |
 |---|---|---|
 | waiting, mode built | CODE N: N blinks, a pause, repeat | off; HEARTBEAT if no usable calibration |
 | waiting, mode refused or not built | off | FAST BLINK |
 | countdown after the start is accepted | FAST BLINK | off |
-| running, proving or saving | HEARTBEAT | off |
+| running, proving | HEARTBEAT | off |
+| saving the maps (robot standing still: do not touch it, do not switch it off) | FAST BLINK | FAST BLINK, the two taking turns |
 | ended normally | SOLID | off |
 | ended badly | SOLID | SOLID |
 
 The timings are in `spec/tuning/Panel.h`. No heartbeat means the robot has ended: take it. "Ended
-normally" is the mission's `Done` with the last map save read back.
+normally" is the mission's `Done` with the last map save read back. The saves are made at the first
+finish and when the proof ends; the LEDs take turns for about a second each time.
 
 ## Status
 

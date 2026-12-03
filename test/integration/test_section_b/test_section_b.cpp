@@ -361,9 +361,23 @@ static void test_the_section_b_parts_are_built_and_only_the_proof_carries_on_a_m
     TEST_ASSERT_EQUAL(static_cast<int>(MissionFault::BadConfig), static_cast<int>(ms.fault));
 }
 
-// The run saves its maps as RunLoop does, after each mission tick: once at the finish while the
-// robot goes on to prove, and once when the proof is over. What is stored is the map and the finish
-// the mission ended with.
+// How far the robot would roll on if its motors were cut now and left cut for a second: a save is
+// made with the motors cut, and the robot must not go anywhere meanwhile.
+static double coastMm(const World &w)
+{
+    World cut = w;
+    const double before = cut.plant.pos[0];
+    for (int k = 0; k < 100; ++k) {
+        cut.drive(DriveCommand{});
+    }
+    return ::fabs(cut.plant.pos[0] - before);
+}
+
+// The run saves its maps as main.cpp does, after each mission tick: when a save is due the motors
+// are cut, the save is written (the world waits: the loop does) and the next tick goes on. Once at
+// the finish and once when the proof is over, and the robot is standing (all but) still both times:
+// cutting the motors moves it under a millimetre. What is stored is the map and the finish the
+// mission ended with.
 static void test_the_maps_are_saved_at_the_finish_and_after_the_proof()
 {
     for (int corner = 0; corner < 4; corner += 3) {
@@ -371,7 +385,7 @@ static void test_the_maps_are_saved_at_the_finish_and_after_the_proof()
         world::bridgeIn(w, Entry{N, corner, 0, 1u});
         world::startOnEntryTile(w);
         FakeEeprom e;
-        e.busyCalls = 1; // a write is still busy at the next call: as on the chip, within a tick
+        e.busyCalls = 1; // as on the chip: a write is busy for a while
         RunSave rs;
         runSaveInit(rs, e.port(), storeCheck(e.port()));
         runSaveArm(rs, true);
@@ -379,35 +393,44 @@ static void test_the_maps_are_saved_at_the_finish_and_after_the_proof()
         MissionManager ms;
         begin(ms);
         const MissionParams p = paramsFor(w, Part::BEntry, Part::BProve);
-        bool firstBegunOnFinish = false;
-        bool firstDoneWhileProving = false;
-        uint32_t t = 0;
-        for (; t < 2 * RUN_TICKS; ++t) {
-            const bool finishBefore = ms.sectionB.finishKnown;
+        int saves = 0;
+        double worstCoastMm = 0.0;
+        bool firstAtFinish = false;
+        bool secondAtEnd = false;
+        for (uint32_t t = 0; t < 2 * RUN_TICKS && ms.stage != RunStage::Done; ++t) {
             const DriveCommand cmd = missionStep(ms, p, w.sense());
             const float fix = missionTakeHeadingFix(ms);
             if (fix != 0.0f) {
                 headingSet(w.heading, w.heading.deg - fix);
             }
-            w.drive(cmd);
             runSaveTick(rs, ms);
-            if (!finishBefore && ms.sectionB.finishKnown) {
-                firstBegunOnFinish = rs.saves == 1 && storeWriterBusy(rs.writer);
+            if (runSaveDue(rs)) {
+                worstCoastMm = ::fmax(worstCoastMm, coastMm(w));
+                ++saves;
+                firstAtFinish = firstAtFinish || (saves == 1 && ms.sectionB.finishKnown &&
+                                                  ms.stage == RunStage::Running);
+                secondAtEnd = secondAtEnd || (saves == 2 && ms.stage == RunStage::Done);
+                TEST_ASSERT_TRUE(runSaveNow(rs, ms));
+                continue; // the motors were cut: the world stands still, as the loop does
             }
-            if (rs.saves == 1 && !runSaveBusy(rs) && ms.stage == RunStage::Running) {
-                firstDoneWhileProving = true;
-            }
-            if (ms.stage != RunStage::Running && !runSaveBusy(rs)) {
-                break;
-            }
+            w.drive(cmd);
+        }
+        // The last tick ended the proof: its save is due too.
+        runSaveTick(rs, ms);
+        if (runSaveDue(rs)) {
+            ++saves;
+            worstCoastMm = ::fmax(worstCoastMm, coastMm(w));
+            secondAtEnd = secondAtEnd || (saves == 2 && ms.stage == RunStage::Done);
+            TEST_ASSERT_TRUE(runSaveNow(rs, ms));
         }
         char msg[48];
         snprintf(msg, sizeof msg, "corner %d", corner);
         TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunStage::Done), static_cast<int>(ms.stage),
                                   msg);
-        TEST_ASSERT_TRUE_MESSAGE(firstBegunOnFinish, msg);
-        TEST_ASSERT_TRUE_MESSAGE(firstDoneWhileProving, msg);
-        TEST_ASSERT_EQUAL_MESSAGE(2, rs.saves, msg);
+        TEST_ASSERT_EQUAL_MESSAGE(2, saves, msg);
+        TEST_ASSERT_TRUE_MESSAGE(firstAtFinish, msg);
+        TEST_ASSERT_TRUE_MESSAGE(secondAtEnd, msg);
+        TEST_ASSERT_TRUE_MESSAGE(worstCoastMm < 1.0, msg);
         TEST_ASSERT_FALSE_MESSAGE(runSaveFailed(rs), msg);
         TEST_ASSERT_EQUAL_MESSAGE(0u, e.writesBusy, msg);
 

@@ -4,8 +4,8 @@
 //  Hardware is reached only through src/hal/* drivers and the glue in src/app/ - see
 //  RobotState.h. The algorithm is the Section A run (include/mission/RunLoop.h): after the gyro is
 //  zeroed at power-up the robot explores from where it stands until the approach marker, or every
-//  reachable tile without a line calibration. The maps are saved to EEPROM at the finish
-//  (RunSave.h), written between ticks as well as in them.
+//  reachable tile without a line calibration. The maps are saved to EEPROM at the finish and after
+//  the proof (RunSave.h), with the robot standing still.
 // ============================================================================
 
 #include <Arduino.h>
@@ -36,6 +36,14 @@ static bool g_haveCal = false; // a usable IR line calibration was loaded at boo
 static uint8_t g_dip = 0;      // the DIP bank, read while the run waits for its start
 static PanelStart g_start(BUTTON_WIRED);
 
+// A save waits for the chip with the control loop stopped; this keeps the LEDs showing it.
+static void saveIdle(void *)
+{
+    PanelView view;
+    view.run = PanelRun::Saving;
+    operatorIoTick(millis(), view);
+}
+
 void setup()
 {
     Serial.begin(DEBUG_SERIAL_BAUD);
@@ -59,7 +67,8 @@ void setup()
 
     // The maps kept from an earlier run. Nothing uses them yet (#66); the run saves its own at the
     // finish.
-    const EepromPort eeprom = eepromAvrPort();
+    EepromPort eeprom = eepromAvrPort();
+    eeprom.idle = saveIdle;
     const StoreStatus stored = storeCheck(eeprom);
     runLoopSetStore(g_run, eeprom, stored);
     Serial.print(F("store: map A "));
@@ -88,24 +97,21 @@ static void readSensors(RobotState &state)
     state.usValid = ultrasonicValidMask();
 }
 
-// One line when a map save begins and one when it ends: how long it took and how many bytes it
-// wrote (the save time is a robot measurement, #54).
-static void logSave(uint32_t nowMs)
+// Writes the maps that are due, with the robot standing still: it has just stopped on the finish
+// or ended the proof. The motors are cut first, because the duty left on the pins would keep
+// driving through the wait. The next tick enables them again if the mission wants them. How long it
+// took and how many bytes it had to write are logged (the save time is a robot measurement, #54).
+static void saveMaps()
 {
-    static bool wasBusy = false;
-    static uint32_t beganMs = 0;
-    const bool busy = runSaveBusy(g_run.save);
-    if (busy && !wasBusy) {
-        beganMs = nowMs;
-        Serial.println(F("store: saving the maps"));
-    } else if (!busy && wasBusy) {
-        Serial.print(runSaveFailed(g_run.save) ? F("store: save FAILED after ")
-                                               : F("store: saved in "));
-        Serial.print(nowMs - beganMs);
-        Serial.print(F(" ms, bytes written "));
-        Serial.println(g_run.save.writer.written);
-    }
-    wasBusy = busy;
+    motorsEnable(false);
+    g_motorsEnabled = false;
+    Serial.println(F("store: saving the maps, the robot stands still"));
+    const uint32_t beganMs = millis();
+    const bool ok = runLoopSave(g_run);
+    Serial.print(ok ? F("store: saved in ") : F("store: save FAILED after "));
+    Serial.print(millis() - beganMs);
+    Serial.print(F(" ms, bytes written "));
+    Serial.println(g_run.save.written);
 }
 
 // The Section A run: perception, mission, then the motors.
@@ -128,6 +134,11 @@ static void runAlgorithm(const RobotState &state)
         headingEstimatorApplyFix(headingFixDeg);
     }
 
+    if (runLoopSaveDue(g_run)) {
+        saveMaps();
+        return; // the next tick goes on from the robot at rest
+    }
+
     if (cmd.enable != g_motorsEnabled) {
         motorsEnable(cmd.enable);
         g_motorsEnabled = cmd.enable;
@@ -138,7 +149,6 @@ static void runAlgorithm(const RobotState &state)
     }
 
     telemetryTick(g_run, state, cmd);
-    logSave(state.timestampMs);
 
     PanelView view;
     view.run = runLoopPanelRun(g_run, g_start.counting);
@@ -153,7 +163,6 @@ void loop()
     const uint32_t nowMs = millis();
 
     if (!tickDue(nowMs, nextTickMs, CONTROL_LOOP_PERIOD_MS)) {
-        runLoopService(g_run); // a map save, a byte whenever the EEPROM is free
         return;
     }
 

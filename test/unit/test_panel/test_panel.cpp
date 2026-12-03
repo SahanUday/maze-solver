@@ -81,6 +81,12 @@ static void test_led_patterns()
         {PanelRun::Running, PanelMode::Explore, false, 0, true, false},
         {PanelRun::Running, PanelMode::Explore, true, 499, true, false},
         {PanelRun::Running, PanelMode::Explore, false, 500, false, false},
+        // Saving the maps (robot standing still, do not touch): the two LEDs take turns, fast. No
+        // other state has both blinking, and neither of them is ever solid.
+        {PanelRun::Saving, PanelMode::Explore, false, 0, true, false},
+        {PanelRun::Saving, PanelMode::Explore, true, 99, true, false},
+        {PanelRun::Saving, PanelMode::Explore, false, 100, false, true},
+        {PanelRun::Saving, PanelMode::Refused, false, 200, true, false},
         // Ended: SOLID, and the error LED too when it ended badly, at any time.
         {PanelRun::EndedOk, PanelMode::Explore, false, 0, true, false},
         {PanelRun::EndedOk, PanelMode::Explore, true, 777, true, false},

@@ -9,7 +9,7 @@ Host tests: they run on your PC, with no robot. The robot itself is checked by h
 |---|---|
 | `unit/` | One header or module per suite, in milliseconds. |
 | `integration/` | The mission run in the host world (a simulated arena), and tests of the world itself. |
-| `support/` | Shared helpers, not suites: `world/` (the host world), `MazeGen.h`, `Seed.h`, `Fingerprint.h`, `sim.h`, `FakeEeprom.h` (a 4 KB EEPROM that can lose power mid-save). |
+| `support/` | Shared helpers, not suites: `world/` (the host world), `MazeGen.h`, `Seed.h`, `Fingerprint.h`, `sim.h`, `FakeEeprom.h` (a 4 KB EEPROM that can lose power mid-save or a cell that does not take a write). |
 | `model/` | Numbers only the simulator needs (IR levels, plant, noise, ramp). The firmware's own numbers stay in `include/spec/`. |
 
 One suite is one folder, `test_<name>/test_<name>.cpp`, written with Unity.

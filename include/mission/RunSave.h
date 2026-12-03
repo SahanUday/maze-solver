@@ -2,16 +2,22 @@
 //  mission/RunSave.h  --  when the run's maps are saved. Pure logic, no hardware, no Arduino.h -
 //  testable under env:native.
 //
-//  The mission does not know about the EEPROM: this watches it after each tick and saves
+//  The mission does not know about the EEPROM: this watches it after each tick and says a save is
+//  due
 //
-//    - at the first finish (Section B's finish told, the moment the run clock stops): map A, if
-//      Section A was explored in this run, and map B with the finish;
+//    - at the first finish (Section B's finish told: the robot has stopped on the tile, and the
+//      race clock stopped there too, rules p.5): map A, if Section A was explored in this run, and
+//      map B with the finish;
 //    - when the proof has ended (BProve done): map B again, with the proved length.
 //
+//  A save waits for every byte (about 3.4 ms each, a second or so in all), so the caller makes it
+//  with the robot standing still and its motors cut: runSaveDue() says when, runSaveNow() writes
+//  and reads back. Nothing else runs meanwhile; the heading, the encoders and the ultrasonic
+//  readings do not change on a robot at rest, and the scheduler takes the late tick as one.
+//
 //  Map B goes to the slot not holding the newest good copy, so a save cut by a power-off leaves the
-//  one before it. Only in a run that may overwrite the maps (explore mode, `armed`). The writing is
-//  spread over ticks (StoreWriter.h): runSaveService() moves it on, and can be called between ticks
-//  too. ADR 0030, docs/architecture/modules/storage.md
+//  one before it. Only in a run that may overwrite the maps (explore mode, `armed`).
+//  ADR 0030, docs/architecture/modules/storage.md
 // ============================================================================
 
 #pragma once
@@ -21,23 +27,20 @@
 #include "mission/MissionManager.h"
 #include "store/EepromPort.h"
 #include "store/MapStore.h"
-#include "store/StoreWriter.h"
 
 struct RunSave {
-    EepromPort port; // not plugged: nothing is saved
-    StoreWriter writer;
+    EepromPort port;    // not plugged: nothing is saved
     bool armed = false; // this run may overwrite the stored maps (explore mode)
 
     bool finishSeen = false;
     bool proofSeen = false;
-    bool pending = false;  // a save is due and waits for the writer to be free
-    bool pendingA = false; // ... and includes map A
+    bool due = false;    // a save is due
+    bool dueA = false;   // ... and includes map A
+    bool failed = false; // the last save could not be read back
 
     int8_t goodSlot = -1; // map B's newest good slot, or -1
     uint16_t goodSeq = 0;
-    int8_t jobSlot = -1; // the slot the save in progress writes, or -1
-    uint16_t jobSeq = 0;
-    uint8_t saves = 0; // saves started in this run
+    uint16_t written = 0; // bytes the last save had to write, for the log
 };
 
 // `st` is what the EEPROM held at boot (storeCheck()).
@@ -54,75 +57,19 @@ inline void runSaveArm(RunSave &rs, bool armed)
     rs.armed = armed;
 }
 
-// A save is being written, or waits to be.
-inline bool runSaveBusy(const RunSave &rs)
+// A save is due: stop the robot, then runSaveNow().
+inline bool runSaveDue(const RunSave &rs)
 {
-    return rs.pending || storeWriterBusy(rs.writer);
+    return rs.due;
 }
 
 // The last save could not be read back right.
 inline bool runSaveFailed(const RunSave &rs)
 {
-    return rs.writer.state == SaveState::Failed;
+    return rs.failed;
 }
 
-namespace run_save_detail
-{
-
-inline StoredRun runOf(const MissionManager &ms)
-{
-    StoredRun r;
-    r.finishKnown = ms.sectionB.finishKnown;
-    r.finish = ms.sectionB.finish;
-    r.proved = ms.sectionB.proved;
-    return r;
-}
-
-// Encode the save into the writer and start it.
-inline void begin(RunSave &rs, const MissionManager &ms, bool withA)
-{
-    StoreWriter &w = rs.writer;
-    storeWriterClear(w);
-    StoreSink h = storeSinkToBuffer(storeWriterAdd(w, STORE_HEADER_ADDR, STORE_HEADER_BYTES),
-                                    StoreBlock::Header);
-    storeEncodeHeader(h);
-    if (withA) {
-        StoreSink a = storeSinkToBuffer(storeWriterAdd(w, STORE_MAP_A_ADDR, STORE_MAP_A_BYTES),
-                                        StoreBlock::MapA);
-        storeEncodeMapA(a, ms.explore.map);
-    }
-    rs.jobSlot = rs.goodSlot < 0 ? 0 : static_cast<int8_t>(1 - rs.goodSlot);
-    rs.jobSeq = rs.goodSlot < 0 ? 0 : static_cast<uint16_t>(rs.goodSeq + 1);
-    StoreSink b =
-        storeSinkToBuffer(storeWriterAdd(w, STORE_MAP_B_ADDR[rs.jobSlot], STORE_MAP_B_BYTES),
-                          storeMapBId(static_cast<uint8_t>(rs.jobSlot)));
-    storeEncodeMapB(b, rs.jobSeq, ms.exploreB.map, runOf(ms));
-    storeWriterStart(w);
-    ++rs.saves;
-}
-
-inline void request(RunSave &rs, bool withA)
-{
-    rs.pending = true;
-    rs.pendingA = rs.pendingA || withA;
-}
-
-} // namespace run_save_detail
-
-// Moves the writing on; never waits. When it ends, the slot it wrote becomes the newest good one.
-inline void runSaveService(RunSave &rs)
-{
-    if (!eepromPlugged(rs.port) || !storeWriterBusy(rs.writer)) {
-        return;
-    }
-    if (storeWriterTick(rs.writer, rs.port) == SaveState::Verified && rs.jobSlot >= 0) {
-        rs.goodSlot = rs.jobSlot;
-        rs.goodSeq = rs.jobSeq;
-        rs.jobSlot = -1;
-    }
-}
-
-// After each mission tick: start a save the run has just made due, or one that was waiting.
+// After each mission tick: note a save the run has just made due.
 inline void runSaveTick(RunSave &rs, const MissionManager &ms)
 {
     if (!eepromPlugged(rs.port) || !rs.armed) {
@@ -130,18 +77,44 @@ inline void runSaveTick(RunSave &rs, const MissionManager &ms)
     }
     if (!rs.finishSeen && ms.sectionB.finishKnown) {
         rs.finishSeen = true;
-        const bool exploredA = maze::explorerVisited(ms.explore.map, StoreMapA::kStart);
-        run_save_detail::request(rs, exploredA);
+        rs.due = true;
+        rs.dueA = maze::explorerVisited(ms.explore.map, StoreMapA::kStart);
     }
     if (rs.finishSeen && !rs.proofSeen && ms.part == Part::BProve && ms.stage == RunStage::Done) {
         rs.proofSeen = true;
-        run_save_detail::request(rs, false);
+        rs.due = true;
     }
-    if (rs.pending && !storeWriterBusy(rs.writer)) {
-        const bool withA = rs.pendingA;
-        rs.pending = false;
-        rs.pendingA = false;
-        run_save_detail::begin(rs, ms, withA);
+}
+
+// Writes the save that is due and reads it back, waiting for the chip. A block that does not read
+// back does not stop the next one; the save is `failed` if any did not. When map B reads back, its
+// slot becomes the newest good one.
+inline bool runSaveNow(RunSave &rs, const MissionManager &ms)
+{
+    const bool withA = rs.dueA;
+    rs.due = false;
+    rs.dueA = false;
+    rs.written = 0;
+
+    const EepromPort &p = rs.port;
+    bool ok = storeSaveHeader(p, &rs.written);
+    if (ok) {
+        if (withA && !storeSaveMapA(p, ms.explore.map, &rs.written)) {
+            ok = false;
+        }
+        StoredRun run;
+        run.finishKnown = ms.sectionB.finishKnown;
+        run.finish = ms.sectionB.finish;
+        run.proved = ms.sectionB.proved;
+        const uint8_t slot = rs.goodSlot < 0 ? 0 : static_cast<uint8_t>(1 - rs.goodSlot);
+        const uint16_t seq = rs.goodSlot < 0 ? 0 : static_cast<uint16_t>(rs.goodSeq + 1);
+        if (storeSaveMapB(p, slot, seq, ms.exploreB.map, run, &rs.written)) {
+            rs.goodSlot = static_cast<int8_t>(slot);
+            rs.goodSeq = seq;
+        } else {
+            ok = false;
+        }
     }
-    runSaveService(rs);
+    rs.failed = !ok;
+    return ok;
 }

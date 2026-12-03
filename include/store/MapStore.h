@@ -20,8 +20,12 @@
 //
 //    storeCheck()       which blocks are good
 //    storeRead*()       a block back into the robot's own types, if it is good
-//    storeEncode*()     a block into bytes, to a buffer (StoreWriter.h) or to the EEPROM
+//    storeSave*()       a block to the EEPROM, waiting for every byte, then read back; once more
+//                       if it did not read back right
 //    storeLoadCalibration()  the calibration at boot, moving the old record into the layout
+//
+//  A save waits for the chip (a byte takes about 3.4 ms): it is made with the robot standing still
+//  (mission/RunSave.h). Bytes that already hold their value are not written.
 //
 //  docs/architecture/modules/storage.md
 // ============================================================================
@@ -140,25 +144,20 @@ inline bool storeSeqNewer(uint16_t a, uint16_t b)
 // ---- Writing a block
 // -----------------------------------------------------------------------------
 
-// Where encoded bytes go: a buffer (`buf`), or straight to the EEPROM from `addr` on, waiting for
-// each byte (`port`; boot and bench only).
+// Each block is written, then read back; a block that does not read back right is written once
+// more, and a second miss fails the save.
+constexpr uint8_t STORE_WRITE_TRIES = 2;
+
+// Where a block's bytes go: the EEPROM from `addr` on, waiting for each byte.
 struct StoreSink {
-    uint8_t *buf = nullptr;
     const EepromPort *port = nullptr;
     uint16_t addr = 0;
     uint16_t n = 0; // bytes put so far
     uint16_t crc = 0xFFFFu;
+    uint16_t written = 0; // of them, the bytes that needed a write
 };
 
-inline StoreSink storeSinkToBuffer(uint8_t *buf, StoreBlock id)
-{
-    StoreSink s;
-    s.buf = buf;
-    s.crc = storeCrcSeed(id);
-    return s;
-}
-
-inline StoreSink storeSinkToEeprom(const EepromPort &port, uint16_t addr, StoreBlock id)
+inline StoreSink storeSink(const EepromPort &port, uint16_t addr, StoreBlock id)
 {
     StoreSink s;
     s.port = &port;
@@ -172,10 +171,8 @@ namespace store_detail
 
 inline void raw(StoreSink &s, uint8_t b)
 {
-    if (s.buf != nullptr) {
-        s.buf[s.n] = b;
-    } else {
-        eepromUpdateBlocking(*s.port, static_cast<uint16_t>(s.addr + s.n), b);
+    if (eepromUpdate(*s.port, static_cast<uint16_t>(s.addr + s.n), b)) {
+        ++s.written;
     }
     ++s.n;
 }
@@ -198,13 +195,13 @@ inline void put32(StoreSink &s, uint32_t v)
     put16(s, static_cast<uint16_t>(v >> 16));
 }
 
-// The CRC after the payload, low byte first. Returns the bytes put in all.
+// The CRC after the payload, low byte first. Returns it.
 inline uint16_t finish(StoreSink &s)
 {
     const uint16_t crc = s.crc;
     raw(s, static_cast<uint8_t>(crc));
     raw(s, static_cast<uint8_t>(crc >> 8));
-    return s.n;
+    return crc;
 }
 
 template <uint8_t N> inline void putMap(StoreSink &s, const maze::ExplorerT<N> &m)
@@ -219,6 +216,7 @@ template <uint8_t N> inline void putMap(StoreSink &s, const maze::ExplorerT<N> &
 
 } // namespace store_detail
 
+// Each storeEncode*() writes a whole block, CRC included, and returns the CRC.
 inline uint16_t storeEncodeHeader(StoreSink &s)
 {
     store_detail::put16(s, STORE_MAGIC);
@@ -285,15 +283,30 @@ inline uint32_t get32(Source &src)
     return lo | (static_cast<uint32_t>(get16(src)) << 16);
 }
 
-// The payload of `len` bytes at `addr` matches the CRC after it.
-inline bool blockGood(const EepromPort &p, uint16_t addr, uint16_t len, StoreBlock id)
+// The CRC of the payload of `len` bytes read from `src`, which then stands at the stored CRC.
+inline uint16_t payloadCrc(Source &src, uint16_t len, StoreBlock id)
 {
-    Source src{&p, addr};
     uint16_t crc = storeCrcSeed(id);
     for (uint16_t i = 0; i < len; ++i) {
         crc = storeCrcByte(crc, get8(src));
     }
+    return crc;
+}
+
+// The payload of `len` bytes at `addr` matches the CRC after it.
+inline bool blockGood(const EepromPort &p, uint16_t addr, uint16_t len, StoreBlock id)
+{
+    Source src{&p, addr};
+    const uint16_t crc = payloadCrc(src, len, id);
     return get16(src) == crc;
+}
+
+// The block at `addr` is the one just written, whose CRC was `crc`: not an older good block left
+// in place by a write that never reached the chip.
+inline bool blockIs(const EepromPort &p, uint16_t addr, uint16_t len, StoreBlock id, uint16_t crc)
+{
+    Source src{&p, addr};
+    return payloadCrc(src, len, id) == crc && get16(src) == crc;
 }
 
 template <uint8_t N> inline void getMap(Source &src, maze::ExplorerT<N> &m)
@@ -431,29 +444,69 @@ inline bool storeReadOldCalibration(const EepromPort &p, LineCalibration &cal)
     return usable;
 }
 
-// Writes the header and the calibration, waiting for each byte, then reads them back. Once it
-// reads back right the old record is retired (its magic cleared), so a calibration lost later is
-// seen as none, not replaced by an older one. For boot (the move from the old record) and the
-// bench; never during a run (StoreWriter.h).
-inline bool storeSaveCalibrationBlocking(const EepromPort &p, const LineCalibration &cal)
+// ---- Saving
+// -----------------------------------------------------------------------------
+
+namespace store_detail
 {
-    StoreSink h = storeSinkToEeprom(p, STORE_HEADER_ADDR, StoreBlock::Header);
-    storeEncodeHeader(h);
-    StoreSink c = storeSinkToEeprom(p, STORE_CAL_ADDR, StoreBlock::Calibration);
-    storeEncodeCalibration(c, cal);
-    eepromWaitReady(p);
-    LineCalibration back;
-    if (!storeReadCalibration(p, back)) {
-        return false;
-    }
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
-        if (back.white[ch] != cal.white[ch] || back.black[ch] != cal.black[ch] ||
-            back.scale[ch] != cal.scale[ch]) {
-            return false;
+
+// Writes a block with `encode` (a function of the sink returning the CRC), then reads it back, up
+// to STORE_WRITE_TRIES times. `written` (if not null) gains the bytes that needed a write.
+template <typename Encode>
+inline bool saveBlock(const EepromPort &p, uint16_t addr, uint16_t payload, StoreBlock id,
+                      uint16_t *written, Encode encode)
+{
+    for (uint8_t tries = 0; tries < STORE_WRITE_TRIES; ++tries) {
+        StoreSink s = storeSink(p, addr, id);
+        const uint16_t crc = encode(s);
+        if (written != nullptr) {
+            *written = static_cast<uint16_t>(*written + s.written);
+        }
+        eepromWaitReady(p);
+        if (blockIs(p, addr, payload, id, crc)) {
+            return true;
         }
     }
-    eepromUpdateBlocking(p, STORE_OLD_CAL_ADDR, 0x00);
-    eepromUpdateBlocking(p, STORE_OLD_CAL_ADDR + 1, 0x00);
+    return false;
+}
+
+} // namespace store_detail
+
+inline bool storeSaveHeader(const EepromPort &p, uint16_t *written = nullptr)
+{
+    return store_detail::saveBlock(p, STORE_HEADER_ADDR, STORE_HEADER_PAYLOAD, StoreBlock::Header,
+                                   written, [](StoreSink &s) { return storeEncodeHeader(s); });
+}
+
+inline bool storeSaveMapA(const EepromPort &p, const StoreMapA &m, uint16_t *written = nullptr)
+{
+    return store_detail::saveBlock(p, STORE_MAP_A_ADDR, STORE_MAP_A_PAYLOAD, StoreBlock::MapA,
+                                   written, [&m](StoreSink &s) { return storeEncodeMapA(s, m); });
+}
+
+// Map B into `slot` (0 or 1) as save number `seq`.
+inline bool storeSaveMapB(const EepromPort &p, uint8_t slot, uint16_t seq, const StoreMapB &m,
+                          const StoredRun &run, uint16_t *written = nullptr)
+{
+    return store_detail::saveBlock(
+        p, STORE_MAP_B_ADDR[slot], STORE_MAP_B_PAYLOAD, storeMapBId(slot), written,
+        [seq, &m, &run](StoreSink &s) { return storeEncodeMapB(s, seq, m, run); });
+}
+
+// The header and the calibration, each read back. Once both read back right the old record is
+// retired (its magic cleared), so a calibration lost later is seen as none, not replaced by an
+// older one. At boot (the move from the old record) and for the bench's `save`.
+inline bool storeSaveCalibration(const EepromPort &p, const LineCalibration &cal,
+                                 uint16_t *written = nullptr)
+{
+    if (!storeSaveHeader(p, written) ||
+        !store_detail::saveBlock(p, STORE_CAL_ADDR, STORE_CAL_PAYLOAD, StoreBlock::Calibration,
+                                 written,
+                                 [&cal](StoreSink &s) { return storeEncodeCalibration(s, cal); })) {
+        return false;
+    }
+    eepromUpdate(p, STORE_OLD_CAL_ADDR, 0x00);
+    eepromUpdate(p, STORE_OLD_CAL_ADDR + 1, 0x00);
     eepromWaitReady(p);
     return true;
 }
@@ -470,6 +523,6 @@ inline bool storeLoadCalibration(const EepromPort &p, LineCalibration &cal, bool
     if (!storeReadOldCalibration(p, cal)) {
         return false;
     }
-    migrated = storeSaveCalibrationBlocking(p, cal);
+    migrated = storeSaveCalibration(p, cal);
     return true; // the old record is good even if the move failed: the next boot tries again
 }
