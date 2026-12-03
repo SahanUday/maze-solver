@@ -62,11 +62,12 @@ template <uint8_t N> static void randomMap(maze::ExplorerT<N> &m)
 // A save as the run makes one: the header, map A (optional) and map B in `slot`. True if every
 // block read back.
 static bool saveAll(const EepromPort &p, const StoreMapA *a, uint8_t slot, uint16_t seq,
-                    const StoreMapB &b, const StoredRun &run)
+                    const StoreMapB &b, const StoredRun &run,
+                    const StoredMarker &marker = StoredMarker{})
 {
     bool ok = storeSaveHeader(p);
     if (ok && a != nullptr) {
-        ok = storeSaveMapA(p, *a);
+        ok = storeSaveMapA(p, *a, marker);
     }
     return ok && storeSaveMapB(p, slot, seq, b, run);
 }
@@ -76,6 +77,7 @@ struct Filled {
     FakeEeprom e;
     LineCalibration cal = someCalibration(0);
     StoreMapA a;
+    StoredMarker marker;
     StoreMapB b;
     StoredRun run;
 
@@ -83,12 +85,14 @@ struct Filled {
     {
         randomMap(a);
         randomMap(b);
+        marker.known = true;
+        marker.tile = 23;
         run.finishKnown = true;
         run.finish = 0x0123;
         run.proved = 17;
         const EepromPort p = e.port();
         TEST_ASSERT_TRUE(storeSaveCalibration(p, cal));
-        TEST_ASSERT_TRUE(saveAll(p, &a, 0, 5, b, run));
+        TEST_ASSERT_TRUE(saveAll(p, &a, 0, 5, b, run, marker));
     }
 };
 
@@ -161,24 +165,25 @@ static void test_the_crc_is_crc16_ccitt_false()
 }
 
 // The CRC after each block covers the block's format version, its id and the payload, in that
-// order: computed here from the bytes alone, not with the store's own seed. Every format is 1.
+// order: computed here from the bytes alone, not with the store's own seed. Every format is 1 but
+// map A's, which gained the marker's tile (2).
 static void test_each_block_crc_covers_its_format_its_id_and_the_payload()
 {
     g_rng = 9;
     Filled f;
     struct Row {
         uint16_t addr, payload;
-        uint8_t id;
+        uint8_t id, format;
     };
     const Row rows[] = {
-        {STORE_HEADER_ADDR, STORE_HEADER_PAYLOAD, 1},
-        {STORE_CAL_ADDR, STORE_CAL_PAYLOAD, 2},
-        {STORE_MAP_A_ADDR, STORE_MAP_A_PAYLOAD, 3},
-        {STORE_MAP_B_ADDR[0], STORE_MAP_B_PAYLOAD, 4},
+        {STORE_HEADER_ADDR, STORE_HEADER_PAYLOAD, 1, 1},
+        {STORE_CAL_ADDR, STORE_CAL_PAYLOAD, 2, 1},
+        {STORE_MAP_A_ADDR, STORE_MAP_A_PAYLOAD, 3, 2},
+        {STORE_MAP_B_ADDR[0], STORE_MAP_B_PAYLOAD, 4, 1},
     };
     for (const Row &r : rows) {
         uint16_t crc = 0xFFFFu;
-        crc = storeCrcByte(crc, 1); // format 1
+        crc = storeCrcByte(crc, r.format);
         crc = storeCrcByte(crc, r.id);
         for (uint16_t i = 0; i < r.payload; ++i) {
             crc = storeCrcByte(crc, f.e.mem[r.addr + i]);
@@ -198,7 +203,7 @@ static void test_the_layout_leaves_the_old_record_alone_and_fits_the_eeprom()
     TEST_ASSERT_TRUE(STORE_HEADER_ADDR >= STORE_OLD_CAL_BYTES);
     TEST_ASSERT_TRUE(STORE_END <= EEPROM_BYTES);
     TEST_ASSERT_EQUAL(66, STORE_CAL_BYTES);
-    TEST_ASSERT_EQUAL(58, STORE_MAP_A_BYTES);
+    TEST_ASSERT_EQUAL(60, STORE_MAP_A_BYTES);
     TEST_ASSERT_EQUAL(335, STORE_MAP_B_BYTES);
 }
 
@@ -213,8 +218,10 @@ enum class Damage {
     CalibrationCrc,
     CalibrationOfOldFormat,
     MapAOfOldFormat,
+    MapAOfFormat1,
     MapBOfOldFormat,
     MapAByte,
+    MapAMarkerByte,
     MapBByte,
     MapBCopiedToOtherSlot,
     MapBSlotLastByte,
@@ -239,7 +246,9 @@ static void test_a_load_refuses_blank_damaged_and_old_version_data()
         // A new format of one block costs that block only: the others still load.
         {Damage::MapAOfOldFormat, true, true, false, 0},
         {Damage::MapBOfOldFormat, true, true, true, -1},
+        {Damage::MapAOfFormat1, true, true, false, 0},
         {Damage::MapAByte, true, true, false, 0},
+        {Damage::MapAMarkerByte, true, true, false, 0},
         {Damage::MapBByte, true, true, true, -1},
         {Damage::MapBCopiedToOtherSlot, true, true, true, 0},
         {Damage::MapBSlotLastByte, true, true, true, -1},
@@ -280,6 +289,15 @@ static void test_a_load_refuses_blank_damaged_and_old_version_data()
                 resealAsFormat(f.e, STORE_MAP_B_ADDR[0], STORE_MAP_B_PAYLOAD, StoreBlock::MapB0,
                                STORE_MAP_B_FORMAT - 1);
                 break;
+            case Damage::MapAOfFormat1:
+                // The record the first firmware with this layout wrote: no marker, sealed as
+                // format 1, its CRC where the marker now is.
+                resealAsFormat(f.e, STORE_MAP_A_ADDR, STORE_MAP_A_PAYLOAD - STORE_MARKER_PAYLOAD,
+                               StoreBlock::MapA, 1);
+                break;
+            case Damage::MapAMarkerByte:
+                m[STORE_MAP_A_ADDR + STORE_MAP_A_PAYLOAD - 1] ^= 0x01;
+                break;
             case Damage::MapAByte:
                 m[STORE_MAP_A_ADDR + 10] ^= 0x10;
                 break;
@@ -305,13 +323,14 @@ static void test_a_load_refuses_blank_damaged_and_old_version_data()
         // The reads agree with the check and touch nothing they refuse.
         LineCalibration cal = someCalibration(99);
         StoreMapA a;
+        StoredMarker marker;
         StoreMapB b;
         StoredRun run;
         TEST_ASSERT_EQUAL_MESSAGE(rows[r].cal, storeReadCalibration(f.e.port(), cal), msg);
         if (!rows[r].cal) {
             TEST_ASSERT_TRUE_MESSAGE(sameCalibration(cal, someCalibration(99)), msg);
         }
-        TEST_ASSERT_EQUAL_MESSAGE(rows[r].mapA, storeReadMapA(f.e.port(), a), msg);
+        TEST_ASSERT_EQUAL_MESSAGE(rows[r].mapA, storeReadMapA(f.e.port(), a, marker), msg);
         TEST_ASSERT_EQUAL_MESSAGE(rows[r].mapB >= 0, storeReadMapB(f.e.port(), b, run), msg);
     }
 }
@@ -324,12 +343,15 @@ static void test_saved_blocks_load_back_identical()
         const EepromPort p = f.e.port();
         LineCalibration cal;
         StoreMapA a;
+        StoredMarker marker;
         StoreMapB b;
         StoredRun run;
         TEST_ASSERT_TRUE(storeReadCalibration(p, cal));
         TEST_ASSERT_TRUE(sameCalibration(f.cal, cal));
-        TEST_ASSERT_TRUE(storeReadMapA(p, a));
+        TEST_ASSERT_TRUE(storeReadMapA(p, a, marker));
         TEST_ASSERT_TRUE(sameMap(f.a, a));
+        TEST_ASSERT_TRUE(marker.known);
+        TEST_ASSERT_EQUAL(f.marker.tile, marker.tile);
         TEST_ASSERT_TRUE(storeReadMapB(p, b, run));
         TEST_ASSERT_TRUE(sameMap(f.b, b));
         TEST_ASSERT_TRUE(run.finishKnown);
@@ -546,7 +568,7 @@ static void test_a_save_waits_for_the_chip_and_writes_only_what_differs()
     randomMap(b);
     uint16_t written = 0;
     TEST_ASSERT_TRUE(storeSaveHeader(e.port(), &written));
-    TEST_ASSERT_TRUE(storeSaveMapA(e.port(), a, &written));
+    TEST_ASSERT_TRUE(storeSaveMapA(e.port(), a, StoredMarker{}, &written));
     TEST_ASSERT_TRUE(storeSaveMapB(e.port(), 0, 0, b, StoredRun{}, &written));
     TEST_ASSERT_EQUAL(0u, e.writesBusy);
     TEST_ASSERT_EQUAL(0u, e.readsBusy);
@@ -555,7 +577,7 @@ static void test_a_save_waits_for_the_chip_and_writes_only_what_differs()
 
     // Saved again unchanged: nothing is written, and it reads back.
     written = 0;
-    TEST_ASSERT_TRUE(storeSaveMapA(e.port(), a, &written));
+    TEST_ASSERT_TRUE(storeSaveMapA(e.port(), a, StoredMarker{}, &written));
     TEST_ASSERT_TRUE(storeSaveMapB(e.port(), 0, 0, b, StoredRun{}, &written));
     TEST_ASSERT_EQUAL(0u, written);
 }

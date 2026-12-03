@@ -30,6 +30,8 @@ static void atFinish(MissionManager &ms, bool exploredA)
     if (exploredA) {
         maze::markVisited(ms.explore.map, StoreMapA::kStart);
         ms.explore.map.cell[3] = 0x9A;
+        ms.marker.tileKnown = true;
+        ms.marker.tile = 5;
     }
 }
 
@@ -83,10 +85,13 @@ static void test_the_first_finish_saves_both_maps_and_the_finish_only_when_told_
     TEST_ASSERT_TRUE(e.idles > 0); // the caller's LEDs were served while it waited
 
     StoreMapA a;
+    StoredMarker marker;
     StoreMapB b;
     StoredRun run;
-    TEST_ASSERT_TRUE(storeReadMapA(e.port(), a));
+    TEST_ASSERT_TRUE(storeReadMapA(e.port(), a, marker));
     TEST_ASSERT_TRUE(sameMap(ms.explore.map, a));
+    TEST_ASSERT_TRUE(marker.known); // the tile the mission told the marker on goes with the map
+    TEST_ASSERT_EQUAL(5, marker.tile);
     TEST_ASSERT_TRUE(storeReadMapB(e.port(), b, run));
     TEST_ASSERT_TRUE(sameMap(ms.exploreB.map, b));
     TEST_ASSERT_TRUE(run.finishKnown);
@@ -107,7 +112,8 @@ static void test_a_run_that_skipped_section_a_keeps_the_stored_map_a()
         TEST_ASSERT_TRUE(saveIfDue(rs, ms));
     }
     StoreMapA before;
-    TEST_ASSERT_TRUE(storeReadMapA(e.port(), before));
+    StoredMarker markerBefore;
+    TEST_ASSERT_TRUE(storeReadMapA(e.port(), before, markerBefore));
 
     MissionManager ms;
     atFinish(ms, false);
@@ -116,8 +122,10 @@ static void test_a_run_that_skipped_section_a_keeps_the_stored_map_a()
     runSaveArm(rs, true);
     TEST_ASSERT_TRUE(saveIfDue(rs, ms));
     StoreMapA after;
-    TEST_ASSERT_TRUE(storeReadMapA(e.port(), after));
+    StoredMarker markerAfter;
+    TEST_ASSERT_TRUE(storeReadMapA(e.port(), after, markerAfter));
     TEST_ASSERT_TRUE(sameMap(before, after));
+    TEST_ASSERT_EQUAL(markerBefore.tile, markerAfter.tile);
     TEST_ASSERT_EQUAL(1, storeCheck(e.port()).mapB); // map B went to the other slot
 }
 

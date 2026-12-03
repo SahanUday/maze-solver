@@ -110,6 +110,15 @@ static bool mapMatchesTruth(const World &w, const MissionManager &ms, int startI
            mapindex::of(maze::kSide, w.cellI(), w.cellJ(), startI, startJ, facing);
 }
 
+// The marker's tile on the map the mission built, as it ought to be: the arena tile (ci, cj), the
+// run begun on tile (startI, startJ) facing `facing`.
+static bool markerTileIs(const MissionManager &ms, int ci, int cj, int startI, int startJ,
+                         int facing)
+{
+    return ms.marker.tileKnown &&
+           ms.marker.tile == mapindex::of(maze::kSide, ci, cj, startI, startJ, facing);
+}
+
 // The navigation tests end on the marker's tile; the line is tested on its own below.
 static MissionParams stopAtMarker()
 {
@@ -153,6 +162,8 @@ static void test_every_start_tile_and_heading_reaches_the_marker()
                 TEST_ASSERT_TRUE_MESSAGE(o.tileOffsetMm < 40.0f, "stopped off the white tile");
                 TEST_ASSERT_TRUE_MESSAGE(mapMatchesTruth(w, ms, i, j, facing),
                                          "map position wrong");
+                TEST_ASSERT_TRUE_MESSAGE(markerTileIs(ms, 0, N - 1, i, j, facing),
+                                         "the marker's tile was not kept");
                 TEST_ASSERT_TRUE_MESSAGE(w.metrics.minNoseMm > model::NOSE_MM - 1.0f, "hit a wall");
                 TEST_ASSERT_TRUE_MESSAGE(w.metrics.minSideMm > model::BODY_HALF_WIDTH_MM - 15.0f,
                                          "rubbed a wall");
@@ -647,6 +658,9 @@ static void test_every_start_reaches_the_line_and_follows_it_round_the_bend()
             const LineOutcome o = runToLine(w, ms, missionParams(), 1000);
             TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionPhase::Line),
                                       static_cast<int>(o.phase), "not following the line");
+            // Out through the marker's tile without a stop, the tile is kept all the same.
+            TEST_ASSERT_TRUE_MESSAGE(markerTileIs(ms, 0, N - 1, i, j, (i + j) & 3),
+                                     "the marker's tile was not kept");
             TEST_ASSERT_TRUE_MESSAGE(o.worstStraightMm < 15.0f, "wandered on the straight");
             TEST_ASSERT_TRUE_MESSAGE(o.worstErrMm < 45.0f, "lost the line at the bend");
             TEST_ASSERT_TRUE_MESSAGE(w.metrics.minNoseMm > model::NOSE_MM - 1.0f, "hit a wall");
@@ -681,6 +695,7 @@ static void test_an_exit_to_the_side_is_turned_to_and_driven_out()
         TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionPhase::Line), static_cast<int>(o.phase),
                                   "did not leave by the side");
         TEST_ASSERT_TRUE(ms.marker.sideExit); // it turned
+        TEST_ASSERT_TRUE(markerTileIs(ms, 3, 3, 0, 3, 0));
         TEST_ASSERT_TRUE(o.worstStraightMm < 15.0f);
         TEST_ASSERT_TRUE(w.metrics.minNoseMm > model::NOSE_MM - 1.0f);
     }

@@ -60,7 +60,9 @@ No run ends on time: the manager is given no clock, and the officials time the t
 - **AExplore:** the explorer's phases ([cell_explorer](cell_explorer.md)). While it steps, the manager
   feeds the floor pattern; when the marker is told it asks the explorer to stop on the tile, and if the
   way out is straight on and the exit part is next it hands over at once, without a stop. With no
-  part after it, the explorer brakes and the run ends on the marker's tile.
+  part after it, the explorer brakes and the run ends on the marker's tile. Wherever the part ends on the
+  marker, the map tile it is on is kept in `MarkerExit::tile` (`tileKnown`): it is the goal of Section A's
+  path, and is saved with map A ([storage](storage.md)).
 - **AExit:** [marker_exit](marker_exit.md): stand and read both sides when a wall is ahead, turn to the
   open one, drive on over the strip and the gap. The first line view past the gap hands over.
 - **Line:** `lineFollowStep`. A lost line is searched for and then `LineLost` cuts the motors; the

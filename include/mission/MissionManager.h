@@ -205,6 +205,13 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
     }
 }
 
+// The explorer is on the marker's tile: remember which one it is on the map.
+inline void markerTileTaken(MissionManager &ms)
+{
+    ms.marker.tile = ms.explore.map.pos;
+    ms.marker.tileKnown = true;
+}
+
 // Section A's maze. Done on the marker's tile; HandOver as soon as the marker is told when the way
 // out is straight on and AExit follows (no stop).
 inline PartStatus runAExplore(MissionManager &ms, const MissionParams &p, const Perception &pc,
@@ -224,6 +231,7 @@ inline PartStatus runAExplore(MissionManager &ms, const MissionParams &p, const 
     if (looking && markerWatch(ms.marker, pc, p.pattern)) {
         cellExplorerStopHere(ms.explore);
         if (exitFollows && cellExplorerEdgeOpen(ms.explore, ms.explore.map.heading)) {
+            markerTileTaken(ms);
             return PartStatus::HandOver; // straight through: no stop
         }
     } else if (looking) {
@@ -240,9 +248,12 @@ inline PartStatus runAExplore(MissionManager &ms, const MissionParams &p, const 
             return PartStatus::Running;
         case ExploreStatus::Explored: // every reachable tile has been entered
         case ExploreStatus::AtTarget: // Section A's parts never drive to a target (BProve does)
+            return PartStatus::Done;
         case ExploreStatus::Stopped:
+            markerTileTaken(ms);
             return PartStatus::Done;
         case ExploreStatus::Braked:
+            markerTileTaken(ms);
             return PartStatus::DoneHold;
         case ExploreStatus::Fault:
             ms.fault = ms.explore.fault;

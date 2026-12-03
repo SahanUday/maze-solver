@@ -7,7 +7,7 @@
 //
 //    header        magic, layout version                        STORE_HEADER_ADDR
 //    calibration   the IR line calibration                      STORE_CAL_ADDR
-//    map A         Section A's 7x7 map                          STORE_MAP_A_ADDR
+//    map A         Section A's 7x7 map and the marker's tile   STORE_MAP_A_ADDR
 //    map B x 2     Section B's 17x17 map and the run's finish,  STORE_MAP_B_ADDR[0..1]
 //                  in two slots written in turn, newest wins
 //
@@ -48,7 +48,7 @@ constexpr uint16_t STORE_MAGIC = 0x4D53; // "MS"
 constexpr uint8_t STORE_LAYOUT_VERSION = 1;
 // Each block's format: bumped when that block's size or meaning changes, and only it is refused.
 constexpr uint8_t STORE_CAL_FORMAT = 1;
-constexpr uint8_t STORE_MAP_A_FORMAT = 1;
+constexpr uint8_t STORE_MAP_A_FORMAT = 2;
 constexpr uint8_t STORE_MAP_B_FORMAT = 1;
 
 // Ids that seed each block's CRC.
@@ -61,12 +61,20 @@ struct StoredRun {
     uint16_t proved = 0; // the proved path's length in tiles; 0 = not proved
 };
 
+// Section A's run, kept with its map: the tile the marker was told on.
+struct StoredMarker {
+    bool known = false;
+    uint8_t tile = 0; // map A index of the marker's tile
+};
+
 // ---- Sizes and addresses
 // -------------------------------------------------------------------------
 constexpr uint16_t STORE_CRC_BYTES = 2;
 constexpr uint16_t STORE_HEADER_PAYLOAD = 3; // magic, version
 constexpr uint16_t STORE_CAL_PAYLOAD = IR_CHANNEL_COUNT * (2 + 2 + 4);
-constexpr uint16_t STORE_MAP_A_PAYLOAD = StoreMapA::kCells + sizeof(StoreMapA::visited);
+constexpr uint16_t STORE_MARKER_PAYLOAD = 1 + 1;
+constexpr uint16_t STORE_MAP_A_PAYLOAD =
+    StoreMapA::kCells + sizeof(StoreMapA::visited) + STORE_MARKER_PAYLOAD;
 constexpr uint16_t STORE_RUN_PAYLOAD = 1 + 2 + 2;
 constexpr uint16_t STORE_MAP_B_PAYLOAD =
     2 + StoreMapB::kCells + sizeof(StoreMapB::visited) + STORE_RUN_PAYLOAD; // sequence first
@@ -238,9 +246,11 @@ inline uint16_t storeEncodeCalibration(StoreSink &s, const LineCalibration &cal)
     return store_detail::finish(s);
 }
 
-inline uint16_t storeEncodeMapA(StoreSink &s, const StoreMapA &m)
+inline uint16_t storeEncodeMapA(StoreSink &s, const StoreMapA &m, const StoredMarker &marker)
 {
     store_detail::putMap(s, m);
+    store_detail::put8(s, marker.known ? 1 : 0);
+    store_detail::put8(s, marker.tile);
     return store_detail::finish(s);
 }
 
@@ -390,13 +400,16 @@ inline bool storeReadCalibration(const EepromPort &p, LineCalibration &cal)
     return true;
 }
 
-inline bool storeReadMapA(const EepromPort &p, StoreMapA &m)
+// Map A and the tile the marker was told on.
+inline bool storeReadMapA(const EepromPort &p, StoreMapA &m, StoredMarker &marker)
 {
     if (!storeCheck(p).mapA) {
         return false;
     }
     store_detail::Source src{&p, STORE_MAP_A_ADDR};
     store_detail::getMap(src, m);
+    marker.known = store_detail::get8(src) != 0;
+    marker.tile = store_detail::get8(src);
     return true;
 }
 
@@ -475,10 +488,12 @@ inline bool storeSaveHeader(const EepromPort &p, uint16_t *written = nullptr)
                                    written, [](StoreSink &s) { return storeEncodeHeader(s); });
 }
 
-inline bool storeSaveMapA(const EepromPort &p, const StoreMapA &m, uint16_t *written = nullptr)
+inline bool storeSaveMapA(const EepromPort &p, const StoreMapA &m, const StoredMarker &marker,
+                          uint16_t *written = nullptr)
 {
-    return store_detail::saveBlock(p, STORE_MAP_A_ADDR, STORE_MAP_A_PAYLOAD, StoreBlock::MapA,
-                                   written, [&m](StoreSink &s) { return storeEncodeMapA(s, m); });
+    return store_detail::saveBlock(
+        p, STORE_MAP_A_ADDR, STORE_MAP_A_PAYLOAD, StoreBlock::MapA, written,
+        [&m, &marker](StoreSink &s) { return storeEncodeMapA(s, m, marker); });
 }
 
 // Map B into `slot` (0 or 1) as save number `seq`.

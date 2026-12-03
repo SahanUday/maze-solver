@@ -6,8 +6,8 @@
 //  due
 //
 //    - at the first finish (Section B's finish told: the robot has stopped on the tile, and the
-//      race clock stopped there too, rules p.5): map A, if Section A was explored in this run, and
-//      map B with the finish;
+//      race clock stopped there too, rules p.5): map A with the marker's tile, if Section A was
+//      explored in this run, and map B with the finish;
 //    - when the proof has ended (BProve done): map B again, with the proved length.
 //
 //  A save waits for every byte (about 3.4 ms each, a second or so in all), so the caller makes it
@@ -99,8 +99,13 @@ inline bool runSaveNow(RunSave &rs, const MissionManager &ms)
     const EepromPort &p = rs.port;
     bool ok = storeSaveHeader(p, &rs.written);
     if (ok) {
-        if (withA && !storeSaveMapA(p, ms.explore.map, &rs.written)) {
-            ok = false;
+        if (withA) {
+            StoredMarker marker;
+            marker.known = ms.marker.tileKnown;
+            marker.tile = ms.marker.tile;
+            if (!storeSaveMapA(p, ms.explore.map, marker, &rs.written)) {
+                ok = false;
+            }
         }
         StoredRun run;
         run.finishKnown = ms.sectionB.finishKnown;

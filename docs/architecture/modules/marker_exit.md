@@ -11,7 +11,8 @@ the strip and the gap, and hand over to the line follower. Pure logic in
 ## Interface
 
 - `MarkerExit` - the state: the `ExitPhase` (`Stand`, `Turn`, `Approach`), the floor pattern, whether
-  the marker was seen (`atMarker`) and where its box centre is, whether the way out was to a side
+  the marker was seen (`atMarker`), where its box centre is, the map tile it was told on (`tile`,
+  `tileKnown`, set by the mission manager when `AExplore` ends on it), whether the way out was to a side
   (`sideExit`), the side readings, the straight and the hand-over.
 - `MarkerExitParams` - the marker's `PatternParams` and the approach (`approachSpeedMmS`,
   `noLineMm`, `handoverMinMm`, `handoverNoGapMm`).

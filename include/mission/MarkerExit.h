@@ -21,6 +21,7 @@
 #include "sense/LineView.h"
 #include "sense/Perception.h"
 #include "spec/fixed/Hardware.h"
+#include "spec/fixed/Rules.h"
 #include "spec/measurements/Robot.h"
 #include "spec/tuning/LineFollow.h"
 #include "spec/tuning/MarkerExit.h"
@@ -75,7 +76,10 @@ struct MarkerExitParams {
 struct MarkerExit {
     ExitPhase phase = ExitPhase::Stand;
     FloorPattern floor;
-    bool atMarker = false;       // the marker has been seen
+    bool atMarker = false; // the marker has been seen
+    // The map tile the robot ended Section A's exploring on, once it has (the marker's tile).
+    bool tileKnown = false;
+    maze::ExplorerT<SECTION_A_SIZE_TILES>::Index tile = 0;
     float markerCentreMm = 0.0f; // the black box's middle, on the odometer of the array's line
     bool sideExit = false;       // the way out was to a side of the marker's tile
     // Standing on the marker's tile to find the way out: the side readings, a silent one counted
