@@ -76,10 +76,7 @@ struct MarkerExitParams {
 struct MarkerExit {
     ExitPhase phase = ExitPhase::Stand;
     FloorPattern floor;
-    bool atMarker = false; // the marker has been seen
-    // The map tile the robot ended Section A's exploring on, once it has (the marker's tile).
-    bool tileKnown = false;
-    maze::ExplorerT<SECTION_A_SIZE_TILES>::Index tile = 0;
+    bool atMarker = false;       // the marker has been seen
     float markerCentreMm = 0.0f; // the black box's middle, on the odometer of the array's line
     bool sideExit = false;       // the way out was to a side of the marker's tile
     // Standing on the marker's tile to find the way out: the side readings, a silent one counted
@@ -90,6 +87,9 @@ struct MarkerExit {
     Straight approach;
     BridgeHandover bridge;
     bool gapSeen = false;
+    // The map tile the marker is on, once Section A's exploring has ended there (markerTileKeep).
+    bool tileKnown = false;
+    maze::ExplorerT<SECTION_A_SIZE_TILES>::Index tile = 0;
 };
 
 namespace marker_exit_detail
@@ -147,6 +147,13 @@ inline void markerTaken(MarkerExit &me, float centreMm)
 {
     me.markerCentreMm = centreMm;
     me.atMarker = true;
+}
+
+// Section A's exploring has ended on the marker: `tile` is the map tile the robot is on.
+inline void markerTileKeep(MarkerExit &me, maze::ExplorerT<SECTION_A_SIZE_TILES>::Index tile)
+{
+    me.tile = tile;
+    me.tileKnown = true;
 }
 
 // Drive on from here, straight along `headingDeg`, over the strip and the gap. The pattern starts

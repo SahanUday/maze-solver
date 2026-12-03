@@ -72,6 +72,8 @@ struct StoredMarker {
 constexpr uint16_t STORE_CRC_BYTES = 2;
 constexpr uint16_t STORE_HEADER_PAYLOAD = 3; // magic, version
 constexpr uint16_t STORE_CAL_PAYLOAD = IR_CHANNEL_COUNT * (2 + 2 + 4);
+static_assert(sizeof(StoreMapA::Index) == sizeof(uint8_t),
+              "StoredMarker::tile holds a map A index");
 constexpr uint16_t STORE_MARKER_PAYLOAD = 1 + 1;
 constexpr uint16_t STORE_MAP_A_PAYLOAD =
     StoreMapA::kCells + sizeof(StoreMapA::visited) + STORE_MARKER_PAYLOAD;
