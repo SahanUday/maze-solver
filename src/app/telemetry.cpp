@@ -132,6 +132,19 @@ void logPhaseChange(const RunLoop &run)
 
 } // namespace
 
+void telemetrySaveBegin()
+{
+    Serial.println(F("store: saving the maps, the robot stands still"));
+}
+
+void telemetrySaveEnd(const RunLoop &run, uint32_t elapsedMs)
+{
+    Serial.print(runSaveFailed(run.save) ? F("store: save FAILED after ") : F("store: saved in "));
+    Serial.print(elapsedMs);
+    Serial.print(F(" ms, bytes written "));
+    Serial.println(run.save.written);
+}
+
 void telemetryTick(const RunLoop &run, const RobotState &state, const DriveCommand &cmd)
 {
     if (run.mission.start.started) {

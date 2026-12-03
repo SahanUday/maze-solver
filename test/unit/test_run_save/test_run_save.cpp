@@ -9,6 +9,7 @@
 #include <unity.h>
 
 #include "../../support/FakeEeprom.h"
+#include "../../support/MapCompare.h"
 #include "mission/RunSave.h"
 
 void setUp(void) {}
@@ -37,12 +38,6 @@ static bool saveIfDue(RunSave &rs, const MissionManager &ms)
 {
     runSaveTick(rs, ms);
     return runSaveDue(rs) && runSaveNow(rs, ms);
-}
-
-template <uint8_t N> static bool sameMap(const maze::ExplorerT<N> &a, const maze::ExplorerT<N> &b)
-{
-    return memcmp(a.cell, b.cell, sizeof a.cell) == 0 &&
-           memcmp(a.visited, b.visited, sizeof a.visited) == 0;
 }
 
 static void test_nothing_is_saved_unarmed_or_with_no_eeprom()

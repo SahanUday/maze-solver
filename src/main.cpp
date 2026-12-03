@@ -97,21 +97,15 @@ static void readSensors(RobotState &state)
     state.usValid = ultrasonicValidMask();
 }
 
-// Writes the maps that are due, with the robot standing still: it has just stopped on the finish
-// or ended the proof. The motors are cut first, because the duty left on the pins would keep
-// driving through the wait. The next tick enables them again if the mission wants them. How long it
-// took and how many bytes it had to write are logged (the save time is a robot measurement, #54).
+// Writes the maps that are due. The robot has just stopped on the finish or ended the proof, and
+// its motors were cut with this tick's command (runAlgorithm): a duty left on the pins would keep
+// driving through the wait.
 static void saveMaps()
 {
-    motorsEnable(false);
-    g_motorsEnabled = false;
-    Serial.println(F("store: saving the maps, the robot stands still"));
+    telemetrySaveBegin();
     const uint32_t beganMs = millis();
-    const bool ok = runLoopSave(g_run);
-    Serial.print(ok ? F("store: saved in ") : F("store: save FAILED after "));
-    Serial.print(millis() - beganMs);
-    Serial.print(F(" ms, bytes written "));
-    Serial.println(g_run.save.written);
+    runLoopSave(g_run);
+    telemetrySaveEnd(g_run, millis() - beganMs);
 }
 
 // The Section A run: perception, mission, then the motors.
@@ -127,16 +121,16 @@ static void runAlgorithm(const RobotState &state)
     runSaveArm(g_run.save, mode == PanelMode::Explore);
 
     float headingFixDeg = 0.0f;
-    const DriveCommand cmd = runLoopTick(g_run, state, g_start.go, headingFixDeg);
+    DriveCommand cmd = runLoopTick(g_run, state, g_start.go, headingFixDeg);
+    // A save that is due waits for the chip: the robot stands still, motors off, for it.
+    const bool saving = runLoopSaveDue(g_run);
+    if (saving) {
+        cmd = DriveCommand{};
+    }
 
     // The corridor's measured direction, handed back to the gyro (StepCell.h).
     if (headingFixDeg != 0.0f) {
         headingEstimatorApplyFix(headingFixDeg);
-    }
-
-    if (runLoopSaveDue(g_run)) {
-        saveMaps();
-        return; // the next tick goes on from the robot at rest
     }
 
     if (cmd.enable != g_motorsEnabled) {
@@ -149,6 +143,9 @@ static void runAlgorithm(const RobotState &state)
     }
 
     telemetryTick(g_run, state, cmd);
+    if (saving) {
+        saveMaps(); // the next tick goes on from the robot at rest
+    }
 
     PanelView view;
     view.run = runLoopPanelRun(g_run, g_start.counting);

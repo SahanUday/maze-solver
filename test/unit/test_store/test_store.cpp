@@ -10,6 +10,7 @@
 #include <unity.h>
 
 #include "../../support/FakeEeprom.h"
+#include "../../support/MapCompare.h"
 #include "store/MapStore.h"
 
 void setUp(void) {}
@@ -56,12 +57,6 @@ template <uint8_t N> static void randomMap(maze::ExplorerT<N> &m)
     for (uint16_t i = 0; i < sizeof m.visited; ++i) {
         m.visited[i] = rnd();
     }
-}
-
-template <uint8_t N> static bool sameMap(const maze::ExplorerT<N> &a, const maze::ExplorerT<N> &b)
-{
-    return memcmp(a.cell, b.cell, sizeof a.cell) == 0 &&
-           memcmp(a.visited, b.visited, sizeof a.visited) == 0;
 }
 
 // A save as the run makes one: the header, map A (optional) and map B in `slot`. True if every

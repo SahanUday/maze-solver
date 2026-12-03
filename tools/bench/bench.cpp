@@ -548,10 +548,8 @@ void saveCapture()
         return;
     }
     const uint32_t t0 = micros();
-    lineCalSave(g_capture);
+    const bool ok = lineCalSave(g_capture); // read back inside
     const uint32_t us = micros() - t0;
-    LineCalibration back;
-    const bool ok = lineCalLoad(back) && memcmp(&back, &g_capture, sizeof back) == 0;
     Serial.print(ok ? F("# saved and read back OK in ") : F("# SAVE FAILED: read back differs, "));
     Serial.print(us);
     Serial.println(F(" us"));

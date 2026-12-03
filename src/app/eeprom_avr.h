@@ -12,7 +12,11 @@
 #include <avr/eeprom.h>
 #include <stdint.h>
 
+#include "spec/fixed/Hardware.h"
 #include "store/EepromPort.h"
+
+// The spec's size is the chip's: the layout's static_asserts are only as good as this number.
+static_assert(EEPROM_BYTES == E2END + 1, "EEPROM_BYTES (spec/fixed/Hardware.h) must be the chip's");
 
 namespace eeprom_avr_detail
 {

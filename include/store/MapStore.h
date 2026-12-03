@@ -309,6 +309,20 @@ inline bool blockIs(const EepromPort &p, uint16_t addr, uint16_t len, StoreBlock
     return payloadCrc(src, len, id) == crc && get16(src) == crc;
 }
 
+// The calibration's payload, as storeEncodeCalibration() wrote it: the old record has the same.
+inline void getCalibration(Source &src, LineCalibration &cal)
+{
+    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
+        cal.white[ch] = get16(src);
+    }
+    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
+        cal.black[ch] = get16(src);
+    }
+    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
+        cal.scale[ch] = get32(src);
+    }
+}
+
 template <uint8_t N> inline void getMap(Source &src, maze::ExplorerT<N> &m)
 {
     maze::explorerInit(m);
@@ -372,15 +386,7 @@ inline bool storeReadCalibration(const EepromPort &p, LineCalibration &cal)
         return false;
     }
     store_detail::Source src{&p, STORE_CAL_ADDR};
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
-        cal.white[ch] = store_detail::get16(src);
-    }
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
-        cal.black[ch] = store_detail::get16(src);
-    }
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
-        cal.scale[ch] = store_detail::get32(src);
-    }
+    store_detail::getCalibration(src, cal);
     return true;
 }
 
@@ -427,21 +433,12 @@ inline bool storeReadOldCalibration(const EepromPort &p, LineCalibration &cal)
         return false;
     }
     LineCalibration c;
-    bool usable = false;
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
-        c.white[ch] = store_detail::get16(src);
+    store_detail::getCalibration(src, c);
+    if (lineCalibrationUsable(c) == 0) {
+        return false;
     }
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
-        c.black[ch] = store_detail::get16(src);
-    }
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
-        c.scale[ch] = store_detail::get32(src);
-        usable = usable || c.scale[ch] != 0;
-    }
-    if (usable) {
-        cal = c;
-    }
-    return usable;
+    cal = c;
+    return true;
 }
 
 // ---- Saving
