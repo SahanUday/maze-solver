@@ -76,7 +76,7 @@ differs and only when the chip is ready, then the block is read and compared wit
 a mismatch writes it again, a second one fails it. A block that fails does not stop the next one, and
 the save is `failed`. While it waits, `EepromPort::idle` shows `PanelRun::Saving` on the LEDs.
 
-**The panel** ([panel](panel.md)) shows both LEDs blinking in turns during a save; after it, `EndedOk` if
+**The panel** ([panel](panel.md)) shows both LEDs solid during a save; after it, `EndedOk` if
 the mission is `Done` and the last save was read back, otherwise `EndedBad`.
 
 **The serial log** prints `store: saving the maps, the robot stands still` and then

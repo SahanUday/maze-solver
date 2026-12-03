@@ -58,8 +58,9 @@ constexpr PanelLeds panelLeds(const PanelView &view, uint32_t nowMs)
             out.status = panelBlink(nowMs, PANEL_HEARTBEAT_HALF_PERIOD_MS);
             return out;
         case PanelRun::Saving:
-            out.status = panelBlink(nowMs, PANEL_FAST_BLINK_HALF_PERIOD_MS);
-            out.error = !out.status; // the two take turns
+            out.status =
+                true; // both solid for as long as the save lasts: a short save stays visible
+            out.error = true;
             return out;
         case PanelRun::EndedOk:
             out.status = true;

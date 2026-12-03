@@ -50,13 +50,15 @@ because the control loop is not running then.
 | waiting, mode refused or not built | off | FAST BLINK |
 | countdown after the start is accepted | FAST BLINK | off |
 | running, proving | HEARTBEAT | off |
-| saving the maps (robot standing still: do not touch it, do not switch it off) | FAST BLINK | FAST BLINK, the two taking turns |
+| saving the maps (robot standing still: do not touch it, do not switch it off) | SOLID | SOLID |
 | ended normally | SOLID | off |
 | ended badly | SOLID | SOLID |
 
 The timings are in `spec/tuning/Panel.h`. No heartbeat means the robot has ended: take it. "Ended
-normally" is the mission's `Done` with the last map save read back. The saves are made at the first
-finish and when the proof ends; the LEDs take turns for about a second each time.
+normally" is the mission's `Done` with the last map save read back. Map A is saved where
+Section A's proof ends and map B at the first finish and when its proof ends; both LEDs are solid for as
+long as a save lasts (153-199 ms for map A on the robot), then only the status LED stays solid if it was
+read back, and both stay solid if not.
 
 ## Status
 

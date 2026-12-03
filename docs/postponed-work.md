@@ -28,7 +28,7 @@ should cover them all, with the same boot messages, status line, phase lines and
 - The EEPROM layout (#63, [0030](architecture/decisions/0030-one-eeprom-layout-for-the-calibration-and-the-maps.md)):
   the first boot moves the stored calibration into it (`store: line calibration moved into the layout`)
   and the line is followed as before; a power cycle keeps it (T10). The save time (#54) and the LEDs
-  taking turns while the robot stands still for it can be checked only once Section B reaches its
+  solid while the robot stands still for it can be checked only once Section B reaches its
   finish on the robot.
 - Section B's parts (#61, `BEntry`, `BExplore`, `BProve`): host-tested only. A whole-course run cannot
   reach them yet: `Line` has no end rule (#60, `LINE_END_LOST_MM` is 0), so it stays in `Line`. Once it
