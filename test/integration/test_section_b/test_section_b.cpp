@@ -59,9 +59,11 @@ struct Outcome {
 // The robot's centre outside the maze's tiles: out through the bridge's opening.
 static bool outsideTheMaze(const World &w, int size)
 {
-    const double lo = -world::PITCH / 2 - 20.0;
-    const double hi = world::PITCH * (size - 1) + world::PITCH / 2 + 20.0;
-    return w.plant.x < lo || w.plant.x > hi || w.plant.y < lo || w.plant.y > hi;
+    const double x0 = w.arena.lx[0] - 20.0;
+    const double x1 = w.arena.lx[size] + 20.0;
+    const double y0 = w.arena.ly[0] - 20.0;
+    const double y1 = w.arena.ly[size] + 20.0;
+    return w.plant.x < x0 || w.plant.x > x1 || w.plant.y < y0 || w.plant.y > y1;
 }
 
 static Outcome run(World &w, MissionManager &ms, const MissionParams &p,
@@ -93,7 +95,7 @@ static bool findFinish(const World &w, int &fi, int &fj, int size = N)
 {
     for (int j = 0; j < size; ++j) {
         for (int i = 0; i < size; ++i) {
-            if (w.floor.surfaceAt(world::PITCH * i, world::PITCH * j) == world::Surface::Finish) {
+            if (w.floor.surfaceAt(w.arena.cx(i), w.arena.cy(j)) == world::Surface::Finish) {
                 fi = i;
                 fj = j;
                 return true;
@@ -105,8 +107,8 @@ static bool findFinish(const World &w, int &fi, int &fj, int size = N)
 
 static float offsetFromTileMm(const World &w, int i, int j)
 {
-    const float dx = static_cast<float>(w.plant.x) - world::PITCH * i;
-    const float dy = static_cast<float>(w.plant.y) - world::PITCH * j;
+    const float dx = static_cast<float>(w.plant.x) - w.arena.cx(i);
+    const float dy = static_cast<float>(w.plant.y) - w.arena.cy(j);
     return sqrtf(dx * dx + dy * dy);
 }
 
@@ -425,6 +427,90 @@ static void test_the_maps_are_saved_at_the_finish_and_after_the_proof()
     }
 }
 
+// The team's maze is built by hand: each column and row of tiles has its own size. The robot is not
+// told them; it measures each tile's boundaries from where its side walls end. In mazes of 254-267
+// mm tiles (the team's, measured), from every corner: it stops on the finish and proves the true
+// shortest path, without a fault and without leaving the maze.
+static void test_in_a_hand_built_maze_it_finds_the_finish_and_proves_the_path()
+{
+    for (uint32_t layout = 1; layout <= 3; ++layout) {
+        for (int corner = 0; corner < 4; ++corner) {
+            World w;
+            w.arena.layout = world::Layout{254.0f, 267.0f, layout};
+            world::bridgeIn(w, Entry{N, corner, corner & 1, layout});
+            world::startOnEntryTile(w);
+            const int ei = w.floor.originI();
+            const int ej = w.floor.originJ();
+            int fi = 0;
+            int fj = 0;
+            TEST_ASSERT_TRUE(findFinish(w, fi, fj));
+            const mazegen::RandomMaze m =
+                mazegen::randomMaze(static_cast<uint8_t>(N), layout, static_cast<uint8_t>(N));
+
+            MissionManager ms;
+            begin(ms);
+            const MissionParams p = paramsFor(w, Part::BEntry, Part::BProve);
+            const Outcome o = run(w, ms, p, 2 * RUN_TICKS, N);
+            char msg[80];
+            snprintf(msg, sizeof msg, "layout %u corner %d fault %d", static_cast<unsigned>(layout),
+                     corner, static_cast<int>(o.fault));
+            TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionFault::None),
+                                      static_cast<int>(o.fault), msg);
+            TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionPhase::Done),
+                                      static_cast<int>(o.phase), msg);
+            TEST_ASSERT_TRUE_MESSAGE(ms.sectionB.finishKnown, msg);
+            TEST_ASSERT_EQUAL_MESSAGE(
+                mazegen::trueDistance(m, (N - 1 - ej) * N + ei, (N - 1 - fj) * N + fi),
+                ms.sectionB.proved, msg);
+            TEST_ASSERT_FALSE_MESSAGE(o.leftArena, msg);
+            TEST_ASSERT_TRUE_MESSAGE(w.metrics.minNoseMm > model::NOSE_MM - 1.0f, msg);
+            TEST_ASSERT_TRUE_MESSAGE(ms.exploreB.step.boundaries > 0, msg);
+        }
+    }
+}
+
+// Past the measured sizes (tiles 250-272, corridors 241-263): the map is never wrong. A run that
+// ends proves the true path; the only way one may fail is a pivot that jams on a wall past its
+// retries (StuckTurn): in the narrowest corridors a rear corner has ~10 mm to spare. At most one in
+// these eight.
+static void test_past_the_measured_sizes_the_map_is_never_wrong()
+{
+    int stuckTurns = 0;
+    for (uint32_t layout = 1; layout <= 2; ++layout) {
+        for (int corner = 0; corner < 4; ++corner) {
+            World w;
+            w.arena.layout = world::Layout{250.0f, 272.0f, layout};
+            world::bridgeIn(w, Entry{N, corner, corner & 1, layout});
+            world::startOnEntryTile(w);
+            const int ei = w.floor.originI();
+            const int ej = w.floor.originJ();
+            int fi = 0;
+            int fj = 0;
+            TEST_ASSERT_TRUE(findFinish(w, fi, fj));
+            const mazegen::RandomMaze m =
+                mazegen::randomMaze(static_cast<uint8_t>(N), layout, static_cast<uint8_t>(N));
+            MissionManager ms;
+            begin(ms);
+            const Outcome o =
+                run(w, ms, paramsFor(w, Part::BEntry, Part::BProve), 2 * RUN_TICKS, N);
+            char msg[80];
+            snprintf(msg, sizeof msg, "layout %u corner %d fault %d", static_cast<unsigned>(layout),
+                     corner, static_cast<int>(o.fault));
+            if (o.fault == MissionFault::StuckTurn) {
+                ++stuckTurns;
+                continue;
+            }
+            TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionFault::None),
+                                      static_cast<int>(o.fault), msg);
+            TEST_ASSERT_EQUAL_MESSAGE(
+                mazegen::trueDistance(m, (N - 1 - ej) * N + ei, (N - 1 - fj) * N + fi),
+                ms.sectionB.proved, msg);
+            TEST_ASSERT_FALSE_MESSAGE(o.leftArena, msg);
+        }
+    }
+    TEST_ASSERT_LESS_OR_EQUAL_INT(1, stuckTurns);
+}
+
 // A white run that began before BEntry (the line's white board under the array at the hand-over,
 // the robot standing still so a break in it never ends) is not the finish tile's. Without arming,
 // a run of 80 mm or more told the finish on the first step, on a tile next to the entry. 60 mm
@@ -459,6 +545,8 @@ int main()
     UNITY_BEGIN();
     RUN_TEST(test_it_explores_from_every_entry_to_the_finish_and_stops_on_it);
     RUN_TEST(test_it_proves_the_shortest_path_from_every_entry);
+    RUN_TEST(test_in_a_hand_built_maze_it_finds_the_finish_and_proves_the_path);
+    RUN_TEST(test_past_the_measured_sizes_the_map_is_never_wrong);
     RUN_TEST(test_it_explores_on_its_own_from_a_tile_facing_the_finish);
     RUN_TEST(test_a_gyro_scale_error_is_taken_out_by_the_walls_in_section_b);
     RUN_TEST(test_with_no_finish_source_it_explores_everything_and_proves_nothing);

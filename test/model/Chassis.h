@@ -16,6 +16,22 @@ constexpr float BODY_HALF_WIDTH_MM = 90.0f; // to a tyre's outer edge
 // behind the axle, and 90 takes in the parts mounted on it.
 constexpr float TAIL_MM = 90.0f;
 
+// ---- Outline ------------------------------------------------- [MEASURED] --
+// Points on the robot's outline, (ahead of the axle, to the left of the centreline) in mm, from the
+// CAD model (SolidWorks, 2026-11-27): the IR board's front edge 87 ahead, the tyres 186 mm across
+// (67 mm tall, so 33.5 ahead and behind the axle), the rear plate 90 behind with its corners ~110
+// from the axle's middle. What a wall may not enter; touching one stops the robot, wheels slipping.
+struct OutlinePoint {
+    float ahead;
+    float left;
+};
+constexpr OutlinePoint OUTLINE[] = {
+    {NOSE_MM, 0.0f},  {87.0f, 40.0f},    {87.0f, -40.0f},    {75.0f, 60.0f},
+    {75.0f, -60.0f},  {33.5f, 93.0f},    {33.5f, -93.0f},    {0.0f, 93.0f},
+    {0.0f, -93.0f},   {-33.5f, 93.0f},   {-33.5f, -93.0f},   {-60.0f, 75.0f},
+    {-60.0f, -75.0f}, {-TAIL_MM, 63.0f}, {-TAIL_MM, -63.0f}, {-TAIL_MM, 0.0f}};
+constexpr float OUTLINE_REACH_MM = 110.0f; // the farthest point from the axle's middle
+
 // ---- Wheels ---------------------------------------------------- [MEASURED] --
 // A rolling wheel keeps going down to this duty (on the stand, PR #28). To start: MOTOR_MIN_PWM_*.
 constexpr double KEEP_ROLLING_DUTY = 110.0;

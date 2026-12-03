@@ -7,6 +7,7 @@
 #include <unity.h>
 
 #include "../../support/world/Presets.h"
+#include "core/MathUtil.h"
 #include "spec/tuning/Imu.h"
 
 using namespace world;
@@ -135,7 +136,7 @@ static void test_the_board_meets_the_entry_tile_from_any_corner_and_opening()
                 for (int j = 0; j < size; ++j) {
                     for (int i = 0; i < size; ++i) {
                         const bool white =
-                            w.floor.surfaceAt(PITCH * i, PITCH * j) == Surface::Finish;
+                            w.floor.surfaceAt(w.arena.cx(i), w.arena.cy(j)) == Surface::Finish;
                         finishes += white ? 1 : 0;
                         TEST_ASSERT_FALSE(white && i == ei && j == ej);
                     }
@@ -246,6 +247,94 @@ void tearDown(void)
     seeds::report();
 }
 
+// ---- A maze built by hand ----------------------------------------------------------------------
+
+// Each column and row its own width from the layout's range, laid edge to edge, tile (0, 0)
+// centred on the origin; the regular grid by default.
+static void test_a_hand_built_layout_draws_each_tile_its_own_size()
+{
+    Arena a;
+    a.layout = Layout{254.0f, 267.0f, 7u};
+    a.reset(9);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, a.cx(0));
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, a.cy(0));
+    bool differ = false;
+    for (int k = 0; k < 9; ++k) {
+        const float w = a.lx[k + 1] - a.lx[k];
+        TEST_ASSERT_TRUE(w >= 254.0f && w <= 267.0f);
+        differ = differ || absf(w - (a.lx[1] - a.lx[0])) > 1.0f;
+        TEST_ASSERT_EQUAL(k, a.colOf(a.cx(k)));
+        TEST_ASSERT_EQUAL(k, a.rowOf(a.cy(k)));
+    }
+    TEST_ASSERT_TRUE(differ);
+    Arena grid;
+    grid.reset(5);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 4.0f * PITCH, grid.cx(4));
+}
+
+// A side module, mounted ahead of the axle, reads a wall square on at its true distance, and loses
+// it where it ends: as the robot's did driving past a gap (docs/calibration/2026-11-30-...).
+static void test_a_mounted_side_sonar_loses_a_wall_where_it_ends()
+{
+    Arena a;
+    a.reset(3);
+    a.side(0, 0, 1) = true; // a wall on the north side of tile (0, 0) only
+    a.build();
+    Plant pl;
+    pl.yawDeg = 0.0; // facing east: north is on the left
+    float wallMm = 0.0f;
+    float lostAtMm = -1.0f;
+    for (float x = -100.0f; x <= 300.0f; x += 1.0f) {
+        pl.x = x;
+        const float d = Ultrasonics::beam(1, pl, a);
+        if (x == -100.0f) {
+            wallMm = d;
+        }
+        if (lostAtMm < 0.0f && d > 290.0f) {
+            lostAtMm = x;
+        }
+    }
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, PITCH / 2 - WALL_T / 2, wallMm);
+    // The wall ends at the tile's east side (plus half a wall): the sensor, US_SIDE_FORWARD_MM
+    // ahead of the axle, passes it with the axle that much short, and the beam lets go within ~10
+    // mm.
+    const float end = a.lx[1] + WALL_T / 2 - US_SIDE_FORWARD_MM;
+    TEST_ASSERT_FLOAT_WITHIN(10.0f, end, lostAtMm);
+}
+
+// With its outline on, a robot driven into a wall stops there and its wheels slip: the encoders
+// count on, as the robot's did against a wall's end (2026-11-27).
+static void test_a_robot_driven_into_a_wall_is_held_while_its_wheels_slip()
+{
+    for (const bool outline : {false, true}) {
+        World w;
+        w.arena.reset(3);
+        w.arena.closeOuterWalls();
+        w.arena.build();
+        w.plant.outline = outline;
+        w.start(0, 0, 0, 0.0f, 0.0f, 30.0f); // facing 30 deg off the corridor
+        DriveCommand cmd;
+        cmd.enable = true;
+        cmd.left = 300;
+        cmd.right = 300;
+        for (int t = 0; t < 400; ++t) {
+            w.drive(cmd);
+        }
+        if (outline) {
+            TEST_ASSERT_TRUE(w.plant.contactMs > 0);
+            // The wheels turned farther than the robot went: they slipped against the wall.
+            const double wheels = 0.5 * (w.plant.pos[0] + w.plant.pos[1]);
+            const double moved = hypot(w.plant.x - w.arena.cx(0), w.plant.y - w.arena.cy(0));
+            TEST_ASSERT_TRUE(wheels > moved + 20.0);
+            // And no part of it went into the wall: the axle stays its half width clear.
+            TEST_ASSERT_TRUE(w.arena.clearance(static_cast<float>(w.plant.x),
+                                               static_cast<float>(w.plant.y)) > 60.0f);
+        } else {
+            TEST_ASSERT_EQUAL_UINT32(0, w.plant.contactMs);
+        }
+    }
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -254,5 +343,8 @@ int main()
     RUN_TEST(test_a_robot_can_be_placed_on_the_line_and_on_the_entry_tile_and_run);
     RUN_TEST(test_each_surface_reads_its_level_and_only_air_is_air);
     RUN_TEST(test_one_master_seed_replays_a_run_and_another_changes_it);
+    RUN_TEST(test_a_hand_built_layout_draws_each_tile_its_own_size);
+    RUN_TEST(test_a_mounted_side_sonar_loses_a_wall_where_it_ends);
+    RUN_TEST(test_a_robot_driven_into_a_wall_is_held_while_its_wheels_slip);
     return UNITY_END();
 }

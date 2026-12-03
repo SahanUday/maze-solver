@@ -54,6 +54,7 @@ struct CellExplorerParams {
     uint8_t rescans = SECTION_A_RESCANS;
     uint8_t resumes = SECTION_A_RESUMES;
     uint8_t turnRetries = SECTION_A_TURN_RETRIES;
+    float turnFreeMm = SECTION_A_TURN_FREE_MM; // creep before a retried turn; 0 = none
     uint8_t maxBlocked = SECTION_A_MAX_BLOCKED;
     float stuckAcceptMm = SECTION_A_STUCK_ACCEPT_MM;
     // Where the way on is straight back from a tile driven into, reverse it (BackOut) instead of
@@ -108,6 +109,8 @@ template <uint8_t N> struct CellExplorerT {
 
     maze::Dir turnTo = maze::Dir::North;
     uint8_t turnTries = 0;
+    Straight turnFree; // the creep that frees a jammed turn
+    bool freeing = false;
     uint8_t frontTries = 0;
     uint8_t rescans = 0;
     uint8_t resumes = 0;
@@ -249,6 +252,7 @@ template <uint8_t N> inline void beginSense(CellExplorerT<N> &ce)
 template <uint8_t N>
 inline void startTurn(CellExplorerT<N> &ce, const MotionFeedback &fb, maze::Dir to)
 {
+    ce.freeing = false;
     const uint8_t quarters = static_cast<uint8_t>(
         (static_cast<uint8_t>(to) + 4 - static_cast<uint8_t>(ce.map.heading)) & 3);
     const float target = gridHeading(ce.h0, to);
@@ -478,12 +482,44 @@ inline void cellExplorerBeginTurn(CellExplorerT<N> &ce, const MotionFeedback &fb
 
 enum class TurnStatus : uint8_t { Running, Done, Fault };
 
+// The turn in progress is jammed: it made no progress, or the motors stalled pushing. Creep clear
+// and turn again (cellExplorerTurnStep() runs the creep), up to `turnRetries` times; false, with
+// the fault StuckTurn, once they are used. Forward for a rear corner, each try adding to the last;
+// on the last, back past where the turn began, for a front one.
+template <uint8_t N>
+inline bool cellExplorerTurnJammed(CellExplorerT<N> &ce, const CellExplorerParams &p,
+                                   const MotionFeedback &fb)
+{
+    if (++ce.turnTries > p.turnRetries) {
+        ce.fault = MissionFault::StuckTurn;
+        return false;
+    }
+    if (p.turnFreeMm > 0.0f) {
+        const bool last = ce.turnTries >= p.turnRetries;
+        const float dist = last ? -2.0f * p.turnFreeMm : p.turnFreeMm;
+        straightBegin(ce.turnFree, fb, dist, 0.5f * p.step.cruiseMmS, 0.0f, fb.headingDeg);
+        ce.freeing = true;
+    } else {
+        cell_explorer_detail::startTurn(ce, fb, ce.turnTo);
+    }
+    return true;
+}
+
 // One tick of the turn in progress. Done: the map faces the new way. A turn that makes no progress
 // is started again `turnRetries` times, then Fault (StuckTurn).
 template <uint8_t N>
 inline TurnStatus cellExplorerTurnStep(CellExplorerT<N> &ce, const CellExplorerParams &p,
                                        const MotionFeedback &fb, MotionTarget &target)
 {
+    if (ce.freeing) {
+        // Creeping clear of the wall the turn jammed on, then the turn again.
+        target.pivot = false;
+        if (straightStep(ce.turnFree, p.step.plan, fb, 0.0f, p.dtMs, target) !=
+            MoveStatus::Running) {
+            cell_explorer_detail::startTurn(ce, fb, ce.turnTo);
+        }
+        return TurnStatus::Running;
+    }
     target.pivot = true;
     const MoveStatus st = turnStep(ce.turn, p.step.plan, fb, p.dtMs, target);
     if (st == MoveStatus::Done) {
@@ -492,11 +528,13 @@ inline TurnStatus cellExplorerTurnStep(CellExplorerT<N> &ce, const CellExplorerP
         return TurnStatus::Done;
     }
     if (st == MoveStatus::Stuck) {
-        if (++ce.turnTries > p.turnRetries) {
-            ce.fault = MissionFault::StuckTurn;
+        if (!cellExplorerTurnJammed(ce, p, fb)) {
             return TurnStatus::Fault;
         }
-        cell_explorer_detail::startTurn(ce, fb, ce.turnTo);
+        if (ce.freeing) {
+            target.pivot = false;
+            straightStep(ce.turnFree, p.step.plan, fb, 0.0f, p.dtMs, target);
+        }
     }
     return TurnStatus::Running;
 }

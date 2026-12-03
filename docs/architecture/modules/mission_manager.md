@@ -50,7 +50,10 @@ part begins:
 Each tick the running part is stepped and reports one of: `Running`, `Done` (the next part begins on the
 next tick), `HandOver` (it ended while moving on, so the next part acts in the same tick), `DoneHold`
 (ended, wheels held with no control step this tick) or `Fault`. When the last part of the range has
-ended the run is `Done` and holds the wheels with the drivers enabled. A stalled controller is `Stall`.
+ended the run is `Done` and holds the wheels with the drivers enabled. A stalled controller is `Stall`,
+except in a pivot of the explorer the running part uses: the motors are cut for that tick and the
+explorer creeps clear and turns again (`cellExplorerTurnJammed`), `StuckTurn` once its retries are
+used.
 No run ends on time: the manager is given no clock, and the officials time the trial
 ([0022](../decisions/0022-no-run-ends-on-time.md)).
 

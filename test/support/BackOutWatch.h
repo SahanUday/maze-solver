@@ -48,8 +48,8 @@ struct Watch {
         if (ended) {
             ++backOuts;
             longestRun = ce.reversed > longestRun ? ce.reversed : longestRun;
-            const float off = hypotf(static_cast<float>(w.plant.x) - world::PITCH * w.cellI(),
-                                     static_cast<float>(w.plant.y) - world::PITCH * w.cellJ());
+            const float off = hypotf(static_cast<float>(w.plant.x) - w.arena.cx(w.cellI()),
+                                     static_cast<float>(w.plant.y) - w.arena.cy(w.cellJ()));
             worstEndMm = fmaxf(worstEndMm, off);
             if (ce.advanced == 0) { // the whole move undone
                 const float a = w.plant.headingRad();

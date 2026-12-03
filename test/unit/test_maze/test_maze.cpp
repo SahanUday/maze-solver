@@ -186,7 +186,7 @@ static SimResult run(int startRow, int startCol, Dir startHeading, uint8_t missP
 // ---- Unit tests ----------------------------------------------------------------------------
 static void test_the_spec_is_native_safe()
 {
-    TEST_ASSERT_EQUAL(250, TILE_PITCH_MM);
+    TEST_ASSERT_EQUAL(260, TILE_PITCH_MM);
 }
 
 static void test_turns()

@@ -64,11 +64,25 @@ constexpr int16_t US_OFFSET_FRONT_MM = 84;
 // 100 / 150 / 200 / 250 / 296 mm read 61.5 / 115.4 / 170.6 / 220.8 / 255.5 mm, so the offset is
 // +38.5 / +35 / +29 / +29 / +40.5 mm. It scatters by more than the sensor's own noise (about 3
 // mm), so hand placement of the wall limits it; +35 is the middle of the spread.
-constexpr int16_t US_OFFSET_LEFT_MM = 35;
+// The offsets above (35 left, 47 right) read the team's corridors short. Measured again
+// 2026-11-30 in a 255 mm corridor, each tyre in turn against its wall (the wall then 93 mm from the
+// centreline, the other 162): left read 93.4 / 151.0, right 86.5 / 150.9. Half way between the two
+// positions, a centred robot (127.5 mm a side) read 122.2 left and 118.7 right: +5 and +9. The
+// error is not the same at both ends (0 to 11 mm), so the offsets are set to be right at the
+// centre, where the steering aims.
+constexpr int16_t US_OFFSET_LEFT_MM = 40;
 // Right: measured 2026-10-14 the same way. Centreline-to-wall 100 / 150 / 200 / 250 mm read 51.2 /
 // 104.9 / 153.8 / 202.1 mm, so the offset is +48.8 / +45.1 / +46.2 / +47.9 mm (a first 250 mm
 // capture read 197.3; the wall had slipped, and a retake gave 202.1).
-constexpr int16_t US_OFFSET_RIGHT_MM = 47;
+constexpr int16_t US_OFFSET_RIGHT_MM = 56;
+
+// ---- Side ultrasonic position -------------------------------------- [MEASURED] --
+// How far ahead of the wheel axle the side modules sit: the robot's CAD (top view, 2026-11-27) puts
+// the cans 40 and 65 mm ahead (their middle is 52.5), the front module's face 85 (84 on the bench).
+// 50 mm is used: driving past wall ends put the edge about 43 mm ahead, but that came from a photo
+// (+-15 mm), so it does not move the CAD value
+// (docs/calibration/2026-11-30-side-sonars-and-the-maze.md).
+constexpr float US_SIDE_FORWARD_MM = 50.0f;
 
 // ---- Ultrasonic range ---------------------------------------- <<TBD HARDWARE>> --
 // Datasheet capability; confirm on the bench.

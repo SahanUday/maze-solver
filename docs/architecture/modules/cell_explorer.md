@@ -45,7 +45,12 @@ step ([step_cell](step_cell.md)), the turn ([motion_primitives](motion_primitive
 - **Sense:** stand still for `senseMs` and vote on the three walls. The explorer records what was
   heard (a wall only if heard and present) and plans.
 - **Turn:** face the planned tile, then Sense again: the new front may be an edge nothing has
-  looked at. A stuck turn is retried `turnRetries` times, then `StuckTurn`.
+  looked at. A turn that jams (no progress, or the motors stall pushing:
+  `cellExplorerTurnJammed()`) creeps `turnFreeMm` along the heading it reached and turns again,
+  `turnRetries` times, then `StuckTurn`. Part way round, a rear corner (110 mm from the axle) presses
+  on the wall behind or the side away from the turn, and forward moves it off both; the last retry
+  backs instead, for a front corner
+  ([0027](../decisions/0028-creep-clear-of-a-jammed-pivot.md)).
 - **Step:** drive one tile. The step reads the walls of the tile ahead 50 mm before its centre;
   there the explorer moves into it, records them and plans. A tile straight on is rolled through
   (`stepCellContinue`), anything else stops on the centre and the planner turns.

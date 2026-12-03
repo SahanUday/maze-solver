@@ -21,23 +21,43 @@ enum class Gap : uint8_t {
 constexpr float BRIDGE_OUT_STRAIGHT_TO_MM = 800.0f;
 constexpr float BRIDGE_OUT_BAR_MM = 1500.0f;
 
+// How much farther tile (i, j)'s `side` edge is from its centre than on the nominal grid: what
+// the floor outside it moves by in a hand-built maze.
+inline float edgeShift(const Arena &a, int i, int j, int side)
+{
+    switch (side) {
+        case 0:
+            return a.lx[i + 1] - a.cx(i) - PITCH / 2;
+        case 1:
+            return a.ly[j + 1] - a.cy(j) - PITCH / 2;
+        case 2:
+            return a.cx(i) - a.lx[i] - PITCH / 2;
+        default:
+            return a.cy(j) - a.ly[j] - PITCH / 2;
+    }
+}
+
 // Marker A on tile (markerI, markerJ), the way out through its `exitDir` side: the strip, the gap,
-// the white board with its line, and the ramp.
-inline Floor bridgeOutFloor(int markerI, int markerJ, int exitDir, Gap gap = Gap::Dark)
+// the white board with its line, and the ramp. They start at the tile's edge, wherever it is.
+inline Floor bridgeOutFloor(const Arena &a, int markerI, int markerJ, int exitDir,
+                            Gap gap = Gap::Dark)
 {
     Floor f;
-    f.frame = {PITCH * static_cast<float>(markerI), PITCH * static_cast<float>(markerJ), exitDir};
+    f.frame = {a.cx(markerI), a.cy(markerJ), exitDir};
+    f.tileI = markerI;
+    f.tileJ = markerJ;
+    const float e = edgeShift(a, markerI, markerJ, exitDir);
     const float box = MARKER_A_BOX_MM / 2;
     f.addSquare({0.0f, 0.0f}, box + MARKER_A_FRAME_MM, Surface::Marker);
     f.addSquare({0.0f, 0.0f}, box, Surface::MazeFloor);
-    f.addBand(BRIDGE_OUT_GAP_FROM_MM, BRIDGE_OUT_GAP_TO_MM,
+    f.addBand(BRIDGE_OUT_GAP_FROM_MM + e, BRIDGE_OUT_GAP_TO_MM + e,
               gap == Gap::Dark ? Surface::GapDark : Surface::Air);
-    f.addBand(BRIDGE_OUT_BOARD_FROM_MM, FAR_MM, Surface::Board);
-    const Point line[] = {{BRIDGE_OUT_BOARD_FROM_MM, 0.0f},
-                          {BRIDGE_OUT_STRAIGHT_TO_MM, 0.0f},
-                          {BRIDGE_OUT_STRAIGHT_TO_MM, BRIDGE_OUT_BAR_MM}};
+    f.addBand(BRIDGE_OUT_BOARD_FROM_MM + e, FAR_MM, Surface::Board);
+    const Point line[] = {{BRIDGE_OUT_BOARD_FROM_MM + e, 0.0f},
+                          {BRIDGE_OUT_STRAIGHT_TO_MM + e, 0.0f},
+                          {BRIDGE_OUT_STRAIGHT_TO_MM + e, BRIDGE_OUT_BAR_MM}};
     f.addLine(line, BRIDGE_OUT_LINE_WIDTH_MM);
-    f.addRamp(BRIDGE_OUT_BOARD_FROM_MM, BRIDGE_OUT_BOARD_FROM_MM + model::RAMP_LENGTH_MM,
+    f.addRamp(BRIDGE_OUT_BOARD_FROM_MM + e, BRIDGE_OUT_BOARD_FROM_MM + e + model::RAMP_LENGTH_MM,
               model::RAMP_SLOPE_DEG);
     return f;
 }
@@ -59,7 +79,7 @@ inline void photoMaze(World &w, Gap gap = Gap::Dark)
         a.side(e.col, a.n - 1 - e.row, e.side == 'E' ? 0 : 3) = true;
     }
     a.build();
-    w.floor = bridgeOutFloor(0, a.n - 1, 1, gap);
+    w.floor = bridgeOutFloor(a, 0, a.n - 1, 1, gap);
 }
 
 // ---- Section B ---------------------------------------------------------------------------------
@@ -129,17 +149,18 @@ inline void bridgeIn(World &w, const Entry &e)
     a.build();
 
     Floor f;
-    f.frame = {PITCH * static_cast<float>(ei), PITCH * static_cast<float>(ej), out};
+    f.frame = {a.cx(ei), a.cy(ej), out};
+    f.tileI = ei;
+    f.tileJ = ej;
     const int finish = farthestTile(m, (n - 1 - ej) * n + ei);
     if (finish >= 0) {
-        const Point centre = f.frame.at(PITCH * static_cast<float>(finish % n),
-                                        PITCH * static_cast<float>(n - 1 - finish / n));
+        const Point centre = f.frame.at(a.cx(finish % n), a.cy(n - 1 - finish / n));
         f.addSquare(centre, FINISH_WHITE_MM / 2, Surface::Finish); // in its black tape edge
     }
     const float box = MARKER_B_BOX_MM / 2;
     f.addSquare({0.0f, 0.0f}, box + MARKER_B_FRAME_MM, Surface::Marker);
     f.addSquare({0.0f, 0.0f}, box, Surface::MazeFloor);
-    f.addBand(model::BRIDGE_IN_BOARD_END_MM, FAR_MM, Surface::Board);
+    f.addBand(model::BRIDGE_IN_BOARD_END_MM + edgeShift(a, ei, ej, out), FAR_MM, Surface::Board);
     f.addLine(BRIDGE_IN_LINE, BRIDGE_IN_LINE_WIDTH_MM);
     f.addRamp(BRIDGE_IN_CREST_MM, BRIDGE_IN_CREST_MM + model::RAMP_LENGTH_MM,
               model::RAMP_SLOPE_DEG);
