@@ -12,7 +12,7 @@ follower. Pure logic in
 
 ## Interface
 
-- `MarkerExit` - the state: the `ExitPhase` (`Stand`, `Turn`, `Approach`), the floor pattern, whether
+- `MarkerExit` - the state: the `ExitPhase` (`Stand`, `Turn`, `Approach`, `Return`), the floor pattern, whether
   the marker was seen (`atMarker`), where its box centre is, whether `AExit` turned to the way out
   (`sideExit`), whether the robot is standing to read it (`standing`) and its readings, the way out once
   found (`exitKnown`, `exitDir`, a map direction), the straight and the hand-over, and the map tile the
@@ -53,6 +53,9 @@ begun).
 
 `AExit` then needs the map and the way out:
 
+- **Return:** if the proof ended on another tile, back to the marker's tile over checked edges, keeping
+  out of the start tile as `AProve` does (the explorer's drive-to-tile mode,
+  [cell_explorer](cell_explorer.md)); when the tile is reached, the turn or the approach.
 - **Turn:** if the robot does not face the way out, to it (the explorer's turn, with its retries).
 - **Approach:** straight on at the line speed along the map direction, over the strip and the gap
   (`straightStep`, `FloorPattern` for the gap). The hand-over is at the first line view past the gap
@@ -64,6 +67,7 @@ begun).
 
 - The pattern starts afresh at the approach: what the array has seen so far belongs to the marker.
 - A robot placed on the marker's own tile cannot finish there.
+- `AExit` starts the turn or the approach only on the marker's tile.
 
 ## Status
 

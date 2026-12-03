@@ -56,9 +56,8 @@ every block is refused. The addresses and sizes are `constexpr` in `MapStore.h`,
 0.25 s once), then `storeCheck()`s the layout and hands the result to the run loop. It prints whether
 each map is kept. Nothing reads the maps yet (#65, #66).
 
-**During a run** `runSaveTick()` watches the mission. When Section A's last part ends, the robot stopped
-on the marker's tile with the way out known (`AProve` done, or `AExplore` when it is the last part),
-before `AExit`, it notes a save of map A with the marker's tile, the way out and the proved length (0 when
+**During a run** `runSaveTick()` watches the mission. When Section A's last part ends with the way out
+known (`AProve` done, or `AExplore` when it is the last part), before `AExit` begins, it notes a save of map A with the marker's tile, the way out and the proved length (0 when
 unproved). That save first makes both of map B's slots unreadable (`storeInvalidateMapB`: one byte of
 each good slot's CRC is inverted and the slot read again) and forgets the newest good slot and
 sequence, then writes map A: a map B kept from an earlier run never pairs with a new map A, and a power
@@ -66,8 +65,7 @@ cut between the two leaves no map B rather than a mismatched one. When Section B
 it notes a save of map B with the finish; when `BProve` ends, of map B with the proved length. Each
 event once, only in a run armed by explore mode. Map B goes to the slot that does not hold the newest
 good copy, with the next sequence number; that slot becomes the newest good one once its save is read
-back. A save that includes map A is about 0.22 s longer than one of map B alone (64 bytes at 3.4 ms by the
-datasheet; not measured on the robot). The path itself is not stored: it is recomputed from the map
+back. Saving map A took 153-199 ms on the robot (41-54 bytes written, 2026-12-03). The path itself is not stored: it is recomputed from the map
 between the start tile and the marker's tile
 ([0032](../decisions/0032-prove-section-a-and-stop-on-the-marker-tile.md)).
 
@@ -113,5 +111,5 @@ block holds no other format: a record of format 1 or 2 is refused like any other
 format, and map A is then saved again by the next explore run. Tested on the host: the new block
 round-trips, the layout is 64 bytes with map A ending where map B begins, an invalidated map B reads
 as none while the rest is untouched, map A is saved where Section A ends and not before, and a new map A
-never pairs with an old map B (`test_store`, `test_run_save`). Not run on the robot: the save's time and
-the LEDs at the marker's tile.
+never pairs with an old map B (`test_store`, `test_run_save`). Not run on the robot:
+the LEDs during the map A save.

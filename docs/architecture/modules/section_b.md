@@ -26,10 +26,9 @@ the start-relative 17x17 map of [0014](../decisions/0014-explore-section-b-in-a-
 - `sectionBExploreStep(sb, ce, params, finish, perception, target)` - one tick of the exploring. Returns
   `BStatus::Done` when the finish was told and the robot stands on its tile (its map tile is
   `sb.finish`), `Fault` (`sb.fault`) or `Running`.
-- `SectionB` is a `ProveT<SECTION_B_SIZE_TILES>` (`Prove.h`), the proof state Section A shares
-  ([section_a](section_a.md)); `sectionBProveStep` maps `proveStep`'s status to `BStatus`.
-- `sectionBProveStep(sb, ce, params, perception, target)` - one tick of the proof. Returns `BStatus::Done`
-  when the proof is over (`sb.proved` is the length, or 0 if it ended unproved or there is no finish),
+- `SectionB` is a `ProveT<SECTION_B_SIZE_TILES>` ([prove](prove.md)).
+  `sectionBProveStep(sb, ce, params, perception, target)` - one tick of the proof (`proveStep`). Returns
+  `BStatus::Done` when the proof is over (`sb.proved` is the length, or 0 if it ended unproved or there is no finish),
   `Fault` (`sb.fault`) or `Running`.
 
 ## How it works
@@ -52,29 +51,13 @@ often dead ends.
 A rescan forgets every wall. The explorer's caller puts the closed edge back after it, or the explorer
 would take the tiles outside the maze for unvisited ones and drive out of the opening.
 
-**BProve** runs after the finish, by tile count: each round it reads `explorerProof(map, start, finish)`.
-
-1. `Proved`: done, `sb.proved` is the length.
-2. `NoRoute`: no path even with every unchecked edge open; a fault.
-3. `NotYet`: an unchecked edge on the shortest open path could still shorten it. The robot drives to that
-   edge's tile over checked edges (`cellExplorerDriveTo`). The proof names the tile by what the entry tile
-   reaches, so with no checked way to it from where the robot stands, the robot looks from the tile on the
-   edge's other side instead; with no way to either, the proof ends unproved (`Done`, `sb.proved` 0). If
-   arriving has not checked the edge, the robot turns to face it and stands to read it, which marks it
-   checked, as a wall or open. A wall seen on the way that cuts the route is not a fault: the proof chooses
-   again. Then the next round.
-
-An edge nothing answers for stays unchecked, which would repeat the same look for ever. After
-`frontTries` looks at the same edge it is taken as a wall, as the explorer takes a front that stays silent.
-
-**No time limit.** The firmware ends no run on time (ADR 0022): the officials time the trial. The proof
-therefore runs until it is proved, ends unproved or faults, however long that takes.
+**BProve** runs after the finish, by tile count: the proof loop of [prove](prove.md) from the entry tile to
+the finish, with no time limit of its own.
 
 ## Invariants
 
 - The marker is never watched in these parts.
 - The edge the robot came in through is a wall on the map for the whole run, rescans included.
-- The proof's look at an edge ends: a silent one becomes a wall after `frontTries` looks.
 - Only the manager calls the motion controller; these functions fill a `MotionTarget`.
 
 ## Limits

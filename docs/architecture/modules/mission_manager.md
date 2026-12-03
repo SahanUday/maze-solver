@@ -6,7 +6,7 @@ The run, part by part. Pure logic in `include/mission/MissionManager.h` (with `P
 The parts are defined, and the reasons for the cuts given, in
 [0016](../decisions/0016-cut-the-run-into-parts.md). Built parts: Section A's maze
 ([cell_explorer](cell_explorer.md)), the way out of the marker tile ([marker_exit](marker_exit.md)),
-the line zone ([line_follow](line_follow.md)), Section A's proof ([section_a](section_a.md)) and Section B's
+the line zone ([line_follow](line_follow.md)), the proof ([prove](prove.md)) and Section B's
 maze, entered, explored and proved ([section_b](section_b.md); tested in `test/integration/test_section_b/`).
 The manager owns the one motion controller they feed ([motion_control](motion_control.md)).
 
@@ -65,12 +65,13 @@ No run ends on time: the manager is given no clock, and the officials time the t
   (`exitKnown`, `exitDir`) and ends. No edge to read, or two as good as each other, is the fault
   `NoLine`. It always stops: nothing hands over without one
   ([0032](../decisions/0032-prove-section-a-and-stop-on-the-marker-tile.md)).
-- **AProve:** [section_a](section_a.md). Explores what is left of Section A, proves the shortest path
-  from the start tile to the marker's tile, and drives back to it. With `wallsOnly` it explores without
-  looking for the marker. It never enters the start tile with `proveKeepsOutOfStart`.
-- **AExit:** [marker_exit](marker_exit.md): turn to the recorded way out (nothing if the robot already
-  faces it), drive on over the strip and the gap. The first line view past the gap hands over. It
-  refuses to start without a known way out (`BadConfig`).
+- **AProve:** the proof of [prove](prove.md), the loop `BProve` runs, from the start tile to the marker's
+  tile (`proveA`): it looks at the edges that could still shorten the path and ends where the last look
+  left the robot, at once when none can. It never enters the start tile with `proveKeepsOutOfStart`.
+- **AExit:** [marker_exit](marker_exit.md): back to the marker's tile if the proof ended elsewhere (over
+  checked edges, as the proof drives), turn to the recorded way out (nothing if the robot already faces
+  it), drive on over the strip and the gap. The first line view past the gap hands over. It refuses to
+  start without a known way out (`BadConfig`).
 - **Line:** `lineFollowStep`. A lost line is searched for and then `LineLost` cuts the motors; the
   part ends when the line is over and the robot has stopped (only with `LINE_END_LOST_MM` above zero).
 
@@ -82,8 +83,8 @@ No run ends on time: the manager is given no clock, and the officials time the t
   alone.
 
 `phase` is what the status line prints: the explorer's `Sense`, `Turn`, `Step` and `BackOut`
-(reversing), the marker exit's standing (on the marker's tile, in `AExplore`) and turning as `Sense` and
-`Turn`, then `Approach`,
+(reversing), the marker exit's standing (on the marker's tile, in `AExplore`) as `Sense`, its way back
+(`Return`) as the explorer's phases and its turning as `Turn`, then `Approach`,
 `Line`, `Done`, `Fault`. Section B's parts report the explorer's four: the status line does not tell
 its exploring from its proof. The phase line also prints the part number.
 
@@ -96,8 +97,7 @@ its exploring from its proof. The phase line also prints the part number.
 - The marker is looked for only in `AExplore`; Section B's entry tile has one and it is not a goal.
 - The way out of the marker's tile is a wall on the map from the moment it is told: no part of the
   explorer plans through it.
-- Section A's parts hold still on the marker's tile at the end of `AExplore` and `AProve`: map A is
-  saved there ([storage](storage.md)).
+- Map A is saved where `AProve` ends, the robot standing still ([storage](storage.md)).
 - A new `MissionPhase` is added last (`Approach`, `Line`, then `BackOut`), so the numbers logged for the
   older phases are unchanged.
 
@@ -115,9 +115,12 @@ obstacle held in front for a moment. Section A alone, the line alone (with the r
 selections that cannot run are tested in one table.
 
 Ran on the robot at the mid-evaluation (tag `v0.1-section-a`), before the mission was split and the
-manager added. Since then only Section A exploring, walls only, has run through it on the robot
-(2026-11-27). Not run on the robot: the stop on the marker's tile, the exit read by the sonar, `AProve`
-and the map A save (its time and the LEDs). In the host world, a robot that stops short of the centre
-in a tile with no side wall to measure from can clip the end of the next corridor's wall in a turn
-(random maze, `proveKeepsOutOfStart` off); it is the explorer's centring, not `AProve`'s. The array's distance ahead of the axle (`ARRAY_AHEAD_MM`) and the nose position in the
+manager added. On 2026-12-03 `AExplore` and `AProve` ran on it (with the explore phase of
+[0032](../decisions/0032-prove-section-a-and-stop-on-the-marker-tile.md), since removed by
+[0033](../decisions/0033-aprove-is-the-proof-and-aexit-goes-back-to-the-marker.md)): in two of three
+runs the marker was told on the first pass and the robot stopped about 4-6 mm past the box's centre
+(the third never told it, cause not found), the way out was found, and map A (proved length 7 on the
+photo maze's layout) was saved in 153-199 ms and read back after a power cycle. Not run on the robot:
+`AProve` as the proof alone, `AExit`'s way back and the way out, and whether the way out found is the
+real opening. The array's distance ahead of the axle (`ARRAY_AHEAD_MM`) and the nose position in the
 test world are assumptions.

@@ -72,7 +72,7 @@ step ([step_cell](step_cell.md)), the turn ([motion_primitives](motion_primitive
 differs. It comes from `explorerRoute` ([maze](maze.md)): the shortest path over checked edges,
 keeping out of the map's start tile (Section A's START, Section B's entry tile) when another way
 exists, and with `CellExplorerParams::keepOutOfStart` never entering it (the planner and the route
-refuse it instead of falling back to it; Section A's proof sets it, [section_a](section_a.md)). The rules say only that re-entering "the START tile" before the FINISH aborts the attempt, so
+refuse it instead of falling back to it; the proof and `AExit`'s way back set it, [prove](prove.md)). The rules say only that re-entering "the START tile" before the FINISH aborts the attempt, so
 the entry tile is avoided too. The way ahead is a checked edge, so a silent front is not retried or
 peeked at, and a centre on a straight route is rolled through. The walls are still read and recorded
 on the way, and a new wall changes the route. On the target tile the explorer stops on the centre and

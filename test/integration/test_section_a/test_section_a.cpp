@@ -166,20 +166,22 @@ static maze::Dir mapDirOfSide(int arenaSide, int facing)
     return static_cast<maze::Dir>((facing - arenaSide) & 3);
 }
 
-// What a whole run of Section A did, seen as it left AProve for AExit.
+// What a whole run of Section A did: the proof AProve made, and where the robot stood when AExit
+// had brought it back to the marker's tile and began to face the way out.
 struct SectionAOutcome {
     MissionPhase phase = MissionPhase::WaitStart;
     MissionFault fault = MissionFault::None;
     bool reachedExit = false;   // AExit began
     int proved = -1;            // the proved length, as AExit began
-    int startEntries = 0;       // times the robot entered the start tile during AProve
-    bool onMarkerTile = false;  // the map says so, as AExit began
-    float offMarkerMm = 1.0e9f; // from the marker tile's centre, as AExit began
-    bool leftTheMaze = false;   // the robot's tile was ever outside the arena before AExit
+    bool facingOut = false;     // AExit turned or drove from the marker's tile
+    int startEntries = 0;       // times the robot entered the start tile, AProve and the way back
+    bool onMarkerTile = false;  // the map says so, as it began to face the way out
+    float offMarkerMm = 1.0e9f; // from the marker tile's centre, then
+    bool leftTheMaze = false;   // the robot's tile was ever outside the arena before then
     int exitDirOk = -1;         // the exit kept is the one the arena has
     bool exitIsAWall = false;   // ... and marked a wall on the map
     bool reachedLine = false;
-    int visitedAtExit = 0;
+    int visitedAtExit = 0; // tiles entered, as AExit began
     bool visited[maze::kCells] = {};
 };
 
@@ -207,22 +209,24 @@ static SectionAOutcome runSectionA(World &w, int facing, bool keepOut, uint32_t 
             }
             if (ms.part == Part::AExit) {
                 o.reachedExit = true;
-                o.proved = ms.sectionA.proved;
-                o.startEntries = w.metrics.startTileEntries - entriesAtProve;
-                o.onMarkerTile = ms.explore.map.pos == ms.marker.tile;
-                o.offMarkerMm = markerOffsetMm(w);
+                o.proved = ms.proveA.proved;
                 o.visitedAtExit = visitedCells(ms);
                 for (uint8_t k = 0; k < maze::kCells; ++k) {
                     o.visited[k] = maze::explorerVisited(ms.explore.map, k);
                 }
-                const maze::Dir want = mapDirOfSide(w.floor.frame.dir, facing);
-                o.exitDirOk = ms.marker.exitKnown && ms.marker.exitDir == want ? 1 : 0;
-                o.exitIsAWall = (ms.explore.map.cell[ms.marker.tile] & maze::wallBit(want)) != 0;
             }
             part = ms.part;
         }
-        if (!o.reachedExit &&
-            (w.cellI() < 0 || w.cellI() >= N || w.cellJ() < 0 || w.cellJ() >= N)) {
+        if (!o.facingOut && ms.part == Part::AExit && ms.marker.phase != ExitPhase::Return) {
+            o.facingOut = true;
+            o.startEntries = w.metrics.startTileEntries - entriesAtProve;
+            o.onMarkerTile = ms.explore.map.pos == ms.marker.tile;
+            o.offMarkerMm = markerOffsetMm(w);
+            const maze::Dir want = mapDirOfSide(w.floor.frame.dir, facing);
+            o.exitDirOk = ms.marker.exitKnown && ms.marker.exitDir == want ? 1 : 0;
+            o.exitIsAWall = (ms.explore.map.cell[ms.marker.tile] & maze::wallBit(want)) != 0;
+        }
+        if (!o.facingOut && (w.cellI() < 0 || w.cellI() >= N || w.cellJ() < 0 || w.cellJ() >= N)) {
             o.leftTheMaze = true;
         }
         if (ms.phase == MissionPhase::Fault || ms.phase == MissionPhase::Done) {
@@ -816,9 +820,8 @@ static void test_an_exit_to_the_side_is_turned_to_and_driven_out()
         TEST_ASSERT_EQUAL(static_cast<int>(mapDirOfSide(1, 0)),
                           static_cast<int>(ms.marker.exitDir));
         TEST_ASSERT_TRUE(markerTileIs(ms, 3, 3, 0, 3, 0));
-        // With the way north open below it too, the robot comes back to the marker heading north
-        // and needs no turn; with the tile a dead end it turns to the exit.
-        TEST_ASSERT_EQUAL(exitSide == 0, ms.marker.sideExit);
+        // Arriving along the corridor in a dead end, the robot must turn to the way out.
+        TEST_ASSERT_TRUE(exitSide != 0 || ms.marker.sideExit);
         TEST_ASSERT_TRUE(o.worstStraightMm < 15.0f);
         TEST_ASSERT_TRUE(w.metrics.minNoseMm > model::NOSE_MM - 1.0f);
     }
@@ -1033,7 +1036,6 @@ static void test_every_start_proves_the_shortest_path_and_goes_out_from_the_mark
 {
     for (const bool keepOut : {true, false}) {
         int runs = 0;
-        int entered = 0;
         for (int i = 0; i < N; ++i) {
             for (int j = 0; j < N; ++j) {
                 if (i == 0 && j == N - 1) {
@@ -1058,14 +1060,11 @@ static void test_every_start_proves_the_shortest_path_and_goes_out_from_the_mark
                         TEST_ASSERT_EQUAL_MESSAGE(0, o.startEntries,
                                                   "entered the start tile while proving");
                     }
-                    entered += o.startEntries > 0 ? 1 : 0;
                     ++runs;
                 }
             }
         }
         TEST_ASSERT_EQUAL(60, runs);
-        // Free to cross it, some starts do (else the switch would mean nothing).
-        TEST_ASSERT_TRUE_MESSAGE(keepOut || entered > 0, "no run crossed the start tile");
     }
 }
 
@@ -1114,21 +1113,28 @@ static void test_random_mazes_prove_the_shortest_path_and_go_out_either_way()
     TEST_ASSERT_LESS_THAN_MESSAGE(proved, unproved, "most runs ended unproved");
 }
 
-// A corridor whose start tile has a tile behind it: kept out of the start tile, the proof does not
-// walk through it to look at a tile that cannot shorten the path; free to, it does.
+// A random maze whose shortest path cannot be proved without a look through the start tile. Kept
+// out of it the proof ends unproved and the robot never enters it; free to, the robot goes through
+// it once, proves the true shortest path and comes back to the marker.
 static void test_the_proof_keeps_out_of_the_start_tile_unless_told_not_to()
 {
     for (const bool keepOut : {true, false}) {
         World w;
-        corridorToTheExit(w);
-        w.start(1, 3, 0);
+        world::randomSectionA(w, 0, 0, 100);
+        const int mi = w.floor.originI();
+        const int mj = w.floor.originJ();
+        w.start(2, 2, 0);
         const SectionAOutcome o = runSectionA(w, 0, keepOut);
         TEST_ASSERT_EQUAL(static_cast<int>(MissionPhase::Line), static_cast<int>(o.phase));
-        TEST_ASSERT_EQUAL(2, o.proved);
-        const int behind = mapindex::of(maze::kSide, 0, 3, 1, 3, 0);
-        TEST_ASSERT_EQUAL_MESSAGE(keepOut ? 0 : 1, o.visited[behind] ? 1 : 0,
-                                  "the tile behind the start");
-        TEST_ASSERT_EQUAL_MESSAGE(keepOut, o.startEntries == 0, "start tile entries");
+        TEST_ASSERT_TRUE_MESSAGE(o.onMarkerTile && o.offMarkerMm < 50.0f, "not back on the marker");
+        if (keepOut) {
+            TEST_ASSERT_EQUAL_MESSAGE(0, o.proved, "proved without the look behind the start");
+            TEST_ASSERT_EQUAL_MESSAGE(0, o.startEntries, "entered the start tile");
+        } else {
+            TEST_ASSERT_EQUAL_MESSAGE(trueSteps(w.arena, 2, 2, mi, mj), o.proved,
+                                      "not the shortest");
+            TEST_ASSERT_GREATER_THAN_MESSAGE(0, o.startEntries, "never crossed the start tile");
+        }
     }
 }
 

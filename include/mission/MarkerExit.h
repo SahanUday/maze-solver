@@ -57,7 +57,9 @@ inline bool bridgeHandoverStep(BridgeHandover &b, bool gapSeen, FloorClass floor
     return posMm - b.offGapSinceMm >= minMm && v.onLine;
 }
 
-enum class ExitPhase : uint8_t { Stand, Turn, Approach };
+// Stand: reading the edges on the marker's tile (AExplore). AExit: Return to the tile if the proof
+// ended elsewhere, Turn to the way out, Approach over the strip and the gap.
+enum class ExitPhase : uint8_t { Stand, Turn, Approach, Return };
 
 enum class ApproachStatus : uint8_t { Running, HandOver, NoLine };
 

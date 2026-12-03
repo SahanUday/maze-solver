@@ -17,10 +17,10 @@
 #include "mission/CellExplorer.h"
 #include "mission/Fault.h"
 #include "mission/MarkerExit.h"
+#include "mission/Prove.h"
 #include "mission/MissionParams.h"
 #include "mission/Parts.h"
 #include "mission/RunStart.h"
-#include "mission/SectionA.h"
 #include "mission/SectionB.h"
 #include "motion/DriveCommand.h"
 #include "motion/LineFollow.h"
@@ -51,9 +51,9 @@ struct MissionManager {
     Part lastPart = Part::AExplore; // where this run ends, once started
     RunStart start;
 
-    CellExplorer explore; // Section A's map: AExplore, AProve and AExit
-    SectionA sectionA;
-    CellExplorerB exploreB; // Section B's map: BEntry, BExplore and BProve
+    CellExplorer explore;                // Section A's map: AExplore, AProve and AExit
+    ProveT<SECTION_A_SIZE_TILES> proveA; // Section A's proof (Prove.h), as Section B has its own
+    CellExplorerB exploreB;              // Section B's map: BEntry, BExplore and BProve
     SectionB sectionB;
     MarkerExit marker;
     LineFollow line;
@@ -131,6 +131,8 @@ inline MissionPhase phaseOf(const MissionManager &ms)
                             return MissionPhase::Turn;
                         case ExitPhase::Approach:
                             return MissionPhase::Approach;
+                        case ExitPhase::Return:
+                            return explorePhase(ms.explore.phase);
                     }
                     break;
                 case Part::Line:
@@ -171,6 +173,32 @@ inline void beginApproach(MissionManager &ms, const MissionParams &p, const Moti
     markerExitBeginApproach(ms.marker, p, fb, cellExplorerHeadingRef(ms.explore));
 }
 
+// The explorer's parameters for Section A's parts that may not cross the start tile: the proof
+// and the way back to the marker's tile.
+inline CellExplorerParams proveParams(const MissionParams &p)
+{
+    CellExplorerParams ep = p;
+    ep.keepOutOfStart = p.proveKeepsOutOfStart;
+    return ep;
+}
+
+// Start the way out of the maze: back to the marker's tile if the proof ended elsewhere (over
+// checked edges, as the proof drives), then to face the way out and on over the strip and the gap.
+inline void beginExit(MissionManager &ms, const MissionParams &p, const MotionFeedback &fb)
+{
+    if (ms.explore.map.pos != ms.marker.tile) {
+        ms.marker.phase = ExitPhase::Return;
+        cellExplorerClearStop(ms.explore);
+        cellExplorerDriveTo(ms.explore, ms.marker.tile);
+    } else if (ms.explore.map.heading == ms.marker.exitDir) {
+        beginApproach(ms, p, fb);
+    } else {
+        ms.marker.sideExit = true;
+        ms.marker.phase = ExitPhase::Turn;
+        cellExplorerBeginTurn(ms.explore, fb, ms.marker.exitDir);
+    }
+}
+
 // Begin `next` from where the robot stands.
 inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
                       const MotionFeedback &fb)
@@ -182,20 +210,13 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
             cellExplorerStart(ms.explore, fb);
             break;
         case Part::AProve:
-            sectionAProveBegin(ms.sectionA);
+            ms.proveA = ProveT<SECTION_A_SIZE_TILES>{};
             break;
         case Part::AExit:
             if (!ms.marker.exitKnown) {
                 break; // runAExit() refuses: the exploring never found the way out
             }
-            if (ms.explore.map.heading == ms.marker.exitDir) {
-                beginApproach(ms, p, fb);
-            } else {
-                // The robot stands on the marker's tile, facing another way: turn to the way out.
-                ms.marker.sideExit = true;
-                ms.marker.phase = ExitPhase::Turn;
-                cellExplorerBeginTurn(ms.explore, fb, ms.marker.exitDir);
-            }
+            beginExit(ms, p, fb);
             break;
         case Part::Line:
             lineFollowBegin(ms.line, fb, true);
@@ -280,28 +301,27 @@ inline PartStatus runAExplore(MissionManager &ms, const MissionParams &p, const 
     return PartStatus::Fault;
 }
 
-// The rest of Section A: explored, the path to the marker's tile proved, and the way back to it
-// driven (SectionA.h). The explorer keeps out of the start tile unless told otherwise.
+// Section A's proof (Prove.h), the loop Section B's BProve runs, to the marker's tile: look at the
+// edges that could still shorten the path from the start tile, and end where the last look left the
+// robot. Done at once when nothing can be shorter. The way back to the marker is AExit's.
 inline PartStatus runAProve(MissionManager &ms, const MissionParams &p, const Perception &pc,
                             MotionTarget &target)
 {
-    CellExplorerParams ep = p;
-    ep.wallsOnly = true; // the search ends when every tile it can reach has been entered
-    ep.keepOutOfStart = p.proveKeepsOutOfStart;
-    switch (sectionAProveStep(ms.sectionA, ms.explore, ep, ms.marker.tile, pc, target)) {
+    switch (proveStep(ms.proveA, ms.explore, proveParams(p), ms.marker.tile, pc, target)) {
         case ProveStatus::Running:
             return PartStatus::Running;
         case ProveStatus::Done:
             return PartStatus::Done;
         case ProveStatus::Fault:
-            ms.fault = ms.sectionA.fault;
+            ms.fault = ms.proveA.fault;
             return PartStatus::Fault;
     }
     return PartStatus::Fault;
 }
 
-// The way out of the marker's tile, known from AExplore: turn to it, drive on over the strip and
-// the gap. HandOver when the line is in view past the gap.
+// The way out of the marker's tile, known from AExplore: back to the tile if the proof ended
+// elsewhere, turn to the way out, drive on over the strip and the gap. HandOver when the line is in
+// view past the gap.
 inline PartStatus runAExit(MissionManager &ms, const MissionParams &p, const Perception &pc,
                            MotionTarget &target)
 {
@@ -309,6 +329,23 @@ inline PartStatus runAExit(MissionManager &ms, const MissionParams &p, const Per
     switch (ms.marker.phase) {
         case ExitPhase::Stand:
             break; // the way out was not told: AExplore never ran (partBegin kept the phase)
+        case ExitPhase::Return:
+            switch (cellExplorerStep(ms.explore, proveParams(p), ExploreInput{}, pc, target)) {
+                case ExploreStatus::Running:
+                    return PartStatus::Running;
+                case ExploreStatus::AtTarget:
+                    beginExit(ms, p, fb); // on the marker's tile: face the way out
+                    return PartStatus::Running;
+                case ExploreStatus::Fault:
+                    ms.fault = ms.explore.fault;
+                    return PartStatus::Fault;
+                case ExploreStatus::Explored:
+                case ExploreStatus::Stopped:
+                case ExploreStatus::Braked:
+                    break; // not asked for in the drive-to-tile mode
+            }
+            ms.fault = MissionFault::NoRoute;
+            return PartStatus::Fault;
         case ExitPhase::Turn: {
             const TurnStatus ts = cellExplorerTurnStep(ms.explore, p, fb, target);
             if (ts == TurnStatus::Fault) {

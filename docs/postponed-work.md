@@ -35,8 +35,8 @@ should cover them all, with the same boot messages, status line, phase lines and
   ends, the run goes on into them.
 
 Not run on the robot, from Section A's proof (#62, [0032](architecture/decisions/0032-prove-section-a-and-stop-on-the-marker-tile.md)):
-the stop on the marker's tile and the way out read from the sonar's three edges, `AProve` and the map A
-save (its time, estimated at 0.22 s, and the LEDs).
+the stop on the marker's tile and the way out read from the sonar's three edges, `AProve` as the proof
+alone, `AExit`'s way back and the map A save's LEDs (its time was 153-199 ms).
 
 ## Decided not to do
 

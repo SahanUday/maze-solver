@@ -44,7 +44,7 @@ static void inSectionA(MissionManager &ms, Part part, bool done)
     ms.marker.tile = 5;
     ms.marker.exitKnown = true;
     ms.marker.exitDir = maze::Dir::West;
-    ms.sectionA.proved = 7;
+    ms.proveA.proved = 7;
 }
 
 // The caller's part: after a tick, if a save is due, make it (the robot is standing still).

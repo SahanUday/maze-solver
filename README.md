@@ -22,8 +22,8 @@ two constants, flash, and place the robot where the first part expects it:
 |---|---|---|---|
 | `AExplore` | `BProve` | The whole course (the competition setting). Today it runs `AExplore`, `AProve`, `AExit`, `Line` and stays in `Line`: the line has no end rule yet (#60), so the Section B parts are never reached. | On the Section A start tile |
 | `AExplore` | `Line` | Section A, out to the line, then the line | On the Section A start tile |
-| `AExplore` | `AExit` | Section A (explore, prove the path), out to the line, then stop | On the Section A start tile |
-| `AExplore` | `AProve` | Section A and its proof, then stop on the marker's tile | On the Section A start tile |
+| `AExplore` | `AExit` | Section A (explore to the marker, prove the path), back to the marker, out to the line, then stop | On the Section A start tile |
+| `AExplore` | `AProve` | Section A and its proof, then stop where the proof ended | On the Section A start tile |
 | `AExplore` | `AExplore` | Explore until the marker, stop on its tile and read the way out | On the Section A start tile |
 | `Line` | `Line` | Follow the line (no end rule yet, #60) | On the line, past the gap |
 | `Line` | `BProve` | The same today. Later it will be the line plus Section B | On the line, past the gap |

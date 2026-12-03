@@ -8,8 +8,9 @@
 //    AExplore  Section A's maze: explore cell by cell until the approach marker is told, stop on
 //    its
 //              tile and tell the way out of it from the three edges
-//    AProve    Section A again: explore the rest, prove the path, return to the marker tile
-//    AExit     the marker tile: turn to the way out, drive over the strip and the gap to the line
+//    AProve    Section A again: prove the path to the marker's tile (Prove.h, as BProve does)
+//    AExit     back to the marker tile, turn to the way out, drive over the strip and the gap
+//              to the line
 //    Line      the line zone: bridge, ramp and bends, by the IR line view
 //    BEntry    Section B's marker tile: off the line, onto the maze floor, a new map origin
 //              (built: it begins the map on the tile and closes the edge behind; driving onto the

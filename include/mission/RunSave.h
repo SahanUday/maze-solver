@@ -5,11 +5,11 @@
 //  The mission does not know about the EEPROM: this watches it after each tick and says a save is
 //  due
 //
-//    - when Section A's last part has ended, the robot standing on the marker's tile: map A with
+//    - when Section A's last part has ended (before AExit), the robot standing still: map A with
 //    the
 //      marker's tile, the way out of it and the proved length, if Section A found a way out in this
 //      run. It first makes both slots of map B unreadable: a fresh map A must never pair with an
-//      old map B (ADR 0032);
+//      old map B (ADR 0032, 0033);
 //    - at the first finish (Section B's finish told: the robot has stopped on the tile, and the
 //      race clock stopped there too, rules p.5): map B with the finish;
 //    - when the proof has ended (BProve done): map B again, with the proved length.
@@ -141,7 +141,7 @@ inline bool runSaveNow(RunSave &rs, const MissionManager &ms)
             marker.tile = ms.marker.tile;
             marker.exitKnown = ms.marker.exitKnown;
             marker.exit = static_cast<uint8_t>(ms.marker.exitDir);
-            marker.proved = ms.sectionA.proved;
+            marker.proved = ms.proveA.proved;
             ok = storeSaveMapA(p, ms.explore.map, marker, &rs.written) && ok;
         } else {
             ok = false;

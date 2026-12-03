@@ -10,8 +10,7 @@
 //  wall seen on the way that cuts the route makes it choose again. A look that records nothing (no
 //  echo either way) is tried `frontTries` times, then the edge is taken as a wall, as the explorer
 //  takes a silent front. With `keepOutOfStart` a look that can be reached only through the start
-//  tile is not driven to: the proof ends unproved. docs/architecture/modules/section_b.md,
-//  section_a.md
+//  tile is not driven to: the proof ends unproved. docs/architecture/modules/prove.md
 // ============================================================================
 
 #pragma once

@@ -38,10 +38,10 @@ constexpr bool SECTION_A_BACK_OUT = true;
 constexpr uint8_t SECTION_A_BACK_OUT_MAX_TILES = UINT8_MAX;
 
 // ---- Section A's proof ------------------------------------------ [DESIGN] --
-// AProve never enters the start tile: the rules (p.5) abort the attempt when the robot re-enters
-// START before the finish, and how an aborted attempt counts toward the three trials is not
-// settled. What then lies only behind the start tile is not explored, and the path to the marker
-// may end unproved (stored as proved length 0). false = it crosses the start tile when it must, and
-// proves everything it can reach.
-// docs/architecture/decisions/0032-prove-section-a-and-stop-on-the-marker-tile.md
+// AProve, and AExit's way back to the marker, never enter the start tile: the rules (p.5) abort the
+// attempt when the robot re-enters START before the finish, and how an aborted attempt counts
+// toward the three trials is not settled. A look that lies only behind the start tile is not made,
+// and the path to the marker may end unproved (stored as proved length 0). false = it crosses the
+// start tile when it must, and proves everything it can reach.
+// docs/architecture/decisions/0032-prove-section-a-and-stop-on-the-marker-tile.md, 0033
 constexpr bool SECTION_A_PROVE_KEEPS_OUT_OF_START = true;

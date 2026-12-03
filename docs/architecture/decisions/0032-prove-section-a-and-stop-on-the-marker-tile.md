@@ -1,6 +1,7 @@
 # 0032: Prove Section A, and stop on the marker's tile
 
-- **Status:** Accepted
+- **Status:** Accepted; `AProve` and the place of the map A save are superseded by
+  [0033](0033-aprove-is-the-proof-and-aexit-goes-back-to-the-marker.md)
 - **Date:** 2026-12-03
 - **Supersedes:** the straight-through hand-over from `AExplore` to `AExit`, and the "without stopping"
   in [0011](0011-leave-the-maze-onto-the-line-without-stopping.md); the `AProve` row of
