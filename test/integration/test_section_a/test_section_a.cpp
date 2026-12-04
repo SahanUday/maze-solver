@@ -600,6 +600,12 @@ static void test_a_kept_map_drives_only_from_the_start_it_was_begun_on()
         }
         TEST_ASSERT_TRUE_MESSAGE(refused > 0, "no wrong heading was told by a side sensor");
     }
+    // The check is for the first reading of a drive only: exploring on after it carries no check.
+    CellExplorer ce;
+    cellExplorerReset(ce);
+    cellExplorerDriveTo(ce, ce.map.pos, true);
+    cellExplorerContinue(ce);
+    TEST_ASSERT_FALSE(ce.checkFirst);
 }
 
 static void test_it_holds_still_once_done()

@@ -205,42 +205,51 @@ inline void observe(CellExplorerT<N> &ce, bool front, bool frontHeard, bool left
     ce.frontHeard = frontHeard;
 }
 
+// What the standing votes of one edge say: whether the sensor answered, and a wall or not.
+inline maze::EdgeHeard edgeHeard(const uint8_t (&votes)[3])
+{
+    bool unreliable = false;
+    maze::EdgeHeard e;
+    e.heard = step_detail::heard(votes);
+    e.wall = step_detail::verdict(votes, unreliable);
+    return e;
+}
+
+// One tick of standing votes on the three edges.
+inline void voteStanding(uint8_t (&front)[3], uint8_t (&left)[3], uint8_t (&right)[3],
+                         const WallView &w)
+{
+    step_detail::vote(front, w.frontValid, w.front);
+    step_detail::vote(left, w.leftValid, w.left);
+    step_detail::vote(right, w.rightValid, w.right);
+}
+
 // Record what the standing votes say.
 template <uint8_t N> inline void observeVotes(CellExplorerT<N> &ce)
 {
-    bool unreliable = false;
-    const bool f = step_detail::verdict(ce.votes[0], unreliable);
-    const bool l = step_detail::verdict(ce.votes[1], unreliable);
-    const bool r = step_detail::verdict(ce.votes[2], unreliable);
-    ce.frontEverHeard = ce.frontEverHeard || step_detail::heard(ce.votes[0]);
+    const maze::EdgeHeard f = edgeHeard(ce.votes[0]);
+    const maze::EdgeHeard l = edgeHeard(ce.votes[1]);
+    const maze::EdgeHeard r = edgeHeard(ce.votes[2]);
+    ce.frontEverHeard = ce.frontEverHeard || f.heard;
     if (ce.peeking) {
         // The edge was turned to the right-hand sensor (the robot turned left): a wall it heard, or
         // an answer from far, or silence from a sensor that is known to work, all say what is
         // there.
         ce.peeking = false;
-        const bool heard = step_detail::heard(ce.votes[2]);
-        if (!(heard && r) && (heard || ce.sideEverHeard)) {
+        if (!(r.heard && r.wall) && (r.heard || ce.sideEverHeard)) {
             ce.peekedOpen =
                 static_cast<uint8_t>(ce.peekedOpen | (1u << static_cast<uint8_t>(ce.peekEdge)));
         }
     }
-    ce.sideEverHeard =
-        ce.sideEverHeard || step_detail::heard(ce.votes[1]) || step_detail::heard(ce.votes[2]);
-    observe(ce, f, step_detail::heard(ce.votes[0]), l, step_detail::heard(ce.votes[1]), r,
-            step_detail::heard(ce.votes[2]));
+    ce.sideEverHeard = ce.sideEverHeard || l.heard || r.heard;
+    observe(ce, f.wall, f.heard, l.wall, l.heard, r.wall, r.heard);
 }
 
-// The standing votes against the map (maze::explorerAgrees). Nothing compared does not agree: a
-// check that compared nothing has not shown the robot is where the map has it.
-template <uint8_t N> inline bool agreesWithMap(const CellExplorerT<N> &ce)
+// The standing votes against the map (maze::explorerAgrees).
+template <uint8_t N> inline maze::Agreement agreementWithMap(const CellExplorerT<N> &ce)
 {
-    maze::EdgeHeard e[3];
-    for (uint8_t i = 0; i < 3; ++i) {
-        bool unreliable = false;
-        e[i].heard = step_detail::heard(ce.votes[i]);
-        e[i].wall = step_detail::verdict(ce.votes[i], unreliable);
-    }
-    return maze::explorerAgrees(ce.map, e[0], e[1], e[2]) == maze::Agreement::Agrees;
+    return maze::explorerAgrees(ce.map, edgeHeard(ce.votes[0]), edgeHeard(ce.votes[1]),
+                                edgeHeard(ce.votes[2]));
 }
 
 template <uint8_t N> inline void observeWalls(CellExplorerT<N> &ce, const CellWalls &w)
@@ -493,6 +502,7 @@ template <uint8_t N> inline void cellExplorerContinue(CellExplorerT<N> &ce)
 {
     cellExplorerClearStop(ce);
     ce.targetMode = false;
+    ce.checkFirst = false;
     cell_explorer_detail::beginSense(ce);
 }
 
@@ -596,9 +606,7 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
 
     switch (ce.phase) {
         case ExplorePhase::Sense: {
-            step_detail::vote(ce.votes[0], pc.walls.frontValid, pc.walls.front);
-            step_detail::vote(ce.votes[1], pc.walls.leftValid, pc.walls.left);
-            step_detail::vote(ce.votes[2], pc.walls.rightValid, pc.walls.right);
+            voteStanding(ce.votes[0], ce.votes[1], ce.votes[2], pc.walls);
             ce.senseMs = static_cast<uint16_t>(ce.senseMs + p.dtMs);
             if (ce.senseMs >= p.senseMs && ce.afterStop) {
                 ce.afterStop = false;
@@ -623,7 +631,9 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
             } else if (ce.senseMs >= p.senseMs) {
                 if (ce.checkFirst) {
                     ce.checkFirst = false;
-                    if (!agreesWithMap(ce)) {
+                    // Nothing compared does not agree: a check that compared nothing has not shown
+                    // the robot is where the map has it.
+                    if (agreementWithMap(ce) != maze::Agreement::Agrees) {
                         ce.fault = MissionFault::MapMismatch;
                         return ExploreStatus::Fault;
                     }

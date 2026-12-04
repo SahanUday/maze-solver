@@ -237,9 +237,9 @@ static void test_a_steady_front_reading_at_rest_is_not_frozen()
     TEST_ASSERT_TRUE(r.out.walls.frontValid);
 }
 
-// Standing still beside a wall, as the robot read it on 2026-12-04: one value held for up to 460 ms
-// at a time (the sensor's 4 mm steps), for seconds. It is a wall the whole time: the start check
-// (#65) reads the tile's walls standing, after the countdown.
+// Standing still beside a wall, one value is held for up to 460 ms at a time (the sensor's 4 mm
+// steps), for seconds. It is a wall the whole time: the start check (#65) reads the tile's walls
+// standing, after the countdown.
 static void test_a_steady_side_reading_at_rest_is_not_frozen()
 {
     Rig r;

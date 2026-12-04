@@ -39,10 +39,8 @@ counts with a threshold and no trigonometry is needed
 - **Frozen side sensor:** judged by travel, not time: a valid side reading that does not change at
   all over `SIDE_FROZEN_MM` (60 mm) of odometer, either way, is a stuck sensor, since driving a real
   one scatters by a few mm. Its valid bit is dropped, so it is neither wall nor open and cannot steer
-  the robot. At rest, and turning in place, nothing freezes: on the robot (2026-12-04) a side wall at
-  128 mm read 128 and 132 mm in turn (the sensor's 4 mm steps), one value for up to 460 ms, and the
-  rule by time (400 ms) dropped real walls while the robot stood, which the start check (#65) reads
-  standing. 60 mm is the 400 ms it was, at the exploring speed.
+  the robot. At rest, and turning in place, nothing freezes: a still robot beside a wall reads the
+  same value for as long as it stands (the start check reads it standing).
 - **Frozen front sensor:** judged by travel too (a still robot against a wall reads the same value
   for ever): an unchanging valid reading over `FRONT_FROZEN_MM` (60 mm) of odometer is frozen, since
   closing on a wall changes it by the distance covered.
@@ -74,5 +72,4 @@ under 1%). The incline (against the bench level `IMU_ACCEL_FORWARD_LEVEL_COUNTS`
 `RAMP_INCLINE_COUNTS`) and the line view ran in the Section A run at the mid-evaluation (tag
 `v0.1-section-a`). The level capture is not called by the firmware. The side frozen rule by travel
 was checked on the robot (bench firmware, 2026-12-04): standing still for 10 s and more beside walls
-at 131-142 mm and open sides at 373-1141 mm, every side reading was kept on every tick, where the
-rule by time had dropped them.
+at 131-142 mm and open sides at 373-1141 mm, every side reading was kept on every tick.

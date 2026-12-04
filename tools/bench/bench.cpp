@@ -793,18 +793,14 @@ void checkBegin(bool keep)
 // One side's votes: present, open, no echo; and what they say.
 void checkPrintSide(const __FlashStringHelper *name, const uint8_t (&v)[3])
 {
-    bool unreliable = false;
+    const maze::EdgeHeard e = cell_explorer_detail::edgeHeard(v);
     Serial.print(F("check,"));
     Serial.print(name);
     printCsv(v[0]);
     printCsv(v[1]);
     printCsv(v[2]);
     Serial.print(',');
-    if (!step_detail::heard(v)) {
-        Serial.println(F("not heard"));
-    } else {
-        Serial.println(step_detail::verdict(v, unreliable) ? F("WALL") : F("open"));
-    }
+    Serial.println(!e.heard ? F("not heard") : (e.wall ? F("WALL") : F("open")));
 }
 
 void checkFinish()
@@ -820,13 +816,8 @@ void checkFinish()
         Serial.println(F("# kept as the start tile. Now move the robot, put it back, then cc"));
         return;
     }
-    maze::EdgeHeard e[3];
-    for (uint8_t i = 0; i < 3; ++i) {
-        bool unreliable = false;
-        e[i].heard = step_detail::heard(g_check.votes[i]);
-        e[i].wall = step_detail::verdict(g_check.votes[i], unreliable);
-    }
-    switch (maze::explorerAgrees(g_check.map, e[0], e[1], e[2])) {
+    const maze::Agreement a = cell_explorer_detail::agreementWithMap(g_check);
+    switch (a) {
         case maze::Agreement::Agrees:
             Serial.println(F("result,AGREES"));
             break;
@@ -837,16 +828,14 @@ void checkFinish()
             Serial.println(F("result,NOTHING COMPARED"));
             break;
     }
-    Serial.println(cell_explorer_detail::agreesWithMap(g_check)
-                       ? F("# a speed run would drive from here")
-                       : F("# a speed run would stop here: MapMismatch"));
+    Serial.println(a == maze::Agreement::Agrees ? F("# a speed run would drive from here")
+                                                : F("# a speed run would stop here: MapMismatch"));
 }
 
 void checkTick()
 {
-    step_detail::vote(g_check.votes[0], g_per.walls.frontValid, g_per.walls.front);
-    step_detail::vote(g_check.votes[1], g_per.walls.leftValid, g_per.walls.left);
-    step_detail::vote(g_check.votes[2], g_per.walls.rightValid, g_per.walls.right);
+    cell_explorer_detail::voteStanding(g_check.votes[0], g_check.votes[1], g_check.votes[2],
+                                       g_per.walls);
     g_check.senseMs = static_cast<uint16_t>(g_check.senseMs + CONTROL_LOOP_PERIOD_MS);
     if (g_check.senseMs >= SECTION_A_SENSE_MS) {
         checkFinish();
