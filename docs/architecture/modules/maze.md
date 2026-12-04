@@ -34,7 +34,7 @@ where the maze can lie in the map in `lib/maze/Placement.h`. Decisions:
 - `explorerProof(e, from, goal)` (`Proof.h`) - is the best known path from `from` to `goal` the
   shortest it can be? `Proved` with its length; `NotYet` with the cell and direction of the first
   unchecked edge on the best possible path (and that path's length); `NoRoute`; or `NoPlacement` (no
-  maze fits the tiles visited). It uses the planner's scratch and stores nothing.
+  maze fits the tiles visited and the checked edges). It uses the planner's scratch and stores nothing.
 - `explorerRoute(e, from, goal, step, mustAvoidStart)` (`Proof.h`) - the first step of the shortest path
   from `from` to `goal` over checked edges, keeping out of the start tile when another way exists (never
   through it with `mustAvoidStart`). `false` when there is none or `from` is the goal. The explorer's drive-to-tile mode uses it.

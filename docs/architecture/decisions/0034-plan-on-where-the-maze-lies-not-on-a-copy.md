@@ -1,4 +1,4 @@
-# 0034: Prove inside the maze's possible placements, not on a folded copy
+# 0034: Plan on where the maze lies, not on a copy
 
 - **Status:** Accepted
 - **Date:** 2026-12-04
@@ -36,8 +36,9 @@ start and finish tiles.
 `explorerProof` floods the closed map once over the whole map (`K`: the checked edges are inside the
 maze whatever the placement) and the open map once per allowed placement, inside its window (`L`
 is the shortest of them). The maze that is there is one of the placements and its open map contains the
-true maze, so `L <= true length <= K`, and `K == L` still proves the path. With no allowed placement
-the tiles cannot lie in one maze: `ProofStatus::NoPlacement`, and the proof ends unproved.
+true maze, so `L <= true length <= K`, and `K == L` still proves the path. With no allowed placement,
+or a checked path shorter than every open one (it leaves each window), the map fits no maze:
+`ProofStatus::NoPlacement`, and the proof ends unproved.
 
 ## Consequences
 
@@ -47,9 +48,8 @@ the tiles cannot lie in one maze: `ProofStatus::NoPlacement`, and the proof ends
   through tiles outside the maze when it has no closed edge (Section B placed alone).
 - The proof makes up to one open flood per placement: 1 to 72 in Section B (about 2 on average in a
   host experiment), 1 to 12 in Section A, against one before. Not timed on the AVR.
-- The time planner (#76) runs on one N x N window at a time (324 states in Section B, 64 in Section A)
-  whatever the map's size.
-- Host experiment (scratch, not in the repo; perfect sensing, random mazes): looks fell by 5 to 9 %
+- Host experiment (scratch, not in the repo, so not reproducible from it; perfect sensing, random
+  mazes): looks fell by 5 to 9 %
   and the looks at the maze's outer wall from 0.27 and 0.57 per Section B maze to 0.02 and 0.04, for
   tile count and time. The gain is small; the bound on the planner's memory is the reason.
 

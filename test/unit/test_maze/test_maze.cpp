@@ -794,6 +794,31 @@ static void test_the_proof_never_goes_through_a_tile_outside_the_maze()
     const uint8_t goal = static_cast<uint8_t>(start - 2 * kSide);
     TEST_ASSERT_EQUAL(static_cast<int>(ProofStatus::NoRoute),
                       static_cast<int>(explorerProof(e, start, goal).status));
+    // Stray "open" readings make a checked path round through column 4: no maze holds the map.
+    markOpen(e, start, Dir::East);
+    markOpen(e, static_cast<uint8_t>(start + 1), Dir::North);
+    markOpen(e, static_cast<uint8_t>(start + 1 - kSide), Dir::North);
+    markOpen(e, static_cast<uint8_t>(start + 1 - 2 * kSide), Dir::West);
+    TEST_ASSERT_EQUAL(static_cast<int>(ProofStatus::NoPlacement),
+                      static_cast<int>(explorerProof(e, start, goal).status));
+}
+
+// The best way round inside the maze is longer than the one through the column beyond it, and the
+// look is named on the first.
+static void test_the_edge_to_look_at_is_on_the_best_path_inside_the_maze()
+{
+    Explorer e;
+    explorerInit(e);
+    const uint8_t start = kStartCell;
+    markWall(e, start, Dir::North);
+    markWall(e, static_cast<uint8_t>(start - 1), Dir::North);
+    markVisited(e, static_cast<uint8_t>(start - 3)); // the maze spans columns 0 to 3
+    const uint8_t goal = static_cast<uint8_t>(start - kSide);
+    const Proof p = explorerProof(e, start, goal);
+    TEST_ASSERT_EQUAL(static_cast<int>(ProofStatus::NotYet), static_cast<int>(p.status));
+    TEST_ASSERT_EQUAL_UINT16(5, p.length); // west, west, north, east, east; east of the start is 3
+    TEST_ASSERT_EQUAL_UINT8(start, p.lookTile);
+    TEST_ASSERT_EQUAL(static_cast<int>(Dir::West), static_cast<int>(p.lookDir));
 }
 
 void tearDown(void)
@@ -831,5 +856,6 @@ int main()
     RUN_TEST(test_the_proof_finds_the_true_shortest_path_on_random_mazes);
     RUN_TEST(test_placements_are_the_offsets_that_hold_every_tile_the_robot_has_been_on);
     RUN_TEST(test_the_proof_never_goes_through_a_tile_outside_the_maze);
+    RUN_TEST(test_the_edge_to_look_at_is_on_the_best_path_inside_the_maze);
     return UNITY_END();
 }

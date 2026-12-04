@@ -24,7 +24,7 @@ namespace maze
 {
 
 enum class ProofStatus : uint8_t {
-    NoPlacement, // the tiles the robot has been on do not fit in one maze: the map is wrong
+    NoPlacement, // the tiles visited and the checked edges fit in no maze: the map is wrong
     NoRoute,     // no path, even with every unchecked edge open
     Proved,      // `length` is the shortest path
     NotYet,      // an unchecked edge could make it shorter: look at `lookDir` from `lookTile`
@@ -44,7 +44,7 @@ constexpr uint16_t kNoPath = 0xFFFF;
 
 // Steps from `from` to `goal` by breadth-first search inside `win`, or kNoPath. `closed`: only
 // checked edges pass. `avoidStart`: the start tile does not. Leaves the direction each reached cell
-// was entered by in `e.seen`.
+// was entered by in `e.seen` (of the last call).
 template <uint8_t N>
 inline uint16_t flood(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
                       typename ExplorerT<N>::Index goal, bool closed, const Window &win,
@@ -116,7 +116,11 @@ inline Proof explorerProof(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
             }
         }
     }
-    if (best == detail::kNoPath) {
+    if (best == detail::kNoPath && known == detail::kNoPath) {
+        return p; // NoRoute
+    }
+    if (known < best) { // a checked path leaves every placement: no maze holds the map
+        p.status = ProofStatus::NoPlacement;
         return p;
     }
     p.length = best;
