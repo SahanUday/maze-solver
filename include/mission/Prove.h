@@ -26,7 +26,7 @@
 
 enum class ProveStatus : uint8_t {
     Running,
-    Done,  // proved, or ended unproved (`proved` stays 0)
+    Done,  // proved, or ended unproved (`proved` stays 0): out of reach, or the map fits no maze
     Fault, // `fault` says why
 };
 
@@ -55,6 +55,9 @@ inline ProveStatus proveStep(ProveT<N> &pr, CellExplorerT<N> &ce, const CellExpl
     switch (pr.step) {
         case ProveStep::Check: {
             const maze::Proof proof = maze::explorerProof(ce.map, Map::kStart, goal);
+            if (proof.status == maze::ProofStatus::NoPlacement) {
+                return ProveStatus::Done; // the map fits no maze: nothing is claimed
+            }
             if (proof.status == maze::ProofStatus::NoRoute) {
                 pr.fault = MissionFault::NoRoute;
                 return ProveStatus::Fault;

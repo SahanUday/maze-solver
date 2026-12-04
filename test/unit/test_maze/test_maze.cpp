@@ -22,6 +22,7 @@
 #include <unity.h>
 
 #include "Maze.h"
+#include "Placement.h"
 #include "Proof.h"
 #include "spec/fixed/Rules.h"
 #include "../../support/MazeGen.h"
@@ -661,6 +662,10 @@ template <uint8_t N> static void proveRandomMazes(uint32_t firstSeed, uint32_t l
             E::kStart + (goal / N - row0) * E::kSide + (goal % N - col0));
         bool proved = false;
         for (uint16_t looks = 0; looks < 4 * E::kCells && !proved; ++looks) {
+            const Placements pl = explorerPlacements(e, goalCell);
+            TEST_ASSERT_TRUE_MESSAGE(((pl.cols >> (N - 1 - col0)) & 1) != 0 &&
+                                         ((pl.rows >> (N - 1 - row0)) & 1) != 0,
+                                     "the maze that is there was ruled out");
             const Proof p = explorerProof(e, E::kStart, goalCell);
             TEST_ASSERT_NOT_EQUAL(static_cast<int>(ProofStatus::NoRoute),
                                   static_cast<int>(p.status));
@@ -672,6 +677,7 @@ template <uint8_t N> static void proveRandomMazes(uint32_t firstSeed, uint32_t l
                 continue;
             }
             TEST_ASSERT_BITS_LOW(checkedBit(p.lookDir), e.cell[p.lookTile]); // a new edge
+            markVisited(e, static_cast<typename E::Index>(p.lookTile));      // the robot goes there
             const int r = row0 + p.lookTile / E::kSide - E::kSide / 2;
             const int c = col0 + p.lookTile % E::kSide - E::kSide / 2;
             if ((m.wall[r * N + c] & wallBit(p.lookDir)) != 0) {
@@ -688,6 +694,106 @@ static void test_the_proof_finds_the_true_shortest_path_on_random_mazes()
 {
     proveRandomMazes<SECTION_A_SIZE_TILES>(1, 20);
     proveRandomMazes<SECTION_B_SIZE_TILES>(1, 3);
+}
+
+// ---- Where the maze lies ---------------------------------------------------------------
+// Placements against a brute force over every offset from -N to 2N: a window holds the maze if it
+// contains every tile the robot has been on. Evidence is made inside a random true window, and a
+// tenth of the cases add a visited tile anywhere (a contradiction, often). Open edges are marked
+// at random and must change nothing.
+template <uint8_t N> static void placementsMatchBruteForce(uint32_t cases)
+{
+    using E = ExplorerT<N>;
+    using Index = typename E::Index;
+    uint32_t rng = 99u + N;
+    for (uint32_t i = 0; i < cases; ++i) {
+        const int col0 = static_cast<int>(nextRandom(rng) % N);
+        const int row0 = static_cast<int>(nextRandom(rng) % N);
+        E e;
+        explorerInit(e);
+        auto inside = [&]() {
+            return static_cast<Index>((row0 + nextRandom(rng) % N) * E::kSide + col0 +
+                                      nextRandom(rng) % N);
+        };
+        for (int k = static_cast<int>(nextRandom(rng) % 12); k > 0; --k) {
+            markVisited(e, inside());
+        }
+        e.pos = inside();
+        const Index goal = inside();
+        if (i % 10 == 0) {
+            markVisited(e, static_cast<Index>(nextRandom(rng) % E::kCells));
+        }
+        for (int k = static_cast<int>(nextRandom(rng) % 20); k > 0; --k) {
+            markOpen(e, static_cast<Index>(nextRandom(rng) % E::kCells),
+                     static_cast<Dir>(nextRandom(rng) & 3));
+        }
+        const Placements pl = explorerPlacements(e, goal);
+        for (int c = -N; c <= 2 * N; ++c) {
+            for (int r = -N; r <= 2 * N; ++r) {
+                bool holds = true;
+                for (uint16_t t = 0; t < E::kCells; ++t) {
+                    const bool been = t == E::kStart || t == e.pos || t == goal ||
+                                      explorerVisited(e, static_cast<Index>(t));
+                    const int tc = t % E::kSide;
+                    const int tr = t / E::kSide;
+                    holds = holds && (!been || (tc >= c && tc < c + N && tr >= r && tr < r + N));
+                }
+                const bool offered = c >= 0 && c < N && r >= 0 && r < N &&
+                                     ((pl.cols >> c) & 1) != 0 && ((pl.rows >> r) & 1) != 0;
+                TEST_ASSERT_EQUAL_MESSAGE(holds, offered, "placement differs from the brute force");
+            }
+        }
+        if (i % 10 != 0) {
+            TEST_ASSERT_TRUE_MESSAGE(((pl.cols >> col0) & 1) != 0 && ((pl.rows >> row0) & 1) != 0,
+                                     "the maze that is there was ruled out");
+        }
+    }
+}
+
+static void test_placements_are_the_offsets_that_hold_every_tile_the_robot_has_been_on()
+{
+    placementsMatchBruteForce<SECTION_A_SIZE_TILES>(300);
+    placementsMatchBruteForce<SECTION_B_SIZE_TILES>(100);
+
+    Explorer e; // 4x4 in 7x7: the start is row 3, column 3
+    explorerInit(e);
+    const uint8_t start = kStartCell;
+    Placements pl = explorerPlacements(e, start);
+    TEST_ASSERT_EQUAL_UINT16(0xF, pl.cols);
+    TEST_ASSERT_EQUAL_UINT16(0xF, pl.rows);
+    // The goal is stopped on, never visited, and still inside: three columns east of the start.
+    pl = explorerPlacements(e, static_cast<uint8_t>(start + 3));
+    TEST_ASSERT_EQUAL_UINT16(0x8, pl.cols);
+    TEST_ASSERT_EQUAL_UINT16(0xF, pl.rows);
+    // Four columns visited: the maze is exactly there.
+    markVisited(e, static_cast<uint8_t>(start - 3));
+    pl = explorerPlacements(e, start);
+    TEST_ASSERT_EQUAL_UINT16(0x1, pl.cols);
+    // An edge heard open beyond it moves nothing.
+    markOpen(e, start, Dir::East);
+    markOpen(e, static_cast<uint8_t>(start + 3), Dir::East);
+    TEST_ASSERT_EQUAL_UINT16(0x1, explorerPlacements(e, start).cols);
+    // Seven columns visited do not fit in a 4-wide maze.
+    markVisited(e, static_cast<uint8_t>(start + 3));
+    TEST_ASSERT_FALSE(explorerPlacements(e, start).any());
+    TEST_ASSERT_EQUAL(static_cast<int>(ProofStatus::NoPlacement),
+                      static_cast<int>(explorerProof(e, start, start).status));
+}
+
+// The start is walled in on three sides and the way on is east, but the visited tiles say the maze
+// ends in the start's column: a path through the column beyond is not a path.
+static void test_the_proof_never_goes_through_a_tile_outside_the_maze()
+{
+    Explorer e;
+    explorerInit(e);
+    const uint8_t start = kStartCell;
+    for (const Dir d : {Dir::North, Dir::West, Dir::South}) {
+        markWall(e, start, d);
+    }
+    markVisited(e, static_cast<uint8_t>(start - 3)); // column 0: the maze spans columns 0 to 3
+    const uint8_t goal = static_cast<uint8_t>(start - 2 * kSide);
+    TEST_ASSERT_EQUAL(static_cast<int>(ProofStatus::NoRoute),
+                      static_cast<int>(explorerProof(e, start, goal).status));
 }
 
 void tearDown(void)
@@ -723,5 +829,7 @@ int main()
     RUN_TEST(test_the_section_b_map_plans_a_path_longer_than_62_tiles);
     RUN_TEST(test_the_proof_names_the_first_unchecked_edge_until_nothing_can_be_shorter);
     RUN_TEST(test_the_proof_finds_the_true_shortest_path_on_random_mazes);
+    RUN_TEST(test_placements_are_the_offsets_that_hold_every_tile_the_robot_has_been_on);
+    RUN_TEST(test_the_proof_never_goes_through_a_tile_outside_the_maze);
     return UNITY_END();
 }

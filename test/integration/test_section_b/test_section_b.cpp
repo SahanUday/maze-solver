@@ -202,8 +202,8 @@ static void test_it_proves_the_shortest_path_from_every_entry()
 // The robot placed on a tile of Section B with no entry before it, facing the finish tile one step
 // away: BExplore begins the map where it stands and finds the finish. Without BEntry the map has no
 // closed edge, so the explorer cannot tell the bridge's opening from the maze's: from a start that
-// leads elsewhere first it can drive out through it before the finish is found. The 9x9 fold (#75)
-// is what bounds that; this test does not claim more than the near start.
+// leads elsewhere first it can drive out through it before the finish is found; this test does not
+// claim more than the near start.
 static void test_it_explores_on_its_own_from_a_tile_facing_the_finish()
 {
     for (const uint32_t seed : {1u, 2u, 3u}) {

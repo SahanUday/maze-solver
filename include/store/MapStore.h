@@ -14,10 +14,9 @@
 //
 //  Each block is its payload then a CRC-16 of it, and the CRC begins with the block's format
 //  version and its id: a block written in another format, or copied to another address, is refused
-//  like a damaged one, and a change to one block's format costs only that block (map B's at the
-//  fold, #75, keeps the calibration). The header's version says where the blocks are. Every value
-//  is written byte by byte, low byte first: never a struct copied whole, whose padding differs
-//  between the AVR and the host.
+//  like a damaged one, and a change to one block's format costs only that block. The header's
+//  version says where the blocks are. Every value is written byte by byte, low byte first: never a
+//  struct copied whole, whose padding differs between the AVR and the host.
 //
 //    storeCheck()       which blocks are good
 //    storeRead*()       a block back into the robot's own types, if it is good

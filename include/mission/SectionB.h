@@ -56,7 +56,7 @@ struct SectionB : ProveT<SECTION_B_SIZE_TILES> {
 // tile through the bridge's opening, the edge behind it, which is no way into the maze. Marked a
 // wall, so that the explorer never takes the tiles outside the maze for unvisited tiles to reach
 // (the proof would otherwise drive out onto the board to look at an edge there). Without it, a
-// robot placed on a tile has no way to tell the maze's edge: the fold of the map (#75) bounds that.
+// robot placed on a tile has no way to tell the maze's edge.
 inline void sectionBEnter(SectionB &sb, CellExplorerB &ce, const MotionFeedback &fb,
                           bool closeBehind)
 {
