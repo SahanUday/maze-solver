@@ -70,7 +70,7 @@ runs on the host the proofs and their lengths are the same and the looks 386 aga
   map), and that a closed route that leaves every placement is `NoPlacement` only when none lies in one. One host run (a step that jammed in the simulated arena) ended differently,
   and the test that allowed one jam in eight exempts that run.
 - `+1.2 KB` of RAM (the search's costs and parents: 972 B for the 9x9, 192 B for the 4x4); static RAM
-  is 5,053 B of 8,192 B, 61 %, over the soft 60 % threshold of the RAM check.
+  is 5,045 B of 8,192 B, 61 %, over the soft 60 % threshold of the RAM check.
 - Host cost, as the number of label updates in one call: 4,500 to 6,200 on average and 11,000 at most
   on half-explored 9x9 maps (about two searches); 69,000 on an empty map (31 searches, the worst case).
   Not timed on the AVR: a call may take more than one 10 ms tick (#54).
