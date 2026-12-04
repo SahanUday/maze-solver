@@ -12,9 +12,8 @@
 //    AExit     back to the marker tile, turn to the way out, drive over the strip and the gap
 //              to the line
 //    Line      the line zone: bridge, ramp and bends, by the IR line view
-//    BEntry    Section B's marker tile: off the line, onto the maze floor, a new map origin
-//              (built: it begins the map on the tile and closes the edge behind; driving onto the
-//              floor is #60)
+//    BEntry    Section B's marker tile: off the line, on to the tile's centre (BridgeEntry.h),
+//              a new map origin with the edge behind closed
 //    BExplore  Section B's maze: explore until the finish is told
 //    BProve    after the finish: prove the shortest path (built). The maps are saved at the finish
 //              and after the proof, outside the parts, with the robot standing still (RunSave.h)

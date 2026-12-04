@@ -11,8 +11,10 @@ namespace world
 {
 
 enum class Gap : uint8_t {
-    Air, // nothing under the array
-    Dark // something dark under it, as the first real course read
+    Air,  // nothing under the array
+    Dark, // something dark under it, as the first real course read
+    None  // no gap: the board meets the tile's edge and runs down a ramp, as on the team's arena
+          // (photos, 2026-12-04)
 };
 
 // ---- Section A ---------------------------------------------------------------------------------
@@ -38,7 +40,8 @@ inline float edgeShift(const Arena &a, int i, int j, int side)
 }
 
 // Marker A on tile (markerI, markerJ), the way out through its `exitDir` side: the strip, the gap,
-// the white board with its line, and the ramp. They start at the tile's edge, wherever it is.
+// the white board with its line, and the ramp (or, with Gap::None, the board from the tile's edge
+// and its ramp down). They start at the tile's edge, wherever it is.
 inline Floor bridgeOutFloor(const Arena &a, int markerI, int markerJ, int exitDir,
                             Gap gap = Gap::Dark)
 {
@@ -50,15 +53,20 @@ inline Floor bridgeOutFloor(const Arena &a, int markerI, int markerJ, int exitDi
     const float box = MARKER_A_BOX_MM / 2;
     f.addSquare({0.0f, 0.0f}, box + MARKER_A_FRAME_MM, Surface::Marker);
     f.addSquare({0.0f, 0.0f}, box, Surface::MazeFloor);
-    f.addBand(BRIDGE_OUT_GAP_FROM_MM + e, BRIDGE_OUT_GAP_TO_MM + e,
-              gap == Gap::Dark ? Surface::GapDark : Surface::Air);
-    f.addBand(BRIDGE_OUT_BOARD_FROM_MM + e, FAR_MM, Surface::Board);
-    const Point line[] = {{BRIDGE_OUT_BOARD_FROM_MM + e, 0.0f},
+    // Without a gap the board starts at the tile's edge and its ramp runs down (nose-down).
+    const bool butted = gap == Gap::None;
+    const float board = (butted ? BRIDGE_OUT_STRIP_FROM_MM : BRIDGE_OUT_BOARD_FROM_MM) + e;
+    if (!butted) {
+        f.addBand(BRIDGE_OUT_GAP_FROM_MM + e, BRIDGE_OUT_GAP_TO_MM + e,
+                  gap == Gap::Dark ? Surface::GapDark : Surface::Air);
+    }
+    f.addBand(board, FAR_MM, Surface::Board);
+    const Point line[] = {{board, 0.0f},
                           {BRIDGE_OUT_STRAIGHT_TO_MM + e, 0.0f},
                           {BRIDGE_OUT_STRAIGHT_TO_MM + e, BRIDGE_OUT_BAR_MM}};
     f.addLine(line, BRIDGE_OUT_LINE_WIDTH_MM);
-    f.addRamp(BRIDGE_OUT_BOARD_FROM_MM + e, BRIDGE_OUT_BOARD_FROM_MM + e + model::RAMP_LENGTH_MM,
-              model::RAMP_SLOPE_DEG);
+    f.addRamp(board, board + model::RAMP_LENGTH_MM,
+              butted ? -model::RAMP_SLOPE_DEG : model::RAMP_SLOPE_DEG);
     return f;
 }
 
@@ -94,11 +102,14 @@ struct Entry {
 // The two sides of each corner tile that face out of the arena.
 constexpr int CORNER_OUTER_SIDES[4][2] = {{2, 3}, {0, 3}, {0, 1}, {2, 1}};
 
-// The line from its far end to the entry tile, in the floor's frame: layout, not measured.
-constexpr Point BRIDGE_IN_LINE[] = {{2300.0f, 0.0f},   {1500.0f, 0.0f},
-                                    {1250.0f, 250.0f}, {900.0f, 250.0f},
-                                    {650.0f, 0.0f},    {model::BRIDGE_IN_BOARD_END_MM, 0.0f}};
-constexpr float BRIDGE_IN_CREST_MM = 1900.0f; // the ramp's top
+// The line from its far end to the entry tile, in the floor's frame, shaped like the team's board
+// (photos, 2026-12-04), not measured: a straight, two sharp right-angle corners, an S-bend, and the
+// straight up the ramp onto the entry tile.
+constexpr Point BRIDGE_IN_LINE[] = {
+    {3400.0f, 0.0f},    {2700.0f, 0.0f},    {2700.0f, -450.0f},
+    {1900.0f, -450.0f}, {1750.0f, -480.0f}, {1600.0f, -440.0f},
+    {1500.0f, -320.0f}, {1420.0f, -170.0f}, {1300.0f, -60.0f},
+    {1120.0f, -10.0f},  {900.0f, 0.0f},     {model::BRIDGE_IN_BOARD_END_MM, 0.0f}};
 
 // A maze tile's side as the world numbers it, for each maze::Dir.
 constexpr int WORLD_SIDE[4] = {1, 0, 3, 2};
@@ -150,7 +161,9 @@ inline int farthestTile(const mazegen::RandomMaze &m, int from)
 }
 
 // The maze behind the board, marker B on its entry tile, and a white finish tile (the farthest
-// from the entry, its white FINISH_WHITE_MM square) the robot sees only on it.
+// from the entry, its white FINISH_WHITE_MM square) the robot sees only on it. As on the team's
+// arena (photos, 2026-12-04), the board climbs a ramp whose top meets the entry tile's edge: the
+// robot is still nose-up when the array reaches the maze floor.
 inline void bridgeIn(World &w, const Entry &e)
 {
     const int n = e.size;
@@ -179,9 +192,8 @@ inline void bridgeIn(World &w, const Entry &e)
     f.addSquare({0.0f, 0.0f}, box, Surface::MazeFloor);
     f.addBand(model::BRIDGE_IN_BOARD_END_MM + edgeShift(a, ei, ej, out), FAR_MM, Surface::Board);
     f.addLine(BRIDGE_IN_LINE, BRIDGE_IN_LINE_WIDTH_MM);
-    f.addRamp(BRIDGE_IN_CREST_MM, BRIDGE_IN_CREST_MM + model::RAMP_LENGTH_MM,
-              model::RAMP_SLOPE_DEG);
-    f.addBand(BRIDGE_IN_CREST_MM - model::CREST_AIR_MM, BRIDGE_IN_CREST_MM, Surface::Air);
+    const float boardEnd = model::BRIDGE_IN_BOARD_END_MM + edgeShift(a, ei, ej, out);
+    f.addRamp(boardEnd, boardEnd + model::RAMP_LENGTH_MM, model::RAMP_SLOPE_DEG);
     w.floor = f;
 }
 

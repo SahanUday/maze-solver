@@ -39,6 +39,13 @@ struct Perception {
         false; // the run has begun; set by the run loop, not derived from RobotState
 };
 
+// The IR array's sensing line on the odometer: the floor patterns are lengths along its path, and a
+// point it has crossed is where the axle stands once the odometer reaches it.
+inline float arrayPosMm(const MotionFeedback &fb)
+{
+    return fb.distMm + IR_ARRAY_FORWARD_OFFSET_MM;
+}
+
 // The defaults are the values in the spec/ headers.
 struct PerceiveParams {
     float mmPerCount = MM_PER_ENCODER_COUNT;

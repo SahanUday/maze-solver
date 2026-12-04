@@ -33,8 +33,9 @@ the start-relative 17x17 map of [0014](../decisions/0014-explore-section-b-in-a-
 
 ## How it works
 
-**BEntry** begins the map with the edge behind the robot closed, and ends at once. It does not move: how the
-robot gets from the line onto the tile is #60.
+**BEntry** begins the map with the edge behind the robot closed. Coming from the line it first drives on
+to the entry tile's centre ([bridge_entry](bridge_entry.md),
+[0037](../decisions/0037-end-the-line-on-section-b-floor.md)); placed on the tile it ends at once.
 
 **BExplore** is `cellExplorerStep`. While it steps, each tick it asks the finish source; when it says
 "finish" the explorer is asked to stop on the tile it is heading for, as the marker is in Section A. The

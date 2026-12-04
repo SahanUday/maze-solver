@@ -4,7 +4,8 @@
 //
 //  The line view (LineView.h) says where the line is; this steers on it: the line error becomes a
 //  heading offset from the CURRENT heading, so bends are followed. A line that is lost is searched
-//  for by turning toward the side it was last seen on.
+//  for by turning toward the side it was last seen on. The line is over either on white floor (it
+//  has been gone that far) or where the board ends onto Section B's black maze floor (OnFloor).
 //  docs/architecture/modules/line_follow.md
 // ============================================================================
 
@@ -14,6 +15,7 @@
 
 #include "core/MathUtil.h"
 #include "motion/Heading.h"
+#include "sense/FloorPattern.h"
 #include "sense/LineView.h"
 #include "motion/MotionProfile.h"
 #include "motion/MotionTypes.h"
@@ -36,6 +38,13 @@ struct LineParams {
     // Above this nose-up slope (accel counts, Tilt.h) the array may be lifted off the floor, and an
     // all-white view is ignored; 0 = never.
     int16_t rampInclineCounts = 0;
+    // The board ends onto Section B's black maze floor (ADR 0037). After the line has been seen,
+    // black (not air) for `floorBlackMm` puts the robot off the board, unless the line comes back.
+    // Off the board, the next white (the marker's frame) or black running on to `floorLongMm` is
+    // the floor: OnFloor. 0 = never. A break in the black shorter than `floorGlitchMm` is bridged.
+    float floorBlackMm = 0.0f;
+    float floorLongMm = 0.0f;
+    float floorGlitchMm = 0.0f;
 };
 
 enum class LineStatus : uint8_t {
@@ -43,10 +52,11 @@ enum class LineStatus : uint8_t {
     Searching, // line lost, turning toward the side it was last seen on
     Ended,     // gone for endLostMm and the robot has stopped
     Lost,      // searched for lostTimeoutMs without finding it
+    OnFloor,   // off the board onto the maze floor, still rolling on along the last heading
 };
 
 struct LineFollow {
-    enum class Mode : uint8_t { Follow, Search, Ended, Lost };
+    enum class Mode : uint8_t { Follow, Search, Ended, Lost, OnFloor };
     Mode mode = Mode::Follow;
     float refSpeedMmS = 0.0f;
     float holdHeadingDeg = 0.0f; // last heading with the line in view
@@ -57,6 +67,13 @@ struct LineFollow {
     float lostRunMm = 0.0f; // travelled over white floor since the line was last seen
     float lastDistMm = 0.0f;
     uint16_t lostMs = 0;
+    // Black floor under the array since the line was last seen (FloorPattern.h). `offBoard` once it
+    // reached floorBlackMm, with the axle's odometer where it began: the array was then over the
+    // board's end.
+    FloorRun floorRun;
+    float floorRunMm = 0.0f;
+    float floorFromMm = 0.0f;
+    bool offBoard = false;
     bool fresh = true;
 };
 
@@ -74,9 +91,31 @@ inline void lineFollowBegin(LineFollow &lf, const MotionFeedback &fb, bool alrea
     lf.sawLine = alreadyOnLine;
 }
 
+namespace line_follow_detail
+{
+
+// Black floor under the array since the line, counted from where it began. Air, the line or white
+// ends it: the floor past the board's end is not air. The slope is not asked: the ramp up into
+// Section B ends on the entry tile, so the robot is still nose-up when the array reaches the floor.
+inline void floorRun(LineFollow &lf, const LineParams &p, FloorClass floor, float distMm)
+{
+    lf.floorRunMm =
+        lf.sawLine ? floorRunStep(lf.floorRun, FloorClass::Black, floor, distMm, p.floorGlitchMm)
+                   : 0.0f;
+    if (lf.floorRunMm <= 0.0f) {
+        lf.offBoard = false;
+    } else if (!lf.offBoard && lf.floorRunMm >= p.floorBlackMm) {
+        lf.offBoard = true;
+        lf.floorFromMm = lf.floorRun.startMm;
+    }
+}
+
+} // namespace line_follow_detail
+
+// One tick. `floor` tells black floor from air (sense/FloorPattern.h).
 inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const MotionFeedback &fb,
-                                 const LineView &lv, int16_t inclineCounts, uint16_t dtMs,
-                                 MotionTarget &out)
+                                 const LineView &lv, FloorClass floor, int16_t inclineCounts,
+                                 uint16_t dtMs, MotionTarget &out)
 {
     const float dtS = static_cast<float>(dtMs) / 1000.0f;
     const bool onRamp = p.rampInclineCounts > 0 && inclineCounts > p.rampInclineCounts;
@@ -84,17 +123,26 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
     lf.lastDistMm = fb.distMm;
 
     if (lf.mode == LineFollow::Mode::Follow || lf.mode == LineFollow::Mode::Search) {
+        const bool floorEnd = p.floorBlackMm > 0.0f;
+        if (floorEnd) {
+            line_follow_detail::floorRun(lf, p, floor, fb.distMm);
+        }
         if (lv.onLine) {
             lf.mode = LineFollow::Mode::Follow;
             lf.sawLine = true;
             lf.lostRunMm = 0.0f;
             lf.lostMs = 0;
+        } else if (floorEnd && lf.offBoard && lv.allWhite) {
+            lf.mode = LineFollow::Mode::OnFloor; // the marker's frame, past the floor's edge
         } else if (lv.allBlack || !lv.valid) {
             // Black under the whole array: a lifted array at the ramp's crest, or bare dark floor.
             // Neither is "the line is gone": carry on along the last heading.
             lf.mode = LineFollow::Mode::Follow;
             lf.lostRunMm = 0.0f;
             lf.lostMs = 0;
+            if (floorEnd && p.floorLongMm > 0.0f && lf.floorRunMm >= p.floorLongMm) {
+                lf.mode = LineFollow::Mode::OnFloor;
+            }
         } else if (lv.allWhite && !onRamp) {
             lf.mode = LineFollow::Mode::Search;
             lf.lostRunMm += travelled > 0.0f ? travelled : 0.0f;
@@ -168,9 +216,28 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
             }
             return LineStatus::Searching;
 
+        case LineFollow::Mode::OnFloor:
+            // Off the board: roll on along the last heading; the mission takes over.
+            lf.refSpeedMmS =
+                profileStep(lf.refSpeedMmS, 1e9f, p.speedMmS, p.accelMmS2, p.speedMmS, dtS);
+            out.speedRefMmS = lf.refSpeedMmS;
+            out.headingRefDeg = headingWrapDeg(lf.holdHeadingDeg);
+            return LineStatus::OnFloor;
+
         case LineFollow::Mode::Lost:
             break;
     }
     out.headingRefDeg = fb.headingDeg; // lost: do nothing; the mission decides
     return LineStatus::Lost;
+}
+
+// One tick, the floor class read from the view alone (no air): for a caller without one.
+inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const MotionFeedback &fb,
+                                 const LineView &lv, int16_t inclineCounts, uint16_t dtMs,
+                                 MotionTarget &out)
+{
+    const FloorClass floor = lv.allBlack   ? FloorClass::Black
+                             : lv.allWhite ? FloorClass::White
+                                           : FloorClass::Mixed;
+    return lineFollowStep(lf, p, fb, lv, floor, inclineCounts, dtMs, out);
 }

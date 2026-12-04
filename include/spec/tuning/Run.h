@@ -17,17 +17,17 @@ constexpr uint8_t PART_COUNT = 7;
 // A selection that cannot run is refused before the robot moves (MissionFault::BadConfig).
 //
 //   FIRST      LAST       what runs                                  put the robot
-//   AExplore   BProve     the whole course (the competition): today  on the Section A start tile
-//                         AExplore, AProve, AExit, Line, and it stays
-//                         in Line (no end rule yet, #60, so the
-//                         Section B parts are not reached)
+//   AExplore   BProve     the whole course (the competition)          on the Section A start tile
 //   AExplore   Line       Section A, out to the line, then the line  on the Section A start tile
 //   AExplore   AExit      Section A and out to the line, then stop   on the Section A start tile
 //   AExplore   AProve     Section A explored and proved, then stop   on the Section A start tile
 //                         on the marker tile
 //   AExplore   AExplore   explore until the marker, find the way     on the Section A start tile
 //                         out of its tile, then stop
-//   Line       Line       follow the line (no end rule yet, #60)     on the line, past the gap
+//   Line       BEntry     follow the line, end where the board meets  on the line, past the gap
+//                         Section B's floor, stop on the entry
+//                         tile's centre (ADR 0037)
+//   Line       BProve     the line, then Section B                    on the line, past the gap
 //   BEntry     BProve     Section B alone: explore from the entry    on the entry tile, facing in
 //                         tile until it stops on the white finish,   (the bridge's opening behind)
 //                         then prove the path

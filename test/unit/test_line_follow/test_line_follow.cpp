@@ -1,6 +1,6 @@
 // ============================================================================
-//  test_line_follow.cpp  --  the line follower: steering, searching, the ramp, the end. No
-//  hardware.
+//  test_line_follow.cpp  --  the line follower: steering, searching, the ramp, the end on white
+//  floor and the end onto Section B's black floor (ADR 0037). No hardware.
 // ============================================================================
 
 #include <unity.h>
@@ -215,6 +215,114 @@ static void test_a_big_error_slows_the_robot_when_asked()
     TEST_ASSERT_FLOAT_WITHIN(1.0f, 65.0f, t.speedRefMmS);
 }
 
+// ---- The end onto Section B's floor (ADR 0037) ------------------------------------------------
+
+static LineParams floorParams()
+{
+    LineParams p = params();
+    p.floorBlackMm = 12.0f;
+    p.floorLongMm = 60.0f;
+    p.floorGlitchMm = 4.0f;
+    p.rampInclineCounts = 1800;
+    return p;
+}
+
+// Drive `mm` at 1 mm a tick over one view and floor class; the last status.
+static LineStatus over(LineFollow &lf, const LineParams &p, MotionFeedback &fb, const LineView &v,
+                       FloorClass floor, float mm, int16_t incline = 0)
+{
+    MotionTarget t;
+    LineStatus st = LineStatus::Following;
+    for (float d = 0.0f; d < mm && st != LineStatus::OnFloor; d += 1.0f) {
+        fb.distMm += 1.0f;
+        st = lineFollowStep(lf, p, fb, v, floor, incline, DT, t);
+    }
+    return st;
+}
+
+static void test_black_floor_then_the_markers_frame_is_the_lines_end()
+{
+    const LineParams p = floorParams();
+    LineFollow lf;
+    MotionFeedback fb;
+    fb.headingDeg = 30.0f;
+    lineFollowBegin(lf, fb, true);
+    over(lf, p, fb, onLine(0.0f), FloorClass::Mixed, 100.0f);
+    const float boardEndMm = fb.distMm;
+    TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::Following),
+                      static_cast<int>(over(lf, p, fb, allBlack(), FloorClass::Black, 35.0f)));
+    const LineStatus st = over(lf, p, fb, allWhite(), FloorClass::White, 1.0f);
+    TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::OnFloor), static_cast<int>(st));
+    TEST_ASSERT_FLOAT_WITHIN(1.5f, boardEndMm, lf.floorFromMm);
+    MotionTarget t;
+    lineFollowStep(lf, p, fb, allWhite(), FloorClass::White, 0, DT, t);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 30.0f, t.headingRefDeg); // on along the line's last heading
+    TEST_ASSERT_TRUE(t.speedRefMmS > 0.0f);                  // still rolling
+}
+
+static void test_black_running_on_without_a_frame_is_the_lines_end_too()
+{
+    const LineParams p = floorParams();
+    LineFollow lf;
+    MotionFeedback fb;
+    lineFollowBegin(lf, fb, true);
+    over(lf, p, fb, onLine(0.0f), FloorClass::Mixed, 50.0f);
+    TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::OnFloor),
+                      static_cast<int>(over(lf, p, fb, allBlack(), FloorClass::Black, 80.0f)));
+}
+
+// A dark patch on the board (a seam, a dip) that the line comes back after is not the end, and the
+// white that follows later is a lost line again, searched for.
+static void test_black_the_line_comes_back_after_is_not_the_end()
+{
+    const LineParams p = floorParams();
+    LineFollow lf;
+    MotionFeedback fb;
+    lineFollowBegin(lf, fb, true);
+    over(lf, p, fb, onLine(0.0f), FloorClass::Mixed, 50.0f);
+    over(lf, p, fb, allBlack(), FloorClass::Black, 30.0f); // past floorBlackMm, short of long
+    over(lf, p, fb, onLine(0.0f), FloorClass::Mixed, 20.0f);
+    TEST_ASSERT_FALSE(lf.offBoard);
+    TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::Searching),
+                      static_cast<int>(over(lf, p, fb, allWhite(), FloorClass::White, 1.0f)));
+}
+
+static void test_air_under_the_array_is_not_the_floor()
+{
+    const LineParams p = floorParams();
+    LineFollow lf;
+    MotionFeedback fb;
+    lineFollowBegin(lf, fb, true);
+    over(lf, p, fb, onLine(0.0f), FloorClass::Mixed, 50.0f);
+    TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::Following),
+                      static_cast<int>(over(lf, p, fb, allBlack(), FloorClass::Air, 200.0f)));
+    TEST_ASSERT_FALSE(lf.offBoard);
+}
+
+// The ramp up into Section B ends on the entry tile: the robot is still nose-up there.
+static void test_the_end_is_told_nose_up_at_the_top_of_the_ramp()
+{
+    const LineParams p = floorParams();
+    LineFollow lf;
+    MotionFeedback fb;
+    lineFollowBegin(lf, fb, true);
+    over(lf, p, fb, onLine(0.0f), FloorClass::Mixed, 50.0f, 3000);
+    over(lf, p, fb, allBlack(), FloorClass::Black, 35.0f, 3000);
+    TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::OnFloor),
+                      static_cast<int>(over(lf, p, fb, allWhite(), FloorClass::White, 1.0f, 3000)));
+}
+
+static void test_with_no_floor_rule_black_is_never_the_end()
+{
+    LineFollow lf;
+    MotionFeedback fb;
+    lineFollowBegin(lf, fb, true);
+    over(lf, params(), fb, onLine(0.0f), FloorClass::Mixed, 50.0f);
+    TEST_ASSERT_EQUAL(
+        static_cast<int>(LineStatus::Following),
+        static_cast<int>(over(lf, params(), fb, allBlack(), FloorClass::Black, 300.0f)));
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -229,5 +337,11 @@ int main()
     RUN_TEST(test_a_line_gone_for_the_end_distance_ends_the_run);
     RUN_TEST(test_the_end_rule_is_off_when_the_line_was_never_seen);
     RUN_TEST(test_a_big_error_slows_the_robot_when_asked);
+    RUN_TEST(test_black_floor_then_the_markers_frame_is_the_lines_end);
+    RUN_TEST(test_black_running_on_without_a_frame_is_the_lines_end_too);
+    RUN_TEST(test_black_the_line_comes_back_after_is_not_the_end);
+    RUN_TEST(test_air_under_the_array_is_not_the_floor);
+    RUN_TEST(test_the_end_is_told_nose_up_at_the_top_of_the_ramp);
+    RUN_TEST(test_with_no_floor_rule_black_is_never_the_end);
     return UNITY_END();
 }

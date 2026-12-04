@@ -1,11 +1,14 @@
 // ============================================================================
-//  spec/tuning/LineFollow.h  --  line-following gains, speed, search and slowdown.
+//  spec/tuning/LineFollow.h  --  line-following gains, speed, search and slowdown, the line's end
+//  onto Section B's floor and the drive onto the entry tile (mission/BridgeEntry.h).
 //  The line's width: BRIDGE_OUT_LINE_WIDTH_MM / BRIDGE_IN_LINE_WIDTH_MM in measurements/Arena.h.
 // ============================================================================
 
 #pragma once
 
 #include <stdint.h>
+
+#include "spec/measurements/Arena.h"
 
 // ---- Line following --------------------------------------------- [TUNED] --
 // Line following (PR #28, 2026-10-15, tools/probe/motion.cpp `L`, a 24 mm black line on a white
@@ -35,3 +38,20 @@ constexpr float LINE_SEARCH_RATE_DPS = 60.0f;
 constexpr float LINE_SEARCH_SPEED_MM_S = 0.0f;
 constexpr uint16_t LINE_LOST_TIMEOUT_MS = 3000;
 constexpr float LINE_END_LOST_MM = 0.0f;
+
+// ---- End onto Section B's floor ----------------------- <<TBD CALIBRATION>> --
+// The board ends on the entry tile's black floor: ~35 mm of it, then marker B's white frame (the
+// team's photos, 2026-12-04). After the line, black (not air) for LINE_FLOOR_BLACK_MM is off the
+// board, and the next white or black running on to LINE_FLOOR_LONG_MM is the floor (ADR 0037). The
+// first must be shorter than the black before the frame and longer than any dark patch on the board
+// (a seam, a dip); the second longer than the line is wide across a bend. Check both on the robot.
+constexpr float LINE_FLOOR_BLACK_MM = 12.0f;
+constexpr float LINE_FLOOR_LONG_MM = 60.0f;
+static_assert(LINE_FLOOR_BLACK_MM < LINE_FLOOR_LONG_MM, "the long black must be the longer");
+
+// ---- Onto the entry tile ------------------------------ <<TBD CALIBRATION>> --
+// From the line's end the robot drives straight on, along the line's last heading, and stops on
+// the entry tile's centre: BRIDGE_IN_BOARD_TO_CENTRE_MM past where the array met the floor, or on
+// marker B's box centre once it is told, if that lies within ENTRY_MARKER_TRUST_MM of the first.
+constexpr float ENTRY_SPEED_MM_S = LINE_SPEED_MM_S;
+constexpr float ENTRY_MARKER_TRUST_MM = 60.0f;

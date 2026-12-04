@@ -3,14 +3,17 @@
 Following the black line on the white ramp and bridge tiles. Pure logic in `include/motion/LineFollow.h`,
 tested by `test/unit/test_line_follow/` and, closed loop, by `test/integration/test_section_a/`. It sits on the line
 view ([line_view](line_view.md)); the mission manager ([mission_manager](mission_manager.md)) hands over to it at the
-first line view past the gap ([floor_pattern](floor_pattern.md)).
+first line view past the gap ([floor_pattern](floor_pattern.md)), and hands over from it to `BEntry` where the board
+ends onto Section B's floor ([bridge_entry](bridge_entry.md)).
 
 ## Interface
 
 - `LineParams` - gains, speed, acceleration, slowdown, search rate and speed, lost timeout, end
-  distance, ramp incline. Every value is in `spec/tuning/LineFollow.h` (`KP_LINE`, `LINE_SPEED_MM_S`, ...).
-- `lineFollowBegin(lf, fb, alreadyOnLine)`, `lineFollowStep(lf, p, fb, view, inclineCounts, dtMs,
-  out)` - returns `Following`, `Searching`, `Ended` or `Lost`, and fills a `MotionTarget`.
+  distance, ramp incline, and the end onto the floor (`floorBlackMm`, `floorLongMm`, `floorGlitchMm`). Every value is in `spec/tuning/LineFollow.h` (`KP_LINE`, `LINE_SPEED_MM_S`, ...).
+- `lineFollowBegin(lf, fb, alreadyOnLine)`, `lineFollowStep(lf, p, fb, view, floor, inclineCounts,
+  dtMs, out)` - returns `Following`, `Searching`, `Ended`, `Lost` or `OnFloor`, and fills a
+  `MotionTarget`. `floor` is the perceived floor class; the overload without it derives one from the
+  view (no air). On `OnFloor`, `floorFromMm` is the axle's odometer where the array met the floor.
 
 ## How it works
 
@@ -27,7 +30,13 @@ in 90-140 mm and held +-5 mm).
   `LINE_LOST_TIMEOUT_MS`. On the ramp (nose-up slope above `RAMP_INCLINE_COUNTS`) an all-white view
   is ignored: a lifted array can read dark floor as white and white as dark.
 - **End rule:** with `LINE_END_LOST_MM` above 0, a line gone for that far after it was seen is
-  `Ended` and the robot brakes. It is 0 (off): the robot is powered off at the end of the line.
+  `Ended` and the robot brakes. It is 0 (off).
+- **End onto the floor** ([0037](../decisions/0037-end-the-line-on-section-b-floor.md)): after the
+  line, black (not air) for `LINE_FLOOR_BLACK_MM` puts the robot off the board; the next all-white
+  view (marker B's frame) or black running on to `LINE_FLOOR_LONG_MM` is `OnFloor`. The line coming
+  back first clears it: a seam or a dip. The black is a `FloorRun` ([floor_pattern](floor_pattern.md)).
+  The slope is not asked: the ramp up into Section B ends on the entry tile, so the robot is nose-up
+  there. `OnFloor` rolls on along the last heading at the line speed.
 
 ## Invariants
 
@@ -37,7 +46,9 @@ in 90-140 mm and held +-5 mm).
 
 ## Status
 
-11 unit tests; the whole path from a maze tile over the strip, the gap and the ramp onto the line
+17 unit tests; the whole path from a maze tile over the strip, the gap and the ramp onto the line
 and round a 90 degree bend is in `test_section_a` (host model: line 24 mm, array 86 mm ahead,
 D1 on the right). Tuned on the robot in PR #28 (straight line, 50 cm runs, bends at 130 mm/s); the
-S-curve and the ramp itself are only simulated here.
+S-curve and the ramp itself are only simulated here. The end onto Section B's floor is host-tested only
+(`test_bridge_in`, a board shaped like the team's: two sharp corners, an S-bend and the ramp up to the
+entry tile).

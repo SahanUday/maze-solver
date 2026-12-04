@@ -72,11 +72,14 @@ No run ends on time: the manager is given no clock, and the officials time the t
   checked edges, as the proof drives), turn to the recorded way out (nothing if the robot already faces
   it), drive on over the strip and the gap. The first line view past the gap hands over. It refuses to
   start without a known way out (`BadConfig`).
-- **Line:** `lineFollowStep`. A lost line is searched for and then `LineLost` cuts the motors; the
-  part ends when the line is over and the robot has stopped (only with `LINE_END_LOST_MM` above zero).
+- **Line:** `lineFollowStep`, fed the floor class. A lost line is searched for and then `LineLost` cuts
+  the motors. Where the board ends onto Section B's floor (`OnFloor`) it hands over to `BEntry` without
+  stopping; with `LINE_END_LOST_MM` above zero a line over on white floor ends it once stopped.
 
-- **BEntry, BExplore, BProve:** [section_b](section_b.md). `BEntry` begins Section B's map on the tile
-  the robot stands on with the edge behind it closed and ends at once; `BExplore` explores until
+- **BEntry, BExplore, BProve:** [section_b](section_b.md). After `Line`, `BEntry` drives on to the
+  entry tile's centre ([bridge_entry](bridge_entry.md); `entering`, the phase `Approach`), then begins
+  Section B's map there with the edge behind it closed; as a run's first part it begins the map where
+  the robot stands and ends at once. A drive that makes no progress is `StuckStep`; `BExplore` explores until
   `MissionParams::finish` says "finish" and stops on that tile; `BProve` looks at the edges that could
   still shorten the path until it is proved or the next one is out of reach. As the first part, `BExplore`
   begins the map where the robot stands, with nothing closed; `BProve` carries on a map and cannot start

@@ -18,6 +18,10 @@
   rate), `inclineCounts`, `walls` ([wall_sense](wall_sense.md)), `sideBlindMs`, `line`, `floor` ([floor_pattern](floor_pattern.md): black, white, air or mixed)
   ([line_view](line_view.md)), and `whiteRunMm`, how far the array has run over white without a break
   (`WhiteRun`, [floor_pattern](floor_pattern.md)), which Section B's finish detector reads.
+- `arrayPosMm(fb)` - the IR array's sensing line on the odometer (`IR_ARRAY_FORWARD_OFFSET_MM` ahead of
+  the axle): the floor patterns are lengths along its path, and a point it crossed is where the axle
+  stands once the odometer reaches it. Marker A ([marker_exit](marker_exit.md)) and marker B
+  ([bridge_entry](bridge_entry.md)) are read with it.
 
 ## Incline
 

@@ -14,6 +14,7 @@
 
 #include <stdint.h>
 
+#include "mission/BridgeEntry.h"
 #include "mission/CellExplorer.h"
 #include "mission/Fault.h"
 #include "mission/MarkerExit.h"
@@ -57,6 +58,8 @@ struct MissionManager {
     SectionB sectionB;
     MarkerExit marker;
     LineFollow line;
+    BridgeEntry entry;
+    bool entering = false; // BEntry is driving from the line's end onto the tile
     MotionControl control;
 };
 
@@ -138,6 +141,7 @@ inline MissionPhase phaseOf(const MissionManager &ms)
                 case Part::Line:
                     return MissionPhase::Line;
                 case Part::BEntry:
+                    return ms.entering ? MissionPhase::Approach : explorePhase(ms.exploreB.phase);
                 case Part::BExplore:
                 case Part::BProve:
                     return explorePhase(ms.exploreB.phase);
@@ -222,8 +226,17 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
             lineFollowBegin(ms.line, fb, true);
             break;
         case Part::BEntry:
-            // The robot has come onto the entry tile through the bridge's opening, behind it.
-            sectionBEnter(ms.sectionB, ms.exploreB, fb, true);
+            if (before == Part::Line && ms.line.mode == LineFollow::Mode::OnFloor) {
+                // Off the board: on to the tile's centre along the line's last heading, and the map
+                // begins there (runBEntry).
+                bridgeEntryBegin(ms.entry, p.entry, fb, ms.line.floorFromMm,
+                                 ms.line.holdHeadingDeg);
+                ms.entering = true;
+            } else {
+                // Placed on the entry tile, the bridge's opening behind it.
+                sectionBEnter(ms.sectionB, ms.exploreB, fb, true);
+                ms.entering = false;
+            }
             break;
         case Part::BExplore:
             // After BEntry the map is begun; placed here alone, it begins where the robot stands.
@@ -374,23 +387,48 @@ inline PartStatus runAExit(MissionManager &ms, const MissionParams &p, const Per
     return PartStatus::Fault;
 }
 
-// The line zone. Done when the line is over and the robot has stopped.
+// The line zone. HandOver where the board ends onto Section B's floor; Done when the line is over
+// on white floor and the robot has stopped.
 inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perception &pc,
                           MotionTarget &target)
 {
-    const LineStatus ls =
-        lineFollowStep(ms.line, p.line, pc.motion, pc.line, pc.inclineCounts, p.dtMs, target);
-    if (ls == LineStatus::Lost) {
-        ms.fault = MissionFault::LineLost;
-        return PartStatus::Fault;
+    const LineStatus ls = lineFollowStep(ms.line, p.line, pc.motion, pc.line, pc.floor,
+                                         pc.inclineCounts, p.dtMs, target);
+    switch (ls) {
+        case LineStatus::Lost:
+            ms.fault = MissionFault::LineLost;
+            return PartStatus::Fault;
+        case LineStatus::OnFloor:
+            return PartStatus::HandOver;
+        case LineStatus::Ended:
+            return PartStatus::Done;
+        case LineStatus::Following:
+        case LineStatus::Searching:
+            break;
     }
-    return ls == LineStatus::Ended ? PartStatus::Done : PartStatus::Running;
+    return PartStatus::Running;
 }
 
-// Section B's way in: the map begun in partBegin(), nothing to drive.
-inline PartStatus runBEntry()
+// Section B's way in. From the line: drive onto the tile's centre, then begin the map there, the
+// bridge's opening behind. Placed on the tile: the map was begun in partBegin(), nothing to drive.
+inline PartStatus runBEntry(MissionManager &ms, const MissionParams &p, const Perception &pc,
+                            MotionTarget &target)
 {
-    return PartStatus::Done;
+    if (!ms.entering) {
+        return PartStatus::Done;
+    }
+    switch (bridgeEntryStep(ms.entry, p.entry, p.step.plan, pc, p.dtMs, target)) {
+        case EntryStatus::Running:
+            return PartStatus::Running;
+        case EntryStatus::Done:
+            ms.entering = false;
+            sectionBEnter(ms.sectionB, ms.exploreB, pc.motion, true);
+            return PartStatus::Done;
+        case EntryStatus::Stuck:
+            break;
+    }
+    ms.fault = MissionFault::StuckStep;
+    return PartStatus::Fault;
 }
 
 inline PartStatus fromB(MissionManager &ms, BStatus st)
@@ -434,7 +472,7 @@ inline PartStatus runPart(MissionManager &ms, const MissionParams &p, const Perc
         case Part::Line:
             return runLine(ms, p, pc, target);
         case Part::BEntry:
-            return runBEntry();
+            return runBEntry(ms, p, pc, target);
         case Part::BExplore:
             return runBExplore(ms, p, pc, target);
         case Part::BProve:

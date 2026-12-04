@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "mission/BridgeEntry.h"
 #include "mission/CellExplorer.h"
 #include "mission/FinishSource.h"
 #include "mission/MarkerExit.h"
@@ -28,7 +29,23 @@ struct MissionParams : CellExplorerParams, MarkerExitParams {
     bool proveKeepsOutOfStart = SECTION_A_PROVE_KEEPS_OUT_OF_START;
     MotionControlParams control;
     LineParams line;
+    BridgeEntryParams entry; // from the line's end onto Section B's entry tile
 };
+
+// A marker's detection windows (spec/tuning/FloorPattern.h); the gap and the glitch are shared.
+inline PatternParams markerPattern(float frameMinMm, float frameMaxMm, float farFrameMinMm,
+                                   float centreMinMm, float centreMaxMm)
+{
+    PatternParams pp;
+    pp.frameMinMm = frameMinMm;
+    pp.frameMaxMm = frameMaxMm;
+    pp.farFrameMinMm = farFrameMinMm;
+    pp.centreMinMm = centreMinMm;
+    pp.centreMaxMm = centreMaxMm;
+    pp.gapMinMm = GAP_MIN_MM;
+    pp.glitchMm = FLOOR_GLITCH_MM;
+    return pp;
+}
 
 // Every parameter at its spec/ value: what the robot runs with.
 inline MissionParams missionParams()
@@ -65,13 +82,9 @@ inline MissionParams missionParams()
     c.stallMinSpeedMmS = STALL_MIN_SPEED_MM_S;
     c.stallMinYawDps = STALL_MIN_YAW_DPS;
 
-    p.pattern.frameMinMm = MARKER_A_FRAME_MIN_MM;
-    p.pattern.frameMaxMm = MARKER_A_FRAME_MAX_MM;
-    p.pattern.farFrameMinMm = MARKER_A_FAR_FRAME_MIN_MM;
-    p.pattern.centreMinMm = MARKER_A_CENTRE_MIN_MM;
-    p.pattern.centreMaxMm = MARKER_A_CENTRE_MAX_MM;
-    p.pattern.gapMinMm = GAP_MIN_MM;
-    p.pattern.glitchMm = FLOOR_GLITCH_MM;
+    p.pattern =
+        markerPattern(MARKER_A_FRAME_MIN_MM, MARKER_A_FRAME_MAX_MM, MARKER_A_FAR_FRAME_MIN_MM,
+                      MARKER_A_CENTRE_MIN_MM, MARKER_A_CENTRE_MAX_MM);
     p.finish = finishOnWhiteSource();
 
     LineParams &l = p.line;
@@ -87,5 +100,16 @@ inline MissionParams missionParams()
     l.lostTimeoutMs = LINE_LOST_TIMEOUT_MS;
     l.endLostMm = LINE_END_LOST_MM;
     l.rampInclineCounts = RAMP_INCLINE_COUNTS;
+    l.floorBlackMm = LINE_FLOOR_BLACK_MM;
+    l.floorLongMm = LINE_FLOOR_LONG_MM;
+    l.floorGlitchMm = FLOOR_GLITCH_MM;
+
+    BridgeEntryParams &e = p.entry;
+    e.speedMmS = ENTRY_SPEED_MM_S;
+    e.boardToCentreMm = BRIDGE_IN_BOARD_TO_CENTRE_MM;
+    e.markerTrustMm = ENTRY_MARKER_TRUST_MM;
+    e.marker =
+        markerPattern(MARKER_B_FRAME_MIN_MM, MARKER_B_FRAME_MAX_MM, MARKER_B_FAR_FRAME_MIN_MM,
+                      MARKER_B_CENTRE_MIN_MM, MARKER_B_CENTRE_MAX_MM);
     return p;
 }

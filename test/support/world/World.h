@@ -99,6 +99,13 @@ struct World {
     {
         return arena.rowOf(static_cast<float>(plant.y));
     }
+    // How far the robot's centre is from tile (i, j)'s centre, mm.
+    float offsetFromTileMm(int i, int j) const
+    {
+        const float dx = static_cast<float>(plant.x) - arena.cx(i);
+        const float dy = static_cast<float>(plant.y) - arena.cy(j);
+        return sqrtf(dx * dx + dy * dy);
+    }
 
     // Place the robot on tile (i, j) facing `facing` quarter turns counter-clockwise from east, off
     // by `offX`, `offY` mm and `offYaw` deg, and boot it.

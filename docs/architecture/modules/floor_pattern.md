@@ -10,9 +10,12 @@ line view ([line_view](line_view.md)) and takes the odometer position of the arr
   `Air` means nothing is under the array: at least `airChannels` channels read `airCounts` or more.
 - `floorPatternStep(f, seen, distMm, params, centreMm)` - feed one sweep per tick; returns `PatternEvent::None`,
   `Marker` (with `centreMm`, the middle of the marker's black box) or `Gap`.
-- `whiteRunStep(r, seen, distMm, glitchMm)` - feed one sweep to a `WhiteRun`; returns how far the array
-  has run over white without a break, 0 off white. Perception keeps one (`Perception::whiteRunMm`) and
-  Section B's finish detector reads it ([section_b](section_b.md)). `whiteRunReset(r)` forgets it.
+- `floorRunStep(r, want, seen, distMm, glitchMm)` - feed one sweep to a `FloorRun`; returns how far the
+  array has run over the class `want` without a break, 0 off it. `floorRunReset(r)` forgets it. The line
+  follower counts black with one where the board ends ([line_follow](line_follow.md)).
+- `whiteRunStep(r, seen, distMm, glitchMm)` - the same for white (`WhiteRun` is a `FloorRun`).
+  Perception keeps one (`Perception::whiteRunMm`) and Section B's finish detector reads it
+  ([section_b](section_b.md)). `whiteRunReset(r)` forgets it.
 - `PatternParams` - the frame and centre windows, the minimum gap, and the glitch length. Values in
   `spec/tuning/FloorPattern.h`: the windows of each marker (`MARKER_A_FRAME_MIN/MAX_MM`,
   `MARKER_A_CENTRE_MIN/MAX_MM`; marker B has its own set), `GAP_MIN_MM`, `FLOOR_GLITCH_MM`,

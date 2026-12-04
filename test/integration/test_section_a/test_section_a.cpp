@@ -798,7 +798,8 @@ static LineOutcome runToLine(World &w, MissionManager &ms, const MissionParams &
                 w.arrayAlongMm() < world::BRIDGE_OUT_STRAIGHT_TO_MM - 60.0f) {
                 o.worstStraightMm = e > o.worstStraightMm ? e : o.worstStraightMm;
             }
-            o.onRampSeen = o.onRampSeen || pc.inclineCounts > RAMP_INCLINE_COUNTS;
+            o.onRampSeen = o.onRampSeen || pc.inclineCounts > RAMP_INCLINE_COUNTS ||
+                           pc.inclineCounts < -RAMP_INCLINE_COUNTS;
         }
     }
     o.phase = ms.phase;
@@ -809,16 +810,15 @@ static LineOutcome runToLine(World &w, MissionManager &ms, const MissionParams &
 
 // The gap before the ramp reads as air on a bench and dark on the real course (915-1010): the
 // follower takes over at the first line view past it either way, and only the air gap is seen as a
-// gap. It does so with three times the IR noise measured on the arena as well.
+// gap. On the team's arena there is no gap: the board meets the tile and runs down a ramp, and the
+// follower takes over past the marker all the same. With three times the measured IR noise too.
 static void test_the_marker_leads_over_the_gap_and_onto_the_line()
 {
     const struct {
         world::Gap gap;
         float noise; // times the measured IR noise
-    } cases[] = {{world::Gap::Air, 1.0f},
-                 {world::Gap::Dark, 1.0f},
-                 {world::Gap::Air, 3.0f},
-                 {world::Gap::Dark, 3.0f}};
+    } cases[] = {{world::Gap::Air, 1.0f},  {world::Gap::Dark, 1.0f}, {world::Gap::Air, 3.0f},
+                 {world::Gap::Dark, 3.0f}, {world::Gap::None, 1.0f}, {world::Gap::None, 3.0f}};
     for (const auto &c : cases) {
         for (int facing = 0; facing < 4; ++facing) {
             World w;
