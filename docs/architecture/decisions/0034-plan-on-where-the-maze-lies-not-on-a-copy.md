@@ -1,6 +1,6 @@
 # 0034: Plan on where the maze lies, not on a copy
 
-- **Status:** Accepted
+- **Status:** Superseded by [0035](0035-cost-the-route-by-a-model-chosen-in-the-spec.md) (`K` over the whole map)
 - **Date:** 2026-12-04
 - **Supersedes:** in [0019](0019-section-b-worst-case-map-and-fold-for-planning.md), the copy of the
   explore map into a 9x9 map and "the planner never runs on an unfolded map". The rest of 0019 stands.

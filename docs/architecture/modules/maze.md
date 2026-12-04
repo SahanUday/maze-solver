@@ -67,13 +67,14 @@ an unchecked edge, and the one nearest the start is where to look next.
 The search is over (tile, heading) states in one window, with edges that are a turn in place or a straight
 of up to 15 tiles, each costed by the `CostModel`. Tiles whose cost changed wait in a queue (each once)
 until nothing improves; a label not below the best so far is dropped. `K` runs in the box of what the
-checked edges reach, which lies inside the maze, so a box wider than N means no maze holds the map. With
+checked edges reach, which lies inside the maze; a box wider than N (a stray "open" through an outer wall)
+is not trusted, and `K` is the cheapest closed route inside an allowed placement. With
 the tile-count model it is a breadth-first search.
 
 Where the maze lies is not always certain. The start tile is the map's centre, so the maze's first
 column and row are each at offset 0..N-1, and only tiles the robot has been on bound them: the start,
 the tile it stands on, the goal (stopped on, so not visited) and every visited tile. Each bounds one
-axis, so the allowed placements are the column masks times the row masks. The open flood runs once per
+axis, so the allowed placements are the column masks times the row masks. The open search runs once per
 placement inside its window and the cheapest wins; the maze that is there is one of them, so
 `L <= true cost <= K`. An edge heard open is not used to bound the maze: one stray echo through an
 outer wall would move it. The proof is only as good as the readings: a wall recorded wrongly is never
@@ -107,14 +108,14 @@ the cost is the true cheapest of an exhaustive search over the maze itself. A ma
 tiles (6) is not the fastest route (8 tiles, 1,533 ticks) is a table row; maps with some edges
 checked, some tiles visited and now and then a tile that fits no maze are compared with an exhaustive
 search over every simple path, status, cost and all. Ignoring the model, making turns free, dropping
-labels too early, the check of a box wider than the maze, or the check of a checked route shorter
+labels too early, a stray open edge that makes the box too wide dropping the proof, or the check of a checked route shorter
 than every open one each fails a test. Letting unchecked edges pass the closed search, or naming the
 farthest unchecked edge instead of the nearest, also.
 
 The placements are tested against a brute force over every window offset from -N to 2N (random
 evidence, contradictions included, open edges marked and ignored) and on the random-maze proof, where
 the maze that is there must stay allowed. Leaving out the goal, the robot's tile, the visited tiles or
-the window in the flood each fails a test. The open search runs up to once per placement (not timed on
+the window in the search each fails a test. The open search runs up to once per placement (not timed on
 the AVR; label updates per call counted on the host in
 [0035](../decisions/0035-cost-the-route-by-a-model-chosen-in-the-spec.md)).
 

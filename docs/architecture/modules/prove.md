@@ -21,7 +21,7 @@ and `test/integration/test_section_b/`. Decisions:
 
 ## How it works
 
-Each round reads `explorerProof(map, start, goal)` ([maze](maze.md)):
+Each round reads `explorerProof(map, start, goal, kRouteCost)` ([maze](maze.md)):
 
 1. `Proved`: done, `pr.proved` is the route's length in tiles. Nothing is driven when nothing can be cheaper.
    `NoPlacement`: the tiles visited fit in no maze (the map is wrong): done, unproved.

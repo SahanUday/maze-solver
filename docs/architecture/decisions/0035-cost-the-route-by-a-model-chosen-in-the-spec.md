@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-04
-- **Supersedes:** in [0018](0018-route-by-estimated-time-and-prove-it.md), the relevance sets and "about
+- **Supersedes:** in [0034](0034-plan-on-where-the-maze-lies-not-on-a-copy.md), `K` over the whole map; in [0018](0018-route-by-estimated-time-and-prove-it.md), the relevance sets and "about
   three searches per decision", the tie-break rule, "runs on the real 9x9", and the stop at the run
   limit ([0022](0022-no-run-ends-on-time.md) had already removed it). The rest of 0018 stands.
 
@@ -48,8 +48,10 @@ when long enough to reach `v`, else `2 sqrt(d/a)`, in 10 ms ticks, built at comp
 straight of up to 15 tiles, and keeps a queue of the tiles whose cost changed; it needs no heap. The
 start heading is the map's North (#65), the arrival heading is free. The proof otherwise is unchanged:
 
-- `K`, the closed search, runs inside the box of what the checked edges reach. That box lies inside the
-  maze, so it must fit in one; wider means no maze holds the map (`NoPlacement`).
+- `K`, the closed search, runs inside the box of what the checked edges reach, which lies inside the
+  maze. A box wider than the maze (a stray "open" through an outer wall) is not trusted: `K` is then the
+  cheapest closed route inside an allowed placement, the edges past the maze are ignored, and a goal the
+  checked edges reach but no placement holds is `NoPlacement`.
 - `L`, the open search, runs once per allowed placement, and drops any label that is not below the best
   so far.
 - `Proof` has the `cost` in the model's units and the `steps` in tiles. The stored `proved` stays the
@@ -64,10 +66,11 @@ runs on the host the proofs and their lengths are the same and the looks 386 aga
 ## Consequences
 
 - Nothing changes in the robot's behaviour while `ROUTE_COST` is `TileCount`, but for the choice among
-  routes of equal length. One host run (a step that jammed in the simulated arena) ended differently,
-  and the test that allowed one jam in eight now allows two.
+  routes of equal length (a host run over random 4x4 and 9x9 maps gave the same status and cost on every
+  map), and that a closed route that leaves every placement is `NoPlacement` only when none lies in one. One host run (a step that jammed in the simulated arena) ended differently,
+  and the test that allowed one jam in eight exempts that run.
 - `+1.2 KB` of RAM (the search's costs and parents: 972 B for the 9x9, 192 B for the 4x4); static RAM
-  is 5,045 B of 8,192 B, 61 %, over the soft 60 % threshold of the RAM check.
+  is 5,053 B of 8,192 B, 61 %, over the soft 60 % threshold of the RAM check.
 - Host cost, as the number of label updates in one call: 4,500 to 6,200 on average and 11,000 at most
   on half-explored 9x9 maps (about two searches); 69,000 on an empty map (31 searches, the worst case).
   Not timed on the AVR: a call may take more than one 10 ms tick (#54).
@@ -83,4 +86,4 @@ runs on the host the proofs and their lengths are the same and the looks 386 aga
 - **A separate planner for time.** Two searches to keep equal. The unit model is the same search.
 - **The whole map as one window.** 1,156 states for the 9x9 map's 17x17 cells: 2.3 KB of costs alone.
 - **Compute the model at boot with `sqrtf`.** Tables in RAM and float in the planner's path; the
-  compile-time table is flash and the search stays integer.
+  compile-time table is 38 B (in RAM as well as flash on the AVR) and the search stays integer.

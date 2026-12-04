@@ -97,19 +97,26 @@ constexpr CostModel routeCostModel(RouteCost which)
 // What the firmware plans by.
 inline constexpr CostModel kRouteCost = routeCostModel(ROUTE_COST);
 
-// A search needs every straight to cost something, and a longer one to cost more.
+// A search needs every straight to cost something and more the longer it is, a run to cost no more
+// than its parts (a route splits into maximal runs), and a half turn no more than two quarter
+// turns.
 constexpr bool valid(const CostModel &m)
 {
     for (uint8_t k = 1; k <= kMaxRun; ++k) {
         if (m.straight[k] == 0 || m.straight[k] <= m.straight[k - 1]) {
             return false;
         }
+        for (uint8_t j = 1; j < k; ++j) {
+            if (m.straight[k] > m.straight[j] + m.straight[k - j]) {
+                return false;
+            }
+        }
     }
-    return true;
+    return m.turn[2] <= 2 * m.turn[1];
 }
 
 static_assert(valid(tileCountCost()) && valid(tilesThenTurnsCost()),
-              "a cost model must grow with the run");
+              "a cost model must be valid()");
 static_assert(valid(kRouteCost), "the route cost in spec/tuning/RoutePlan.h is not usable");
 
 } // namespace maze

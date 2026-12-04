@@ -249,7 +249,7 @@ inline Proof explorerProof(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
         p.status = ProofStatus::NoPlacement;
         return p;
     }
-    // What the checked edges reach lies inside the maze, so it must fit in one.
+    // The closed search runs in the box of what the checked edges reach.
     detail::flood(e, from, static_cast<typename E::Index>(E::kCells), true);
     Window reach = {side, 0, side, 0};
     for (uint16_t i = 0; i < E::kCells; ++i) {
@@ -263,19 +263,36 @@ inline Proof explorerProof(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
         }
     }
     const bool reached = e.seen[goal] != kUnseen;
-    if (reach.colHi - reach.colLo >= N || reach.rowHi - reach.rowLo >= N) {
-        p.status = ProofStatus::NoPlacement;
-        return p;
-    }
     uint16_t state = 0;
     uint16_t known = detail::kNoPath;
     uint16_t knownSteps = 0;
-    if (reached) {
+    auto count = [&](typename E::Index, Dir) { ++knownSteps; };
+    if (reached && reach.colHi - reach.colLo < N && reach.rowHi - reach.rowLo < N) {
         known = detail::search(e, from, goal, true, reach, model, detail::kNoPath, state);
-        detail::walkRoute<N>(e, reach, state, [&](typename E::Index, Dir) { ++knownSteps; });
+        detail::walkRoute<N>(e, reach, state, count);
+    } else if (reached) {
+        // A checked edge reaches beyond any maze (a stray "open" through an outer wall): keep to
+        // the placements, and say so if no checked route lies in one.
+        for (uint8_t col = 0; col < N; ++col) {
+            for (uint8_t row = 0; row < N; ++row) {
+                if (((places.cols >> col) & 1) != 0 && ((places.rows >> row) & 1) != 0) {
+                    const uint16_t cost = detail::search(e, from, goal, true, windowAt<N>(col, row),
+                                                         model, known, state);
+                    if (cost < known) {
+                        known = cost;
+                        knownSteps = 0;
+                        detail::walkRoute<N>(e, windowAt<N>(col, row), state, count);
+                    }
+                }
+            }
+        }
+        if (known == detail::kNoPath) {
+            p.status = ProofStatus::NoPlacement;
+            return p;
+        }
     }
     uint16_t best = detail::kNoPath;
-    Window bestWin = reach;
+    Window bestWin = windowAt<N>(0, 0);
     for (uint8_t col = 0; col < N; ++col) {
         for (uint8_t row = 0; row < N; ++row) {
             if (((places.cols >> col) & 1) == 0 || ((places.rows >> row) & 1) == 0) {

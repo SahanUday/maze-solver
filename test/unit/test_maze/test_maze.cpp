@@ -763,7 +763,7 @@ static void test_the_proof_matches_an_exhaustive_search_on_partial_maps()
 {
     constexpr uint8_t N = SECTION_A_SIZE_TILES;
     const CostModel models[] = {tileCountCost(), tilesThenTurnsCost(), testTime()};
-    uint32_t differing = 0;
+    uint32_t provedByTime = 0;
     for (uint32_t seed = 1; seed <= 150; ++seed) {
         seeds::note(seed);
         const RandomMaze m = randomMaze(N, seed, N);
@@ -837,11 +837,11 @@ static void test_the_proof_matches_an_exhaustive_search_on_partial_maps()
             if (want == ProofStatus::Proved && model.turn[1] == 0) {
                 TEST_ASSERT_EQUAL_UINT16(p.cost, p.steps);
             }
-            differing +=
+            provedByTime +=
                 (want == ProofStatus::Proved && model.turn[1] > 100 && p.steps > 0) ? 1 : 0;
         }
     }
-    TEST_ASSERT_GREATER_THAN_UINT32_MESSAGE(0, differing,
+    TEST_ASSERT_GREATER_THAN_UINT32_MESSAGE(0, provedByTime,
                                             "no case was proved under the time model");
 }
 
@@ -1015,14 +1015,19 @@ static void test_the_proof_never_goes_through_a_tile_outside_the_maze()
     TEST_ASSERT_EQUAL(static_cast<int>(ProofStatus::NoPlacement),
                       static_cast<int>(explorerProof(e, start, goal, tileCountCost()).status));
 
-    // Checked edges that run six tiles along a row reach further than any maze, goal or no goal.
+    // Checked edges that run six tiles along a row reach beyond any maze. With the goal one tile
+    // north, reached by a checked edge, that is no reason to drop the proof: the edges past the
+    // maze are ignored, as stray echoes are.
     Explorer wide;
     explorerInit(wide);
     for (uint8_t k = 0; k < 5; ++k) {
         markOpen(wide, static_cast<uint8_t>(start - 2 + k), Dir::East);
     }
-    TEST_ASSERT_EQUAL(static_cast<int>(ProofStatus::NoPlacement),
-                      static_cast<int>(explorerProof(wide, start, goal, tileCountCost()).status));
+    markOpen(wide, start, Dir::North);
+    const Proof p =
+        explorerProof(wide, start, static_cast<uint8_t>(start - kSide), tileCountCost());
+    TEST_ASSERT_EQUAL(static_cast<int>(ProofStatus::Proved), static_cast<int>(p.status));
+    TEST_ASSERT_EQUAL_UINT16(1, p.cost);
 }
 
 // The best way round inside the maze is longer than the one through the column beyond it, and the

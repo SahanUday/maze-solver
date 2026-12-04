@@ -80,7 +80,8 @@ template <uint8_t N> struct ExplorerT {
 
     uint8_t cell[kCells];
     uint8_t visited[(kCells + 7) / 8]; // one bit per cell: the robot has been in it
-    uint8_t seen[kCells]; // planner scratch: the first step of the way here, or kUnseen
+    uint8_t seen[kCells]; // planner scratch: the first step of the way here, or kUnseen (Proof.h:
+                          // flags)
     Index queue[kCells];  // planner scratch
     // The proof's search (Proof.h), per (tile, heading) of an N x N window: cost so far, and how it
     // was reached.
