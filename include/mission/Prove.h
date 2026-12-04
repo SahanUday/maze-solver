@@ -4,7 +4,7 @@
 //  Generic in the maze size, so Section A (4x4, goal: the marker's tile) and Section B (9x9, goal:
 //  the finish) share one loop. Pure logic, no hardware, no Arduino.h - testable under env:native.
 //
-//  Each round reads the map (lib/maze/Proof.h, costed by the route cost of
+//  Each round reads the map (lib/maze/Proof.h, costed by estimated time,
 //  spec/tuning/RoutePlan.h): proved, or an unchecked edge on the cheapest open route. The robot
 //  drives over checked edges to a tile beside that edge and, if arriving has not checked the edge,
 //  faces it and stands to read it. A wall seen on the way that cuts the route makes it choose

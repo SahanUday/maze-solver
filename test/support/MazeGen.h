@@ -4,6 +4,7 @@
 
 #include <stdint.h>
 
+#include "Cost.h"
 #include "Maze.h"
 
 namespace mazegen
@@ -113,6 +114,65 @@ inline uint16_t trueDistance(const RandomMaze &m, int from, int goal)
         }
     }
     return static_cast<uint16_t>(dist[goal]);
+}
+
+// The cheapest route over every simple path of an n x n maze, from `from` first facing `heading`
+// to `goal`, by `model`; the fewest and the most tiles among the routes of that cost. `open(tile,
+// dir)`: the edge is no wall.
+struct CheapestRoute {
+    uint32_t cost = 0xFFFFFFFFu;
+    uint16_t minSteps = 0;
+    uint16_t maxSteps = 0;
+};
+
+template <typename Open> struct RouteSearch {
+    int n;
+    Open open;
+    const maze::CostModel &model;
+    int goal;
+    CheapestRoute best;
+    bool onPath[81] = {};
+
+    void go(int tile, int heading, int run, uint32_t cost, uint16_t steps)
+    {
+        if (tile == goal) {
+            const uint32_t total = cost + (run > 0 ? model.straight[run] : 0);
+            if (total < best.cost) {
+                best = {total, steps, steps};
+            } else if (total == best.cost) {
+                best.minSteps = steps < best.minSteps ? steps : best.minSteps;
+                best.maxSteps = steps > best.maxSteps ? steps : best.maxSteps;
+            }
+            return;
+        }
+        onPath[tile] = true;
+        for (int d = 0; d < 4; ++d) {
+            const int r = tile / n + kDRow[d];
+            const int c = tile % n + kDCol[d];
+            const int next = (r < 0 || c < 0 || r >= n || c >= n) ? -1 : r * n + c;
+            if (next < 0 || onPath[next] || !open(tile, static_cast<Dir>(d))) {
+                continue;
+            }
+            const int quarter = (d - heading) & 3;
+            if (d == heading) {
+                go(next, d, run + 1, cost, static_cast<uint16_t>(steps + 1));
+            } else {
+                go(next, d, 1,
+                   cost + (run > 0 ? model.straight[run] : 0) + model.turn[quarter == 2 ? 2 : 1],
+                   static_cast<uint16_t>(steps + 1));
+            }
+        }
+        onPath[tile] = false;
+    }
+};
+
+template <typename Open>
+inline CheapestRoute cheapestRoute(int n, Open open, int from, int goal, int heading,
+                                   const maze::CostModel &model)
+{
+    RouteSearch<Open> s{n, open, model, goal, {}};
+    s.go(from, heading, 0, 0, 0);
+    return s.best;
 }
 
 } // namespace mazegen

@@ -5,7 +5,7 @@ hardware, no `Arduino.h`, tested on the PC by `test/unit/test_maze/`. The proof 
 where the maze can lie in the map in `lib/maze/Placement.h`, what a route costs in `lib/maze/Cost.h`.
 Decisions: [0009](../decisions/0009-explore-in-a-start-relative-map.md),
 [0034](../decisions/0034-plan-on-where-the-maze-lies-not-on-a-copy.md),
-[0035](../decisions/0035-cost-the-route-by-a-model-chosen-in-the-spec.md).
+[0035](../decisions/0035-cost-the-route-by-estimated-time.md).
 
 ## Interface
 
@@ -32,9 +32,8 @@ Decisions: [0009](../decisions/0009-explore-in-a-start-relative-map.md),
 - `explorerPlacements(e, goal)` (`Placement.h`) - where the N x N maze can lie in the map: a mask of
   column offsets and one of row offsets (bit k: the maze's first column or row is map column or row k),
   every pair allowed. `any()` is false when the tiles the robot has been on do not fit in one maze.
-- `CostModel` (`Cost.h`) - ticks of a straight of k tiles and of a quarter and a half turn. `tileCountCost()`,
-  `tilesThenTurnsCost()` and `timeCost(...)` build one; `kRouteCost` is the one `ROUTE_COST` in
-  `spec/tuning/RoutePlan.h` picks.
+- `CostModel` (`Cost.h`) - ticks of a straight of k tiles and of a quarter and a half turn. `timeCost(...)`
+  builds one; `kRouteCost` is the firmware's, from `spec/tuning/RoutePlan.h`.
 - `explorerProof(e, from, goal, model)` (`Proof.h`) - is the best known route from `from` to `goal` the
   cheapest it can be? `Proved` with its `cost` and `steps`; `NotYet` with the cell and direction of the
   first unchecked edge on the best possible route (and its cost); `NoRoute`; or `NoPlacement` (no maze
@@ -117,7 +116,7 @@ evidence, contradictions included, open edges marked and ignored) and on the ran
 the maze that is there must stay allowed. Leaving out the goal, the robot's tile, the visited tiles or
 the window in the search each fails a test. The open search runs up to once per placement (not timed on
 the AVR; label updates per call counted on the host in
-[0035](../decisions/0035-cost-the-route-by-a-model-chosen-in-the-spec.md)).
+[0035](../decisions/0035-cost-the-route-by-estimated-time.md)).
 
 `explorerRoute` is tested through the explorer (`test_section_a`, [cell_explorer](cell_explorer.md)); the
 start-tile avoidance of the plan and the route on its own, with and without another way round, in

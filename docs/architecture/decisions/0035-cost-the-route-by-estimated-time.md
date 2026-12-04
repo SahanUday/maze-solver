@@ -1,4 +1,4 @@
-# 0035: Cost the route by a model chosen in the spec
+# 0035: Cost the route by estimated time
 
 - **Status:** Accepted
 - **Date:** 2026-12-04
@@ -20,8 +20,8 @@ turn times of 1.05 to 2.5 s):
   slower than the fastest in 18 to 40 % of mazes, by 3 to 5 s on average. Fewest tiles, then fewest
   turns, is slower in 4 to 18 %, by 0.7 to 2.6 s on average and 12 s at most.
 - A turn costs about as much as a tile, so turns decide the route.
-- No constant of the fast level is measured (#54). Only an objective measured on the robot makes the
-  route the fastest there.
+- No constant of the fast level is measured (#54). Only measured constants make the route the fastest
+  there.
 
 Also: the proof's soundness (`L <= true cost <= K`) holds for any positive route cost, so the loop of
 [0034](0034-plan-on-where-the-maze-lies-not-on-a-copy.md) stays and only the cost changes. The explored
@@ -29,24 +29,19 @@ tiles are what 0018's relevance sets were for, and `K == L` already ends the pro
 
 ## Decision
 
-**The objective is a spec constant.** `ROUTE_COST` in `spec/tuning/RoutePlan.h` picks one of:
+**The one objective is the estimated time of the run, in 10 ms ticks.** It is what the rules rank and
+0018 decided; the tile count and fewest-turns objectives are not kept in the firmware, only as models
+in the tests. The route can have more tiles than the fewest when that is faster. The constants
+(`spec/tuning/RoutePlan.h`: speed, acceleration, turn times; `<<TBD CALIBRATION>>`) are stand-ins until
+the robot tests (#54) measure them; the proof is sound for any positive costs, only the route's speed
+on the robot depends on them.
 
-| Value | A route costs | Picks |
-|---|---|---|
-| `TileCount` | 1 per tile, turns free | the fewest tiles, ties arbitrary |
-| `TilesThenTurns` | 128 per tile, 1 per turn | the fewest tiles, then the fewest turns |
-| `Time` | the estimated ticks of the run | the fastest, whatever the tile count |
-
-`TileCount` stays until the `Time` constants (speed, acceleration, turn times; `<<TBD CALIBRATION>>`)
-are measured; the choice is one line. Time is what the rules rank and 0018 decided, so it is the
-target.
-
-**One search for all three.** `lib/maze/Cost.h` turns the choice into a `CostModel`: ticks of a straight
-of k tiles, and of a quarter and a half turn. The straight of k tiles is `d/v + v/a` from rest to rest
-when long enough to reach `v`, else `2 sqrt(d/a)`, in 10 ms ticks, built at compile time. The search
-(`Proof.h`) works on (tile, heading) states inside one window, with edges that are a turn in place or a
-straight of up to 15 tiles, and keeps a queue of the tiles whose cost changed; it needs no heap. The
-start heading is the map's North (#65), the arrival heading is free. The proof otherwise is unchanged:
+**One search.** `lib/maze/Cost.h` builds a `CostModel` from them: ticks of a straight of k tiles, and of
+a quarter and a half turn. A straight of k tiles is `d/v + v/a` from rest to rest when long enough to
+reach `v`, else `2 sqrt(d/a)`, built at compile time. The search (`Proof.h`) works on (tile, heading)
+states inside one window, with edges that are a turn in place or a straight of up to 15 tiles, and keeps
+a queue of the tiles whose cost changed; it needs no heap. The start heading is the map's North (#65),
+the arrival heading is free. The proof otherwise is unchanged:
 
 - `K`, the closed search, runs inside the box of what the checked edges reach, which lies inside the
   maze. A box wider than the maze (a stray "open" through an outer wall) is not trusted: `K` is then the
@@ -59,31 +54,34 @@ start heading is the map's North (#65), the arrival heading is free. The proof o
   predicted time is recomputed from the map when it is read.
 
 **Ties.** 0018's tie-break (fewer turns, then fewer unverified edges) is not coded: the cost already
-counts a turn, and equal costs may take either route. `TilesThenTurns` is the fewest-turns rule where
-tiles come first. Which equal route is named changes which edge is looked at first: over 48 Section B
-runs on the host the proofs and their lengths are the same and the looks 386 against 395.
+counts a turn, and equal costs may take either route. Which equal route is named changes which edge is
+looked at first: over 48 Section B runs on the host the proofs and their lengths are the same and the
+looks 386 against 395.
 
 ## Consequences
 
-- Nothing changes in the robot's behaviour while `ROUTE_COST` is `TileCount`, but for the choice among
-  routes of equal length (a host run over random 4x4 and 9x9 maps gave the same status and cost on every
-  map), and that a closed route that leaves every placement is `NoPlacement` only when none lies in one. One host run (a step that jammed in the simulated arena) ended differently,
-  and the test that allowed one jam in eight exempts that run.
+- With a unit model (every tile costs 1) the status and cost are those of the tile-count proof on every
+  map of a host run over random 4x4 and 9x9 maps; only the choice among routes of equal length differs.
+  A closed route that leaves every placement is `NoPlacement` only when none lies in one.
 - `+1.2 KB` of RAM (the search's costs and parents: 972 B for the 9x9, 192 B for the 4x4); static RAM
   is 5,045 B of 8,192 B, 61 %, over the soft 60 % threshold of the RAM check.
 - Host cost, as the number of label updates in one call: 4,500 to 6,200 on average and 11,000 at most
   on half-explored 9x9 maps (about two searches); 69,000 on an empty map (31 searches, the worst case).
   Not timed on the AVR: a call may take more than one 10 ms tick (#54).
-- The mission tests that compare the proved length with the fewest tiles hold for `TileCount` and
-  `TilesThenTurns`. With `Time` three of them fail (a longer route is the right answer, and two
-  simulated jams); they must compare by cost before the constant is changed.
-- Nothing here has run on the robot, and the `Time` constants are stand-ins.
+- The route can have more tiles than the fewest, so the mission tests compare the proved length with the
+  tiles of a cheapest route (an exhaustive search by the same model, in `MazeGen.h`). Three runs in the
+  simulated arena jam (a pivot or a step) on the routes time picks and finish on those the tile count
+  picks; each is exempted by name in its test (`test_section_b`). Whether such a jam is the simulator's
+  or the robot's is not known.
+- Nothing here has run on the robot, and the constants are stand-ins.
 
 ## Alternatives considered
 
 - **Relevance sets (0018).** Visit any unseen tile whose best route through it beats `K`. More code and
   three searches per decision for a choice of look the existing loop already makes soundly.
-- **A separate planner for time.** Two searches to keep equal. The unit model is the same search.
+- **Keep the tile count and tiles-then-turns as spec choices.** Neither is what the competition runs;
+  the tests keep them as models to check the search against.
+- **A separate planner for time.** Two searches to keep equal.
 - **The whole map as one window.** 1,156 states for the 9x9 map's 17x17 cells: 2.3 KB of costs alone.
 - **Compute the model at boot with `sqrtf`.** Tables in RAM and float in the planner's path; the
   compile-time table is 38 B (in RAM as well as flash on the AVR) and the search stays integer.

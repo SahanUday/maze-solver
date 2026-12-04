@@ -128,35 +128,26 @@ static MissionParams stopAtMarker()
 }
 
 // ---- Section A as a whole: explore, prove, back to the marker, out
-// --------------------------------- Steps along open sides from tile (fi, fj) to (ti, tj): the true
-// shortest path, by tile count.
-static int trueSteps(const Arena &a, int fi, int fj, int ti, int tj)
+// --------------------------------- The tiles of the cheapest route from tile (fi, fj) to (ti, tj),
+// first facing `facing`, by the route cost the mission plans by: the fewest and the most among
+// equal ones.
+static mazegen::CheapestRoute trueRoute(const Arena &a, int fi, int fj, int ti, int tj, int facing)
 {
-    static const int di[4] = {1, 0, -1, 0}; // the arena's sides: east, north, west, south
-    static const int dj[4] = {0, 1, 0, -1};
-    int dist[N * N];
-    int queue[N * N];
-    for (int &d : dist) {
-        d = -1;
-    }
-    int head = 0;
-    int tail = 0;
-    queue[tail++] = fj * N + fi;
-    dist[fj * N + fi] = 0;
-    while (head < tail) {
-        const int c = queue[head++];
-        for (int d = 0; d < 4; ++d) {
-            const int ni = c % N + di[d];
-            const int nj = c / N + dj[d];
-            if (a.side(c % N, c / N, d) || ni < 0 || nj < 0 || ni >= N || nj >= N ||
-                dist[nj * N + ni] >= 0) {
-                continue;
-            }
-            dist[nj * N + ni] = dist[c] + 1;
-            queue[tail++] = nj * N + ni;
-        }
-    }
-    return dist[tj * N + ti];
+    static const int sideOf[4] = {1, 0, 3, 2}; // maze::Dir North, East, South, West -> arena side
+    static const maze::Dir dirOfSide[4] = {maze::Dir::East, maze::Dir::North, maze::Dir::West,
+                                           maze::Dir::South};
+    auto open = [&](int tile, maze::Dir d) {
+        return !a.side(tile % N, N - 1 - tile / N, sideOf[static_cast<int>(d)]);
+    };
+    return mazegen::cheapestRoute(N, open, (N - 1 - fj) * N + fi, (N - 1 - tj) * N + ti,
+                                  static_cast<int>(dirOfSide[facing]), maze::kRouteCost);
+}
+
+static bool isTheCheapestRoute(const Arena &a, int fi, int fj, int ti, int tj, int facing,
+                               int proved)
+{
+    const mazegen::CheapestRoute r = trueRoute(a, fi, fj, ti, tj, facing);
+    return proved >= r.minSteps && proved <= r.maxSteps;
 }
 
 // The map direction of an arena side for a run begun facing `facing` (the map runs clockwise from
@@ -1028,8 +1019,8 @@ static void test_a_deep_dead_end_is_reversed_out_of_to_where_the_way_turns()
     }
 }
 
-// From every start tile and heading, Section A ends with the shortest path proved by its true tile
-// count, the robot back on the marker's tile, and then on the line. The explorer never leaves
+// From every start tile and heading, Section A ends with the cheapest route proved (by the route
+// cost),  the robot back on the marker's tile, and then on the line. The explorer never leaves
 // through the way out; kept out of the start tile (the default) it never enters it once it has
 // reached the marker. Either way the proof is the same here.
 static void test_every_start_proves_the_shortest_path_and_goes_out_from_the_marker()
@@ -1049,8 +1040,9 @@ static void test_every_start_proves_the_shortest_path_and_goes_out_from_the_mark
                     TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionPhase::Line),
                                               static_cast<int>(o.phase), "did not reach the line");
                     TEST_ASSERT_TRUE_MESSAGE(o.reachedExit, "AExit never began");
-                    TEST_ASSERT_EQUAL_MESSAGE(trueSteps(w.arena, i, j, 0, N - 1), o.proved,
-                                              "not the true shortest path");
+                    TEST_ASSERT_TRUE_MESSAGE(
+                        isTheCheapestRoute(w.arena, i, j, 0, N - 1, facing, o.proved),
+                        "not the cheapest route");
                     TEST_ASSERT_TRUE_MESSAGE(o.onMarkerTile, "not back on the marker's tile");
                     TEST_ASSERT_TRUE_MESSAGE(o.offMarkerMm < 40.0f, "stopped off the marker");
                     TEST_ASSERT_FALSE_MESSAGE(o.leftTheMaze, "left the maze before the exit");
@@ -1095,9 +1087,10 @@ static void test_random_mazes_prove_the_shortest_path_and_go_out_either_way()
                         TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionPhase::Line),
                                                   static_cast<int>(o.phase),
                                                   "did not reach the line");
-                        TEST_ASSERT_TRUE_MESSAGE(o.proved == trueSteps(w.arena, i, j, mi, mj) ||
-                                                     o.proved == 0,
-                                                 "a proof that is not the shortest path");
+                        TEST_ASSERT_TRUE_MESSAGE(
+                            o.proved == 0 ||
+                                isTheCheapestRoute(w.arena, i, j, mi, mj, facing, o.proved),
+                            "a proof that is not the cheapest route");
                         TEST_ASSERT_TRUE_MESSAGE(o.onMarkerTile && o.offMarkerMm < 50.0f,
                                                  "not back on the marker's tile");
                         TEST_ASSERT_FALSE_MESSAGE(o.leftTheMaze, "left the maze before the exit");
@@ -1131,8 +1124,8 @@ static void test_the_proof_keeps_out_of_the_start_tile_unless_told_not_to()
             TEST_ASSERT_EQUAL_MESSAGE(0, o.proved, "proved without the look behind the start");
             TEST_ASSERT_EQUAL_MESSAGE(0, o.startEntries, "entered the start tile");
         } else {
-            TEST_ASSERT_EQUAL_MESSAGE(trueSteps(w.arena, 2, 2, mi, mj), o.proved,
-                                      "not the shortest");
+            TEST_ASSERT_TRUE_MESSAGE(isTheCheapestRoute(w.arena, 2, 2, mi, mj, 0, o.proved),
+                                     "not the cheapest route");
             TEST_ASSERT_GREATER_THAN_MESSAGE(0, o.startEntries, "never crossed the start tile");
         }
     }

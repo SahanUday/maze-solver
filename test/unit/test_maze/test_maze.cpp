@@ -588,6 +588,28 @@ static void test_the_section_b_map_plans_a_path_longer_than_62_tiles()
     TEST_ASSERT_EQUAL_UINT16(96, moves);
 }
 
+// Models only the tests use: a unit model (every tile costs 1, turns nothing: the tile count) and
+// one where a tile costs 128 and a turn 1 (the fewest tiles, then the fewest turns).
+static CostModel tileCountCost()
+{
+    CostModel m{};
+    for (uint8_t k = 1; k <= kMaxRun; ++k) {
+        m.straight[k] = k;
+    }
+    return m;
+}
+
+static CostModel tilesThenTurnsCost()
+{
+    CostModel m{};
+    for (uint8_t k = 1; k <= kMaxRun; ++k) {
+        m.straight[k] = static_cast<uint16_t>(128 * k);
+    }
+    m.turn[1] = 1;
+    m.turn[2] = 2;
+    return m;
+}
+
 // ---- The proof ---------------------------------------------------------------------------
 // S to G. Known open: S-c, c-d, d-e, e-f and f-G, so 5 steps are known; every other edge is
 // unchecked, so 3 (S-a-b-G) are possible. a-b turns out to be a wall.
@@ -739,15 +761,7 @@ static void test_the_proof_costs_the_route_by_the_model()
         {tilesThenTurnsCost(), 6 * 128 + 6, 6},
         {testTime(), 1533, 8},
     };
-    // The spec's choice names the model it builds.
-    const RouteCost choices[] = {RouteCost::TileCount, RouteCost::TilesThenTurns, RouteCost::Time};
-    const CostModel spec[] = {tileCountCost(), tilesThenTurnsCost(),
-                              timeCost(TILE_PITCH_MM, ROUTE_SPEED_MM_S, ROUTE_ACCEL_MM_S2,
-                                       ROUTE_TURN_90_MS, ROUTE_TURN_180_MS)};
-    for (uint8_t i = 0; i < 3; ++i) {
-        const CostModel chosen = routeCostModel(choices[i]);
-        TEST_ASSERT_EQUAL_MEMORY(&spec[i], &chosen, sizeof chosen);
-    }
+    TEST_ASSERT_TRUE(valid(tileCountCost()) && valid(tilesThenTurnsCost()) && valid(testTime()));
     for (const Row &r : rows) {
         const Proof p = explorerProof(e, kStartCell, goal, r.model);
         TEST_ASSERT_EQUAL(static_cast<int>(ProofStatus::Proved), static_cast<int>(p.status));

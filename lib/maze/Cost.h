@@ -1,7 +1,7 @@
 // ============================================================================
-//  Cost.h  --  what a route costs: a straight of k tiles, a pivot turn. Two small tables, so the
-//  search is integer-only. The objective is chosen in spec/tuning/RoutePlan.h. No hardware, no
-//  Arduino.h - testable under env:native. docs/architecture/modules/maze.md
+//  Cost.h  --  what a route costs: a straight of k tiles, a pivot turn, in ticks of time. Two small
+//  tables, so the search is integer-only. The constants are in spec/tuning/RoutePlan.h. No
+//  hardware, no Arduino.h - testable under env:native. docs/architecture/modules/maze.md
 // ============================================================================
 
 #pragma once
@@ -41,29 +41,6 @@ constexpr uint16_t ticks(float ms)
 
 } // namespace detail
 
-// Every tile costs 1 and turns nothing.
-constexpr CostModel tileCountCost()
-{
-    CostModel m{};
-    for (uint8_t k = 1; k <= kMaxRun; ++k) {
-        m.straight[k] = k;
-    }
-    return m;
-}
-
-// A tile costs 128 and a turn 1, so a path with fewer tiles always wins (a path of at most 127
-// turns, which a 9x9 maze's shortest paths are), and among equal ones the fewest turns.
-constexpr CostModel tilesThenTurnsCost()
-{
-    CostModel m{};
-    for (uint8_t k = 1; k <= kMaxRun; ++k) {
-        m.straight[k] = static_cast<uint16_t>(128 * k);
-    }
-    m.turn[1] = 1;
-    m.turn[2] = 2;
-    return m;
-}
-
 // Time in ticks: d/v + v/a for a straight long enough to reach `speed`, else 2 sqrt(d/a).
 constexpr CostModel timeCost(float pitchMm, float speed, float accel, uint16_t turn90Ms,
                              uint16_t turn180Ms)
@@ -80,22 +57,9 @@ constexpr CostModel timeCost(float pitchMm, float speed, float accel, uint16_t t
     return m;
 }
 
-constexpr CostModel routeCostModel(RouteCost which)
-{
-    switch (which) {
-        case RouteCost::TilesThenTurns:
-            return tilesThenTurnsCost();
-        case RouteCost::Time:
-            return timeCost(TILE_PITCH_MM, ROUTE_SPEED_MM_S, ROUTE_ACCEL_MM_S2, ROUTE_TURN_90_MS,
-                            ROUTE_TURN_180_MS);
-        case RouteCost::TileCount:
-            break;
-    }
-    return tileCountCost();
-}
-
 // What the firmware plans by.
-inline constexpr CostModel kRouteCost = routeCostModel(ROUTE_COST);
+inline constexpr CostModel kRouteCost = timeCost(TILE_PITCH_MM, ROUTE_SPEED_MM_S, ROUTE_ACCEL_MM_S2,
+                                                 ROUTE_TURN_90_MS, ROUTE_TURN_180_MS);
 
 // A search needs every straight to cost something and more the longer it is, a run to cost no more
 // than its parts (a route splits into maximal runs), and a half turn no more than two quarter
@@ -115,8 +79,6 @@ constexpr bool valid(const CostModel &m)
     return m.turn[2] <= 2 * m.turn[1];
 }
 
-static_assert(valid(tileCountCost()) && valid(tilesThenTurnsCost()),
-              "a cost model must be valid()");
 static_assert(valid(kRouteCost), "the route cost in spec/tuning/RoutePlan.h is not usable");
 
 } // namespace maze
