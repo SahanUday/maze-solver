@@ -23,6 +23,7 @@
 
 #include "Maze.h"
 #include "Placement.h"
+#include "Cost.h"
 #include "Proof.h"
 #include "spec/fixed/Rules.h"
 #include "../../support/MazeGen.h"
@@ -615,36 +616,242 @@ static void test_the_proof_names_the_first_unchecked_edge_until_nothing_can_be_s
     markOpen(e, x, Dir::East);
     markOpen(e, f, Dir::North);
 
-    Proof p = explorerProof(e, s, g);
+    Proof p = explorerProof(e, s, g, tileCountCost());
     TEST_ASSERT_EQUAL(static_cast<int>(ProofStatus::NotYet), static_cast<int>(p.status));
-    TEST_ASSERT_EQUAL_UINT16(3, p.length);
+    TEST_ASSERT_EQUAL_UINT16(3, p.cost);
     TEST_ASSERT_EQUAL_UINT8(s, p.lookTile);
     TEST_ASSERT_EQUAL(static_cast<int>(Dir::East), static_cast<int>(p.lookDir));
 
     markOpen(e, s, Dir::East); // S-a looked at: open
-    p = explorerProof(e, s, g);
+    p = explorerProof(e, s, g, tileCountCost());
     TEST_ASSERT_EQUAL(static_cast<int>(ProofStatus::NotYet), static_cast<int>(p.status));
     TEST_ASSERT_EQUAL_UINT8(a, p.lookTile); // the unchecked edge nearest the start
     TEST_ASSERT_EQUAL(static_cast<int>(Dir::East), static_cast<int>(p.lookDir));
 
     markWall(e, a, Dir::East); // a-b is a wall: nothing left can beat 5
-    p = explorerProof(e, s, g);
+    p = explorerProof(e, s, g, tileCountCost());
     TEST_ASSERT_EQUAL(static_cast<int>(ProofStatus::Proved), static_cast<int>(p.status));
-    TEST_ASSERT_EQUAL_UINT16(5, p.length);
+    TEST_ASSERT_EQUAL_UINT16(5, p.cost);
 
     for (uint8_t k = 0; k < 4; ++k) { // a sealed start: no route even with the rest open
         markWall(e, s, static_cast<Dir>(k));
     }
     TEST_ASSERT_EQUAL(static_cast<int>(ProofStatus::NoRoute),
-                      static_cast<int>(explorerProof(e, s, g).status));
+                      static_cast<int>(explorerProof(e, s, g, tileCountCost()).status));
+}
+
+// ---- The cost of a route ------------------------------------------------------------------
+// The cheapest route by exhaustive search over every simple path, written without Proof.h: a path
+// costs the straight of each maximal run plus a turn between runs, from the heading North.
+template <uint8_t N> struct Exhaustive {
+    using E = ExplorerT<N>;
+    const E &e;
+    const CostModel &model;
+    bool closed;
+    int row0, col0, rows, cols; // the window, in map cells
+    int goal;
+    uint32_t best = 0xFFFFFFFFu;
+    bool onPath[E::kCells] = {};
+
+    void go(int cell, int heading, int run, uint32_t cost)
+    {
+        if (cell == goal) {
+            const uint32_t total = cost + (run > 0 ? model.straight[run] : 0);
+            best = total < best ? total : best;
+            return;
+        }
+        onPath[cell] = true;
+        for (int d = 0; d < 4; ++d) {
+            const Dir dir = static_cast<Dir>(d);
+            typename E::Index next = 0;
+            if ((e.cell[cell] & wallBit(dir)) != 0 ||
+                (closed && (e.cell[cell] & checkedBit(dir)) == 0) ||
+                !E::neighbour(static_cast<typename E::Index>(cell), dir, next)) {
+                continue;
+            }
+            const int r = next / E::kSide;
+            const int c = next % E::kSide;
+            if (onPath[next] || r < row0 || r >= row0 + rows || c < col0 || c >= col0 + cols) {
+                continue;
+            }
+            if (d == heading) {
+                go(next, d, run + 1, cost);
+            } else {
+                const int quarter = (d - heading) & 3;
+                go(next, d, 1,
+                   cost + (run > 0 ? model.straight[run] : 0) + model.turn[quarter == 2 ? 2 : 1]);
+            }
+        }
+        onPath[cell] = false;
+    }
+};
+
+template <uint8_t N>
+static uint32_t cheapest(const ExplorerT<N> &e, bool closed, int row0, int col0, int rows, int cols,
+                         int from, int goal, const CostModel &model)
+{
+    Exhaustive<N> x{e, model, closed, row0, col0, rows, cols, goal};
+    x.go(from, 0, 0, 0);
+    return x.best;
+}
+
+// Edge `d` of maze tile `tile` as the maze has it, recorded on the map whose start cell is the
+// maze tile `start`.
+template <uint8_t N>
+static void markTruth(ExplorerT<N> &e, const RandomMaze &m, int start, int tile, Dir d)
+{
+    using E = ExplorerT<N>;
+    const int cell = E::kStart + (tile / N - start / N) * E::kSide + (tile % N - start % N);
+    if ((m.wall[tile] & wallBit(d)) != 0) {
+        markWall(e, static_cast<typename E::Index>(cell), d);
+    } else {
+        markOpen(e, static_cast<typename E::Index>(cell), d);
+    }
+}
+
+static CostModel testTime()
+{
+    return timeCost(260.0f, 300.0f, 500.0f, 1500, 2700);
+}
+
+// One maze, fully known (every edge checked, every tile visited), 4x4 in the 7x7 map. The fewest
+// tiles to the goal (row 1, column 3) is 6 and a zigzag; the fastest takes 8 tiles with fewer
+// turns.
+static void test_the_proof_costs_the_route_by_the_model()
+{
+    RandomMaze m = {4, {13, 3, 13, 3, 11, 8, 3, 10, 8, 2, 8, 2, 14, 12, 4, 6}};
+    Explorer e;
+    explorerInit(e);
+    for (int t = 0; t < 16; ++t) {
+        markVisited(e, static_cast<uint8_t>(kStartCell + (t / 4) * kSide + t % 4));
+        for (uint8_t d = 0; d < 4; ++d) {
+            markTruth(e, m, 0, t, static_cast<Dir>(d));
+        }
+    }
+    const uint8_t goal = static_cast<uint8_t>(kStartCell + kSide + 3);
+    struct Row {
+        CostModel model;
+        uint16_t cost;
+        uint16_t steps;
+    };
+    const Row rows[] = {
+        {tileCountCost(), 6, 6},
+        {tilesThenTurnsCost(), 6 * 128 + 6, 6},
+        {testTime(), 1533, 8},
+    };
+    // The spec's choice names the model it builds.
+    const RouteCost choices[] = {RouteCost::TileCount, RouteCost::TilesThenTurns, RouteCost::Time};
+    const CostModel spec[] = {tileCountCost(), tilesThenTurnsCost(),
+                              timeCost(TILE_PITCH_MM, ROUTE_SPEED_MM_S, ROUTE_ACCEL_MM_S2,
+                                       ROUTE_TURN_90_MS, ROUTE_TURN_180_MS)};
+    for (uint8_t i = 0; i < 3; ++i) {
+        const CostModel chosen = routeCostModel(choices[i]);
+        TEST_ASSERT_EQUAL_MEMORY(&spec[i], &chosen, sizeof chosen);
+    }
+    for (const Row &r : rows) {
+        const Proof p = explorerProof(e, kStartCell, goal, r.model);
+        TEST_ASSERT_EQUAL(static_cast<int>(ProofStatus::Proved), static_cast<int>(p.status));
+        TEST_ASSERT_EQUAL_UINT16(r.cost, p.cost);
+        TEST_ASSERT_EQUAL_UINT16(r.steps, p.steps);
+    }
+}
+
+// Maps with some edges looked at (truthfully), some tiles visited, now and then a visited tile that
+// fits no maze: the proof against the search above, in every model. The maze that is there may lie
+// anywhere in the map that holds the tiles visited.
+static void test_the_proof_matches_an_exhaustive_search_on_partial_maps()
+{
+    constexpr uint8_t N = SECTION_A_SIZE_TILES;
+    const CostModel models[] = {tileCountCost(), tilesThenTurnsCost(), testTime()};
+    uint32_t differing = 0;
+    for (uint32_t seed = 1; seed <= 150; ++seed) {
+        seeds::note(seed);
+        const RandomMaze m = randomMaze(N, seed, N);
+        uint32_t rng = seed * 31u + 5u;
+        const int start = static_cast<int>(nextRandom(rng) % (N * N));
+        int goal = static_cast<int>(nextRandom(rng) % (N * N));
+        goal = goal == start ? (goal + 1) % (N * N) : goal;
+        Explorer e;
+        explorerInit(e);
+        const int goalCell = kStartCell + (goal / N - start / N) * kSide + (goal % N - start % N);
+        bool visited[Explorer::kCells] = {};
+        visited[kStartCell] = visited[goalCell] = true;
+        for (int t = 0; t < N * N; ++t) {
+            for (uint8_t d = 0; d < 4; ++d) {
+                if (nextRandom(rng) % 3 != 0) {
+                    markTruth(e, m, start, t, static_cast<Dir>(d));
+                }
+            }
+            if (nextRandom(rng) % 4 == 0) {
+                const int cell = kStartCell + (t / N - start / N) * kSide + (t % N - start % N);
+                markVisited(e, static_cast<uint8_t>(cell));
+                visited[cell] = true;
+            }
+        }
+        if (seed % 10 == 0) { // a tile far from the rest
+            const int cell = static_cast<int>(nextRandom(rng) % Explorer::kCells);
+            markVisited(e, static_cast<uint8_t>(cell));
+            visited[cell] = true;
+        }
+        for (const CostModel &model : models) {
+            // The placements, by brute force; the cheapest open route over them; the closed one.
+            uint32_t best = 0xFFFFFFFFu;
+            bool placed = false;
+            for (int c0 = 0; c0 < N; ++c0) {
+                for (int r0 = 0; r0 < N; ++r0) {
+                    bool holds = true;
+                    for (int t = 0; t < Explorer::kCells; ++t) {
+                        const int tc = t % kSide;
+                        const int tr = t / kSide;
+                        holds = holds && (!visited[t] ||
+                                          (tc >= c0 && tc < c0 + N && tr >= r0 && tr < r0 + N));
+                    }
+                    if (holds) {
+                        placed = true;
+                        const uint32_t cost =
+                            cheapest<N>(e, false, r0, c0, N, N, kStartCell, goalCell, model);
+                        best = cost < best ? cost : best;
+                    }
+                }
+            }
+            const uint32_t known =
+                cheapest<N>(e, true, 0, 0, kSide, kSide, kStartCell, goalCell, model);
+            ProofStatus want = ProofStatus::NotYet;
+            if (!placed || known < best) {
+                want = ProofStatus::NoPlacement;
+            } else if (best == 0xFFFFFFFFu) {
+                want = ProofStatus::NoRoute;
+            } else if (known == best) {
+                want = ProofStatus::Proved;
+            }
+            const Proof p = explorerProof(e, kStartCell, static_cast<uint8_t>(goalCell), model);
+            TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(want), static_cast<int>(p.status),
+                                      "status differs from the exhaustive search");
+            if (want == ProofStatus::Proved || want == ProofStatus::NotYet) {
+                TEST_ASSERT_EQUAL_UINT32_MESSAGE(best, p.cost, "cost differs");
+            }
+            if (want == ProofStatus::NotYet) {
+                TEST_ASSERT_BITS_LOW(checkedBit(p.lookDir) | wallBit(p.lookDir),
+                                     e.cell[p.lookTile]);
+            }
+            if (want == ProofStatus::Proved && model.turn[1] == 0) {
+                TEST_ASSERT_EQUAL_UINT16(p.cost, p.steps);
+            }
+            differing +=
+                (want == ProofStatus::Proved && model.turn[1] > 100 && p.steps > 0) ? 1 : 0;
+        }
+    }
+    TEST_ASSERT_GREATER_THAN_UINT32_MESSAGE(0, differing,
+                                            "no case was proved under the time model");
 }
 
 // Random mazes with loops, on the maps of Section A (4x4 in 7x7) and Section B (9x9 in 17x17): from
-// a start tile and a goal, look at whatever edge the proof names until it says "proved". The length
-// must be the true shortest, which a search over the maze itself finds.
+// a start tile and a goal, look at whatever edge the proof names until it says "proved", in every
+// model. The cost must be the true cheapest, which a search over the maze itself finds.
 template <uint8_t N> static void proveRandomMazes(uint32_t firstSeed, uint32_t lastSeed)
 {
     using E = ExplorerT<N>;
+    const CostModel models[] = {tileCountCost(), tilesThenTurnsCost(), testTime()};
     for (uint32_t seed = firstSeed; seed <= lastSeed; ++seed) {
         seeds::note(seed);
         const RandomMaze m = randomMaze(N, seed, N);
@@ -652,45 +859,51 @@ template <uint8_t N> static void proveRandomMazes(uint32_t firstSeed, uint32_t l
         const int start = static_cast<int>(nextRandom(rng) % (N * N));
         int goal = static_cast<int>(nextRandom(rng) % (N * N));
         goal = goal == start ? (goal + 1) % (N * N) : goal;
-        const uint16_t truth = trueDistance(m, start, goal);
-        E e;
-        explorerInit(e);
         // Map cell of maze tile (r, c): as many rows and columns from the start cell.
         const int row0 = start / N;
         const int col0 = start % N;
         const typename E::Index goalCell = static_cast<typename E::Index>(
             E::kStart + (goal / N - row0) * E::kSide + (goal % N - col0));
-        bool proved = false;
-        for (uint16_t looks = 0; looks < 4 * E::kCells && !proved; ++looks) {
-            const Placements pl = explorerPlacements(e, goalCell);
-            TEST_ASSERT_TRUE_MESSAGE(((pl.cols >> (N - 1 - col0)) & 1) != 0 &&
-                                         ((pl.rows >> (N - 1 - row0)) & 1) != 0,
-                                     "the maze that is there was ruled out");
-            const Proof p = explorerProof(e, E::kStart, goalCell);
-            TEST_ASSERT_NOT_EQUAL(static_cast<int>(ProofStatus::NoRoute),
-                                  static_cast<int>(p.status));
-            TEST_ASSERT_LESS_OR_EQUAL_UINT16_MESSAGE(truth, p.length, "a bound above the truth");
-            if (p.status == ProofStatus::Proved) {
-                TEST_ASSERT_EQUAL_UINT16_MESSAGE(truth, p.length,
-                                                 "proved a path that is not shortest");
-                proved = true;
-                continue;
-            }
-            TEST_ASSERT_BITS_LOW(checkedBit(p.lookDir), e.cell[p.lookTile]); // a new edge
-            markVisited(e, static_cast<typename E::Index>(p.lookTile));      // the robot goes there
-            const int r = row0 + p.lookTile / E::kSide - E::kSide / 2;
-            const int c = col0 + p.lookTile % E::kSide - E::kSide / 2;
-            if ((m.wall[r * N + c] & wallBit(p.lookDir)) != 0) {
-                markWall(e, p.lookTile, p.lookDir);
-            } else {
-                markOpen(e, p.lookTile, p.lookDir);
+        E truth; // the whole maze, every edge looked at
+        explorerInit(truth);
+        for (int t = 0; t < N * N; ++t) {
+            for (uint8_t d = 0; d < 4; ++d) {
+                markTruth(truth, m, start, t, static_cast<Dir>(d));
             }
         }
-        TEST_ASSERT_TRUE_MESSAGE(proved, "the proof did not end");
+        for (const CostModel &model : models) {
+            const uint32_t best = cheapest<N>(truth, true, E::kSide / 2 - row0, E::kSide / 2 - col0,
+                                              N, N, E::kStart, goalCell, model);
+            E e;
+            explorerInit(e);
+            bool proved = false;
+            for (uint16_t looks = 0; looks < 4 * E::kCells && !proved; ++looks) {
+                const Placements pl = explorerPlacements(e, goalCell);
+                TEST_ASSERT_TRUE_MESSAGE(((pl.cols >> (N - 1 - col0)) & 1) != 0 &&
+                                             ((pl.rows >> (N - 1 - row0)) & 1) != 0,
+                                         "the maze that is there was ruled out");
+                const Proof p = explorerProof(e, E::kStart, goalCell, model);
+                TEST_ASSERT_NOT_EQUAL(static_cast<int>(ProofStatus::NoRoute),
+                                      static_cast<int>(p.status));
+                TEST_ASSERT_LESS_OR_EQUAL_UINT32_MESSAGE(best, p.cost, "a bound above the truth");
+                if (p.status == ProofStatus::Proved) {
+                    TEST_ASSERT_EQUAL_UINT32_MESSAGE(best, p.cost,
+                                                     "proved a route that is not best");
+                    proved = true;
+                    continue;
+                }
+                TEST_ASSERT_BITS_LOW(checkedBit(p.lookDir), e.cell[p.lookTile]); // a new edge
+                markVisited(e, static_cast<typename E::Index>(p.lookTile)); // the robot goes there
+                const int r = row0 + p.lookTile / E::kSide - E::kSide / 2;
+                const int c = col0 + p.lookTile % E::kSide - E::kSide / 2;
+                markTruth(e, m, start, r * N + c, p.lookDir);
+            }
+            TEST_ASSERT_TRUE_MESSAGE(proved, "the proof did not end");
+        }
     }
 }
 
-static void test_the_proof_finds_the_true_shortest_path_on_random_mazes()
+static void test_the_proof_finds_the_true_cheapest_route_on_random_mazes()
 {
     proveRandomMazes<SECTION_A_SIZE_TILES>(1, 20);
     proveRandomMazes<SECTION_B_SIZE_TILES>(1, 3);
@@ -777,7 +990,7 @@ static void test_placements_are_the_offsets_that_hold_every_tile_the_robot_has_b
     markVisited(e, static_cast<uint8_t>(start + 3));
     TEST_ASSERT_FALSE(explorerPlacements(e, start).any());
     TEST_ASSERT_EQUAL(static_cast<int>(ProofStatus::NoPlacement),
-                      static_cast<int>(explorerProof(e, start, start).status));
+                      static_cast<int>(explorerProof(e, start, start, tileCountCost()).status));
 }
 
 // The start is walled in on three sides and the way on is east, but the visited tiles say the maze
@@ -793,14 +1006,23 @@ static void test_the_proof_never_goes_through_a_tile_outside_the_maze()
     markVisited(e, static_cast<uint8_t>(start - 3)); // column 0: the maze spans columns 0 to 3
     const uint8_t goal = static_cast<uint8_t>(start - 2 * kSide);
     TEST_ASSERT_EQUAL(static_cast<int>(ProofStatus::NoRoute),
-                      static_cast<int>(explorerProof(e, start, goal).status));
+                      static_cast<int>(explorerProof(e, start, goal, tileCountCost()).status));
     // Stray "open" readings make a checked path round through column 4: no maze holds the map.
     markOpen(e, start, Dir::East);
     markOpen(e, static_cast<uint8_t>(start + 1), Dir::North);
     markOpen(e, static_cast<uint8_t>(start + 1 - kSide), Dir::North);
     markOpen(e, static_cast<uint8_t>(start + 1 - 2 * kSide), Dir::West);
     TEST_ASSERT_EQUAL(static_cast<int>(ProofStatus::NoPlacement),
-                      static_cast<int>(explorerProof(e, start, goal).status));
+                      static_cast<int>(explorerProof(e, start, goal, tileCountCost()).status));
+
+    // Checked edges that run six tiles along a row reach further than any maze, goal or no goal.
+    Explorer wide;
+    explorerInit(wide);
+    for (uint8_t k = 0; k < 5; ++k) {
+        markOpen(wide, static_cast<uint8_t>(start - 2 + k), Dir::East);
+    }
+    TEST_ASSERT_EQUAL(static_cast<int>(ProofStatus::NoPlacement),
+                      static_cast<int>(explorerProof(wide, start, goal, tileCountCost()).status));
 }
 
 // The best way round inside the maze is longer than the one through the column beyond it, and the
@@ -814,10 +1036,10 @@ static void test_the_edge_to_look_at_is_on_the_best_path_inside_the_maze()
     markWall(e, static_cast<uint8_t>(start - 1), Dir::North);
     markVisited(e, static_cast<uint8_t>(start - 3)); // the maze spans columns 0 to 3
     const uint8_t goal = static_cast<uint8_t>(start - kSide);
-    const Proof p = explorerProof(e, start, goal);
+    const Proof p = explorerProof(e, start, goal, tileCountCost());
     TEST_ASSERT_EQUAL(static_cast<int>(ProofStatus::NotYet), static_cast<int>(p.status));
     TEST_ASSERT_EQUAL_UINT16(5,
-                             p.length); // west, west, north, east, east; through column 4 it is 3
+                             p.cost); // west, west, north, east, east; through column 4 it is 3
     TEST_ASSERT_EQUAL_UINT8(start, p.lookTile);
     TEST_ASSERT_EQUAL(static_cast<int>(Dir::West), static_cast<int>(p.lookDir));
 }
@@ -854,7 +1076,9 @@ int main()
     RUN_TEST(test_the_cell_ahead_is_visited_once_the_robot_has_been_in_it);
     RUN_TEST(test_the_section_b_map_plans_a_path_longer_than_62_tiles);
     RUN_TEST(test_the_proof_names_the_first_unchecked_edge_until_nothing_can_be_shorter);
-    RUN_TEST(test_the_proof_finds_the_true_shortest_path_on_random_mazes);
+    RUN_TEST(test_the_proof_costs_the_route_by_the_model);
+    RUN_TEST(test_the_proof_matches_an_exhaustive_search_on_partial_maps);
+    RUN_TEST(test_the_proof_finds_the_true_cheapest_route_on_random_mazes);
     RUN_TEST(test_placements_are_the_offsets_that_hold_every_tile_the_robot_has_been_on);
     RUN_TEST(test_the_proof_never_goes_through_a_tile_outside_the_maze);
     RUN_TEST(test_the_edge_to_look_at_is_on_the_best_path_inside_the_maze);
