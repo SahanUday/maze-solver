@@ -86,6 +86,21 @@ inline uint16_t flood(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
     return kNoPath;
 }
 
+// Walks the path a flood left in `e.seen` from `goal` back to `from`, calling `visit(prev, d)` for
+// each step: `d` is the direction of the step out of tile `prev`.
+template <uint8_t N, typename Visit>
+inline void walkBack(const ExplorerT<N> &e, typename ExplorerT<N>::Index from,
+                     typename ExplorerT<N>::Index goal, Visit visit)
+{
+    for (typename ExplorerT<N>::Index cur = goal; cur != from;) {
+        const Dir d = static_cast<Dir>(e.seen[cur]);
+        typename ExplorerT<N>::Index prev = 0;
+        ExplorerT<N>::neighbour(cur, opposite(d), prev); // always inside the map
+        visit(prev, d);
+        cur = prev;
+    }
+}
+
 } // namespace detail
 
 // Uses the planner's scratch (`seen`, `queue`).
@@ -93,7 +108,6 @@ template <uint8_t N>
 inline Proof explorerProof(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
                            typename ExplorerT<N>::Index goal)
 {
-    using Index = typename ExplorerT<N>::Index;
     Proof p;
     const Placements places = explorerPlacements(e, goal);
     if (!places.any()) {
@@ -128,20 +142,15 @@ inline Proof explorerProof(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
         p.status = ProofStatus::Proved;
         return p;
     }
-    // Walk the best open path back from the goal: the last unchecked edge met is the nearest the
-    // start.
+    // The last unchecked edge met walking the best open path back is the nearest the start.
     detail::flood(e, from, goal, false, bestWin); // leaves that path in e.seen
     p.status = ProofStatus::NotYet;
-    for (Index cur = goal; cur != from;) {
-        const Dir d = static_cast<Dir>(e.seen[cur]);
-        Index prev = 0;
-        ExplorerT<N>::neighbour(cur, opposite(d), prev); // always inside the map
+    detail::walkBack(e, from, goal, [&](typename ExplorerT<N>::Index prev, Dir d) {
         if ((e.cell[prev] & checkedBit(d)) == 0) {
             p.lookTile = prev;
             p.lookDir = d;
         }
-        cur = prev;
-    }
+    });
     return p;
 }
 
@@ -153,7 +162,6 @@ template <uint8_t N>
 inline bool explorerRoute(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
                           typename ExplorerT<N>::Index goal, Dir &step, bool mustAvoidStart = false)
 {
-    using Index = typename ExplorerT<N>::Index;
     if (from == goal) {
         return false;
     }
@@ -161,17 +169,9 @@ inline bool explorerRoute(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
         (mustAvoidStart || detail::flood(e, from, goal, true, wholeMap<N>()) == detail::kNoPath)) {
         return false;
     }
-    // Walk back from the goal: the step that leaves `from` is the first.
-    for (Index cur = goal;;) {
-        const Dir d = static_cast<Dir>(e.seen[cur]);
-        Index prev = 0;
-        ExplorerT<N>::neighbour(cur, opposite(d), prev); // always inside the map
-        if (prev == from) {
-            step = d;
-            return true;
-        }
-        cur = prev;
-    }
+    // The last step met walking back is the one that leaves `from`.
+    detail::walkBack(e, from, goal, [&](typename ExplorerT<N>::Index, Dir d) { step = d; });
+    return true;
 }
 
 } // namespace maze

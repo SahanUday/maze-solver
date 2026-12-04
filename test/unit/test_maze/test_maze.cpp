@@ -816,7 +816,8 @@ static void test_the_edge_to_look_at_is_on_the_best_path_inside_the_maze()
     const uint8_t goal = static_cast<uint8_t>(start - kSide);
     const Proof p = explorerProof(e, start, goal);
     TEST_ASSERT_EQUAL(static_cast<int>(ProofStatus::NotYet), static_cast<int>(p.status));
-    TEST_ASSERT_EQUAL_UINT16(5, p.length); // west, west, north, east, east; east of the start is 3
+    TEST_ASSERT_EQUAL_UINT16(5,
+                             p.length); // west, west, north, east, east; through column 4 it is 3
     TEST_ASSERT_EQUAL_UINT8(start, p.lookTile);
     TEST_ASSERT_EQUAL(static_cast<int>(Dir::West), static_cast<int>(p.lookDir));
 }
