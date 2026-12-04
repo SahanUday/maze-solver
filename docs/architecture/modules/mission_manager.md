@@ -106,7 +106,7 @@ its exploring from its proof. The phase line also prints the part number.
 Host tests against ray-cast walls, a plant with stiction, encoder and gyro noise, ultrasonic
 dropouts and strays: all 60 starts of the photo maze reach the marker within 40 mm of its centre,
 with no wall contact, the map position right and the way out found and marked; and from every start
-and heading the proof is the true shortest path (by tile count), the robot is back on the marker's
+and heading the proof is the true shortest path (by tile count, the route cost `TileCount`), the robot is back on the marker's
 tile and on the line, in both settings of `proveKeepsOutOfStart`; random mazes with the marker on any
 corner and the way out through either outer wall likewise (the proof may end unproved only when the look
 it needs lies behind the start tile, kept out of); also with 30 % dropped readings and 5 % stray
