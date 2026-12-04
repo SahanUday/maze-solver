@@ -1,7 +1,6 @@
 # 0019: Explore Section B on the worst-case map, plan on the folded 9x9
 
-- **Status:** Accepted; the copy into a 9x9 map is superseded by
-  [0034](0034-plan-on-where-the-maze-lies-not-on-a-copy.md)
+- **Status:** Superseded by [0034](0034-plan-on-where-the-maze-lies-not-on-a-copy.md) (the copy into a 9x9 map)
 - **Date:** 2026-11-19
 
 Extends [0014](0014-explore-section-b-in-a-start-relative-map.md), which stays in force.
