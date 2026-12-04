@@ -7,7 +7,7 @@ Tested without a world in `test/unit/test_section_b_proof/` and in the host worl
 `test/integration/test_section_b/`. It uses the same explorer as Section A ([cell_explorer](cell_explorer.md)) on
 the start-relative 17x17 map of [0014](../decisions/0014-explore-section-b-in-a-start-relative-map.md) and
 [0019](../decisions/0019-section-b-worst-case-map-and-fold-for-planning.md), and the proof of
-[maze](maze.md) (`explorerProof`, by tile count). The parts are cut in
+[maze](maze.md) (`explorerProof`, costed by `ROUTE_COST`). The parts are cut in
 [0016](../decisions/0016-cut-the-run-into-parts.md).
 
 ## Interface
@@ -51,7 +51,7 @@ often dead ends.
 A rescan forgets every wall. The explorer's caller puts the closed edge back after it, or the explorer
 would take the tiles outside the maze for unvisited ones and drive out of the opening.
 
-**BProve** runs after the finish, by tile count: the proof loop of [prove](prove.md) from the entry tile to
+**BProve** runs after the finish, by the route cost of `spec/tuning/RoutePlan.h` ([0035](../decisions/0035-cost-the-route-by-a-model-chosen-in-the-spec.md)): the proof loop of [prove](prove.md) from the entry tile to
 the finish, with no time limit of its own.
 
 ## Invariants
@@ -66,7 +66,9 @@ the finish, with no time limit of its own.
   stands and cannot tell the bridge's opening from an exit of the maze: it can drive out through it
   before the finish is found, whenever the opening becomes the nearest unvisited tile. The proof's
   placements ([maze](maze.md)) do not bound the explorer. Section B alone is run from `BEntry`.
-- **The proof is by tile count.** The time version is #76.
+- **The route cost is `TileCount`.** `Time` is built and waits for the robot's measured motion times (#54); the
+  mission tests that compare the proved length with the fewest tiles hold for `TileCount` and
+  `TilesThenTurns`.
 - **Any 80 mm of white is a finish.** Nothing else in Section B is known to be that long a white
   ([0026](../decisions/0026-finish-on-a-long-white-run.md)).
 - **Host only.** Marker B's sizes in the Section B preset are those of A until it is measured (#54).
