@@ -234,6 +234,29 @@ inline void walkRoute(const ExplorerT<N> &e, const Window &win, uint16_t state, 
     }
 }
 
+// The cheapest route over the allowed placements, and the window it lies in (kNoPath: none).
+template <uint8_t N>
+inline uint16_t cheapestPlaced(ExplorerT<N> &e, const Placements &places,
+                               typename ExplorerT<N>::Index from, typename ExplorerT<N>::Index goal,
+                               bool closed, const CostModel &model, Window &bestWin,
+                               uint16_t &state)
+{
+    uint16_t best = kNoPath;
+    for (uint8_t col = 0; col < N; ++col) {
+        for (uint8_t row = 0; row < N; ++row) {
+            if (((places.cols >> col) & 1) != 0 && ((places.rows >> row) & 1) != 0) {
+                const Window win = windowAt<N>(col, row);
+                const uint16_t cost = search(e, from, goal, closed, win, model, best, state);
+                if (cost < best) {
+                    best = cost;
+                    bestWin = win;
+                }
+            }
+        }
+    }
+    return best;
+}
+
 } // namespace detail
 
 // Uses the planner's scratch (`seen`, `queue`, `cost`, `pred`).
@@ -265,47 +288,21 @@ inline Proof explorerProof(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
     const bool reached = e.seen[goal] != kUnseen;
     uint16_t state = 0;
     uint16_t known = detail::kNoPath;
-    uint16_t knownSteps = 0;
-    auto count = [&](typename E::Index, Dir) { ++knownSteps; };
+    Window knownWin = reach;
     if (reached && reach.colHi - reach.colLo < N && reach.rowHi - reach.rowLo < N) {
         known = detail::search(e, from, goal, true, reach, model, detail::kNoPath, state);
-        detail::walkRoute<N>(e, reach, state, count);
     } else if (reached) {
         // A checked edge reaches beyond any maze (a stray "open" through an outer wall): keep to
         // the placements, and say so if no checked route lies in one.
-        for (uint8_t col = 0; col < N; ++col) {
-            for (uint8_t row = 0; row < N; ++row) {
-                if (((places.cols >> col) & 1) != 0 && ((places.rows >> row) & 1) != 0) {
-                    const uint16_t cost = detail::search(e, from, goal, true, windowAt<N>(col, row),
-                                                         model, known, state);
-                    if (cost < known) {
-                        known = cost;
-                        knownSteps = 0;
-                        detail::walkRoute<N>(e, windowAt<N>(col, row), state, count);
-                    }
-                }
-            }
-        }
+        known = detail::cheapestPlaced(e, places, from, goal, true, model, knownWin, state);
         if (known == detail::kNoPath) {
             p.status = ProofStatus::NoPlacement;
             return p;
         }
     }
-    uint16_t best = detail::kNoPath;
-    Window bestWin = windowAt<N>(0, 0);
-    for (uint8_t col = 0; col < N; ++col) {
-        for (uint8_t row = 0; row < N; ++row) {
-            if (((places.cols >> col) & 1) == 0 || ((places.rows >> row) & 1) == 0) {
-                continue;
-            }
-            const Window win = windowAt<N>(col, row);
-            const uint16_t cost = detail::search(e, from, goal, false, win, model, best, state);
-            if (cost < best) {
-                best = cost;
-                bestWin = win;
-            }
-        }
-    }
+    Window bestWin = reach;
+    const uint16_t best =
+        detail::cheapestPlaced(e, places, from, goal, false, model, bestWin, state);
     if (best == detail::kNoPath && known == detail::kNoPath) {
         return p; // NoRoute
     }
@@ -316,7 +313,8 @@ inline Proof explorerProof(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
     p.cost = best;
     if (best == known) {
         p.status = ProofStatus::Proved;
-        p.steps = knownSteps;
+        detail::search(e, from, goal, true, knownWin, model, detail::kNoPath, state);
+        detail::walkRoute<N>(e, knownWin, state, [&](typename E::Index, Dir) { ++p.steps; });
         return p;
     }
     // The last unchecked edge met walking the best open route back is the nearest the start.
