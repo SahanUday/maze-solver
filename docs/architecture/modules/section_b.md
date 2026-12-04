@@ -64,10 +64,9 @@ the finish, with no time limit of its own.
 
 - **A part placed alone has no closed edge.** `BExplore` as the first part begins the map where the robot
   stands and cannot tell the bridge's opening from an exit of the maze: it can drive out through it
-  before the finish is found, whenever the opening becomes the nearest unvisited tile. The 9x9 fold
-  (#75) is what bounds this. Section B alone is run from `BEntry`.
-- **The proof is by tile count on the 17x17 map**, so it may look at edges of the maze's outer wall that
-  the folded 9x9 map would not need. The time version is #76.
+  before the finish is found, whenever the opening becomes the nearest unvisited tile. The proof's
+  placements ([maze](maze.md)) do not bound the explorer. Section B alone is run from `BEntry`.
+- **The proof is by tile count.** The time version is #76.
 - **Any 80 mm of white is a finish.** Nothing else in Section B is known to be that long a white
   ([0026](../decisions/0026-finish-on-a-long-white-run.md)).
 - **Host only.** Marker B's sizes in the Section B preset are those of A until it is measured (#54).

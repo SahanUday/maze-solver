@@ -23,6 +23,7 @@ and `test/integration/test_section_b/`. Decisions:
 Each round reads `explorerProof(map, start, goal)` ([maze](maze.md)):
 
 1. `Proved`: done, `pr.proved` is the length. Nothing is driven when nothing can be shorter.
+   `NoPlacement`: the tiles visited fit in no maze (the map is wrong): done, unproved.
 2. `NoRoute`: no path even with every unchecked edge open; a fault.
 3. `NotYet`: an unchecked edge on the shortest open path could still shorten it. The robot drives to
    that edge's tile over checked edges (`cellExplorerDriveTo`). The proof names the tile by what the

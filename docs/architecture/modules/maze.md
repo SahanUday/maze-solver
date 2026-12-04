@@ -1,9 +1,10 @@
 # maze
 
 Exploration of an unknown grid from an unknown start tile. Pure logic in `lib/maze/Maze.h`: no
-hardware, no `Arduino.h`, tested on the PC by `test/unit/test_maze/`. The proof is in `lib/maze/Proof.h`.
-Decision:
-[0009](../decisions/0009-explore-in-a-start-relative-map.md).
+hardware, no `Arduino.h`, tested on the PC by `test/unit/test_maze/`. The proof is in `lib/maze/Proof.h`,
+where the maze can lie in the map in `lib/maze/Placement.h`. Decisions:
+[0009](../decisions/0009-explore-in-a-start-relative-map.md),
+[0034](../decisions/0034-plan-on-where-the-maze-lies-not-on-a-copy.md).
 
 ## Interface
 
@@ -27,10 +28,13 @@ Decision:
   that did not happen), or a cell left in reverse over the edge it was entered by. Refused only off
   the map.
 - `explorerRescan(e)` - forget every wall, checked edge and visit, keep the pose.
+- `explorerPlacements(e, goal)` (`Placement.h`) - where the N x N maze can lie in the map: a mask of
+  column offsets and one of row offsets (bit k: the maze's first column or row is map column or row k),
+  every pair allowed. `any()` is false when the tiles the robot has been on do not fit in one maze.
 - `explorerProof(e, from, goal)` (`Proof.h`) - is the best known path from `from` to `goal` the
   shortest it can be? `Proved` with its length; `NotYet` with the cell and direction of the first
-  unchecked edge on the best possible path (and that path's length); or `NoRoute`. It uses the
-  planner's scratch and stores nothing.
+  unchecked edge on the best possible path (and that path's length); `NoRoute`; or `NoPlacement` (no
+  maze fits the tiles visited). It uses the planner's scratch and stores nothing.
 - `explorerRoute(e, from, goal, step, mustAvoidStart)` (`Proof.h`) - the first step of the shortest path
   from `from` to `goal` over checked edges, keeping out of the start tile when another way exists (never
   through it with `mustAvoidStart`). `false` when there is none or `from` is the goal. The explorer's drive-to-tile mode uses it.
@@ -50,11 +54,19 @@ back, and stopping at the first unvisited cell it finds, which is also the neare
 with the start tile closed and again with it open if that finds nothing. Each cell's scratch byte is
 the first step of the way to it.
 
-The proof floods twice over edges that are not walls: *open* lets every edge pass, so its length is
-the shortest path there could be; *closed* lets only checked edges pass, so its length is the
-shortest known. Equal: no unchecked edge can do better. Unequal: the open path has an unchecked
-edge, and the one nearest the start is where to look next. It is only as good as the readings: a
-wall recorded wrongly is never erased, so a path "proved" around it may not be the true shortest.
+The proof floods over edges that are not walls: *closed* lets only checked edges pass, so its length is
+the shortest known (`K`); *open* lets every edge pass, but only inside the maze, so its length is the
+shortest path there could be (`L`). Equal: no unchecked edge can do better. Unequal: the open path has
+an unchecked edge, and the one nearest the start is where to look next.
+
+Where the maze lies is not always certain. The start tile is the map's centre, so the maze's first
+column and row are each at offset 0..N-1, and only tiles the robot has been on bound them: the start,
+the tile it stands on, the goal (stopped on, so not visited) and every visited tile. Each bounds one
+axis, so the allowed placements are the column masks times the row masks. The open flood runs once per
+placement inside its window and the shortest wins; the maze that is there is one of them, so
+`L <= true length <= K`. An edge heard open is not used to bound the maze: one stray echo through an
+outer wall would move it. The proof is only as good as the readings: a wall recorded wrongly is never
+erased, so a path "proved" around it may not be the true shortest.
 
 ## Invariants
 
@@ -82,6 +94,12 @@ The proof is tested on random mazes with loops on the Section A and Section B ma
 and a goal it looks at the edge the proof names until it says proved, and the length is the true
 shortest of a search over the maze itself. Letting unchecked edges pass the closed flood, or naming
 the farthest unchecked edge instead of the nearest, each fails it.
+
+The placements are tested against a brute force over every window offset from -N to 2N (random
+evidence, contradictions included, open edges marked and ignored) and on the random-maze proof, where
+the maze that is there must stay allowed. Leaving out the goal, the robot's tile, the visited tiles or
+the window in the flood each fails a test. The open flood costs up to one flood per placement (not
+timed on the AVR).
 
 `explorerRoute` is tested through the explorer (`test_section_a`, [cell_explorer](cell_explorer.md)); the
 start-tile avoidance of the plan and the route on its own, with and without another way round, in
