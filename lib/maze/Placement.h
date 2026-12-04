@@ -34,10 +34,24 @@ struct Window {
     uint8_t colLo, colHi, rowLo, rowHi;
 };
 
+template <uint8_t N> constexpr Window wholeMap()
+{
+    return {0, static_cast<uint8_t>(ExplorerT<N>::kSide - 1), 0,
+            static_cast<uint8_t>(ExplorerT<N>::kSide - 1)};
+}
+
 // The maze if it begins at map column `col0` and row `row0`.
 template <uint8_t N> constexpr Window windowAt(uint8_t col0, uint8_t row0)
 {
     return {col0, static_cast<uint8_t>(col0 + N - 1), row0, static_cast<uint8_t>(row0 + N - 1)};
+}
+
+template <uint8_t N> inline bool inWindow(typename ExplorerT<N>::Index idx, const Window &w)
+{
+    constexpr uint8_t side = ExplorerT<N>::kSide;
+    const uint8_t row = static_cast<uint8_t>(idx / side);
+    const uint8_t col = static_cast<uint8_t>(idx % side);
+    return col >= w.colLo && col <= w.colHi && row >= w.rowLo && row <= w.rowHi;
 }
 
 // Every placement that holds the tiles the robot has been on and `goal`; none when they cannot

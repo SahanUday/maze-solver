@@ -2,10 +2,9 @@
 
 Exploration of an unknown grid from an unknown start tile. Pure logic in `lib/maze/Maze.h`: no
 hardware, no `Arduino.h`, tested on the PC by `test/unit/test_maze/`. The proof is in `lib/maze/Proof.h`,
-where the maze can lie in the map in `lib/maze/Placement.h`, what a route costs in `lib/maze/Cost.h`.
-Decisions: [0009](../decisions/0009-explore-in-a-start-relative-map.md),
-[0034](../decisions/0034-plan-on-where-the-maze-lies-not-on-a-copy.md),
-[0035](../decisions/0035-cost-the-route-by-a-model-chosen-in-the-spec.md).
+where the maze can lie in the map in `lib/maze/Placement.h`. Decisions:
+[0009](../decisions/0009-explore-in-a-start-relative-map.md),
+[0034](../decisions/0034-plan-on-where-the-maze-lies-not-on-a-copy.md).
 
 ## Interface
 
@@ -32,14 +31,10 @@ Decisions: [0009](../decisions/0009-explore-in-a-start-relative-map.md),
 - `explorerPlacements(e, goal)` (`Placement.h`) - where the N x N maze can lie in the map: a mask of
   column offsets and one of row offsets (bit k: the maze's first column or row is map column or row k),
   every pair allowed. `any()` is false when the tiles the robot has been on do not fit in one maze.
-- `CostModel` (`Cost.h`) - ticks of a straight of k tiles and of a quarter and a half turn. `tileCountCost()`,
-  `tilesThenTurnsCost()` and `timeCost(...)` build one; `kRouteCost` is the one `ROUTE_COST` in
-  `spec/tuning/RoutePlan.h` picks.
-- `explorerProof(e, from, goal, model)` (`Proof.h`) - is the best known route from `from` to `goal` the
-  cheapest it can be? `Proved` with its `cost` and `steps`; `NotYet` with the cell and direction of the
-  first unchecked edge on the best possible route (and its cost); `NoRoute`; or `NoPlacement` (no maze
-  fits the tiles visited and the checked edges). The start heading is North. It uses the planner's
-  scratch and stores nothing.
+- `explorerProof(e, from, goal)` (`Proof.h`) - is the best known path from `from` to `goal` the
+  shortest it can be? `Proved` with its length; `NotYet` with the cell and direction of the first
+  unchecked edge on the best possible path (and that path's length); `NoRoute`; or `NoPlacement` (no
+  maze fits the tiles visited and the checked edges). It uses the planner's scratch and stores nothing.
 - `explorerRoute(e, from, goal, step, mustAvoidStart)` (`Proof.h`) - the first step of the shortest path
   from `from` to `goal` over checked edges, keeping out of the start tile when another way exists (never
   through it with `mustAvoidStart`). `false` when there is none or `from` is the goal. The explorer's drive-to-tile mode uses it.
@@ -59,23 +54,17 @@ back, and stopping at the first unvisited cell it finds, which is also the neare
 with the start tile closed and again with it open if that finds nothing. Each cell's scratch byte is
 the first step of the way to it.
 
-The proof searches over edges that are not walls: *closed* lets only checked edges pass, so its cost is
-the cheapest known (`K`); *open* lets every edge pass, but only inside the maze, so its cost is the
-cheapest route there could be (`L`). Equal: no unchecked edge can do better. Unequal: the open route has
+The proof floods over edges that are not walls: *closed* lets only checked edges pass, so its length is
+the shortest known (`K`); *open* lets every edge pass, but only inside the maze, so its length is the
+shortest path there could be (`L`). Equal: no unchecked edge can do better. Unequal: the open path has
 an unchecked edge, and the one nearest the start is where to look next.
-
-The search is over (tile, heading) states in one window, with edges that are a turn in place or a straight
-of up to 15 tiles, each costed by the `CostModel`. Tiles whose cost changed wait in a queue (each once)
-until nothing improves; a label not below the best so far is dropped. `K` runs in the box of what the
-checked edges reach, which lies inside the maze, so a box wider than N means no maze holds the map. With
-the tile-count model it is a breadth-first search.
 
 Where the maze lies is not always certain. The start tile is the map's centre, so the maze's first
 column and row are each at offset 0..N-1, and only tiles the robot has been on bound them: the start,
 the tile it stands on, the goal (stopped on, so not visited) and every visited tile. Each bounds one
 axis, so the allowed placements are the column masks times the row masks. The open flood runs once per
-placement inside its window and the cheapest wins; the maze that is there is one of them, so
-`L <= true cost <= K`. An edge heard open is not used to bound the maze: one stray echo through an
+placement inside its window and the shortest wins; the maze that is there is one of them, so
+`L <= true length <= K`. An edge heard open is not used to bound the maze: one stray echo through an
 outer wall would move it. The proof is only as good as the readings: a wall recorded wrongly is never
 erased, so a path "proved" around it may not be the true shortest.
 
@@ -85,7 +74,7 @@ erased, so a path "proved" around it may not be the true shortest.
   any direction. Cells are indexed with a byte up to 255 of them and with 16 bits beyond.
 - A forward drive follows an observation whose front reading was heard. The planner treats an
   unobserved edge as open.
-- No recursion and no heap. One `Explorer` is about 350 B; `ExplorerT<9>` is about 2.2 KB (the search's cost and parent are 3 B per state).
+- No recursion and no heap. One `Explorer` is 156 B; `ExplorerT<9>` is about 1.2 KB.
 
 ## Status
 
@@ -102,21 +91,15 @@ at the mid-evaluation (tag `v0.1-section-a`). There is no motion, turn or finish
 this module.
 
 The proof is tested on random mazes with loops on the Section A and Section B maps: from a start tile
-and a goal it looks at the edge the proof names until it says proved, in each of the three models, and
-the cost is the true cheapest of an exhaustive search over the maze itself. A maze where the fewest
-tiles (6) is not the fastest route (8 tiles, 1,533 ticks) is a table row; maps with some edges
-checked, some tiles visited and now and then a tile that fits no maze are compared with an exhaustive
-search over every simple path, status, cost and all. Ignoring the model, making turns free, dropping
-labels too early, the check of a box wider than the maze, or the check of a checked route shorter
-than every open one each fails a test. Letting unchecked edges pass the closed search, or naming the
-farthest unchecked edge instead of the nearest, also.
+and a goal it looks at the edge the proof names until it says proved, and the length is the true
+shortest of a search over the maze itself. Letting unchecked edges pass the closed flood, or naming
+the farthest unchecked edge instead of the nearest, each fails it.
 
 The placements are tested against a brute force over every window offset from -N to 2N (random
 evidence, contradictions included, open edges marked and ignored) and on the random-maze proof, where
 the maze that is there must stay allowed. Leaving out the goal, the robot's tile, the visited tiles or
-the window in the flood each fails a test. The open search runs up to once per placement (not timed on
-the AVR; label updates per call counted on the host in
-[0035](../decisions/0035-cost-the-route-by-a-model-chosen-in-the-spec.md)).
+the window in the flood each fails a test. The open flood costs up to one flood per placement (not
+timed on the AVR).
 
 `explorerRoute` is tested through the explorer (`test_section_a`, [cell_explorer](cell_explorer.md)); the
 start-tile avoidance of the plan and the route on its own, with and without another way round, in

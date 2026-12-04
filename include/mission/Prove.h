@@ -4,14 +4,13 @@
 //  Generic in the maze size, so Section A (4x4, goal: the marker's tile) and Section B (9x9, goal:
 //  the finish) share one loop. Pure logic, no hardware, no Arduino.h - testable under env:native.
 //
-//  Each round reads the map (lib/maze/Proof.h, costed by the route cost of
-//  spec/tuning/RoutePlan.h): proved, or an unchecked edge on the cheapest open route. The robot
-//  drives over checked edges to a tile beside that edge and, if arriving has not checked the edge,
-//  faces it and stands to read it. A wall seen on the way that cuts the route makes it choose
-//  again. A look that records nothing (no echo either way) is tried `frontTries` times, then the
-//  edge is taken as a wall, as the explorer takes a silent front. With `keepOutOfStart` a look that
-//  can be reached only through the start tile is not driven to: the proof ends unproved.
-//  docs/architecture/modules/prove.md
+//  Each round reads the map (lib/maze/Proof.h, by tile count; estimating time is #76): proved, or
+//  an unchecked edge on the shortest open path. The robot drives over checked edges to a tile
+//  beside that edge and, if arriving has not checked the edge, faces it and stands to read it. A
+//  wall seen on the way that cuts the route makes it choose again. A look that records nothing (no
+//  echo either way) is tried `frontTries` times, then the edge is taken as a wall, as the explorer
+//  takes a silent front. With `keepOutOfStart` a look that can be reached only through the start
+//  tile is not driven to: the proof ends unproved. docs/architecture/modules/prove.md
 // ============================================================================
 
 #pragma once
@@ -55,8 +54,7 @@ inline ProveStatus proveStep(ProveT<N> &pr, CellExplorerT<N> &ce, const CellExpl
     using Map = maze::ExplorerT<N>;
     switch (pr.step) {
         case ProveStep::Check: {
-            const maze::Proof proof =
-                maze::explorerProof(ce.map, Map::kStart, goal, maze::kRouteCost);
+            const maze::Proof proof = maze::explorerProof(ce.map, Map::kStart, goal);
             if (proof.status == maze::ProofStatus::NoPlacement) {
                 return ProveStatus::Done; // the map fits no maze: nothing is claimed
             }
@@ -65,7 +63,7 @@ inline ProveStatus proveStep(ProveT<N> &pr, CellExplorerT<N> &ce, const CellExpl
                 return ProveStatus::Fault;
             }
             if (proof.status == maze::ProofStatus::Proved) {
-                pr.proved = proof.steps;
+                pr.proved = proof.length;
                 return ProveStatus::Done;
             }
             typename Map::Index tile = static_cast<typename Map::Index>(proof.lookTile);
