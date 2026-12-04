@@ -310,7 +310,8 @@ void printHelp()
     Serial.println(F("#   save            write the finished capture to EEPROM for the mission"));
     Serial.println(F("#   cal             the calibration in use"));
     Serial.println(F("# Start check (#65, motors off):"));
-    Serial.println(F("#   ck              read this tile's walls and keep them as the map's start"));
+    Serial.println(
+        F("#   ck              read this tile's walls and keep them as the map's start"));
     Serial.println(F("#   cc              read again and run the explorer's check against it"));
     Serial.println(F("# Motors (wheels off the floor for o, until you trust it):"));
     Serial.println(F("#   o <L> <R> <ms>  open loop: signed duty per wheel, |duty| <= 600, "

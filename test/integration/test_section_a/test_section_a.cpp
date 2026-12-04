@@ -567,11 +567,11 @@ static void test_a_kept_map_drives_only_from_the_start_it_was_begun_on()
             MotionControl mc;
             motionControlReset(mc);
             cellExplorerStart(ce, w.sense().motion);
-            cellExplorerDriveTo(ce,
-                                static_cast<maze::Explorer::Index>(
-                                    mapindex::of(maze::kSide, w.floor.originI(),
-                                                 w.floor.originJ(), st.i, st.j, st.facing)),
-                                true);
+            cellExplorerDriveTo(
+                ce,
+                static_cast<maze::Explorer::Index>(mapindex::of(
+                    maze::kSide, w.floor.originI(), w.floor.originJ(), st.i, st.j, st.facing)),
+                true);
             const double x0 = w.plant.x;
             const double y0 = w.plant.y;
             const ExploreStatus result = driveExplorer(w, ce, mc, p);

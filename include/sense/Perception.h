@@ -97,9 +97,9 @@ inline void perceiverSetCalibration(Perceiver &pc, const LineCalibration &cal)
 }
 
 // True once a valid reading has not changed at all over `frozenMm` of travel (either way): driving,
-// a real reading scatters by a few mm, so a sensor repeating one value is stuck. At rest, or turning
-// in place, the odometer does not move and nothing freezes: a still robot beside a wall reads the
-// same value for as long as it stands, as the front does.
+// a real reading scatters by a few mm, so a sensor repeating one value is stuck. At rest, or
+// turning in place, the odometer does not move and nothing freezes: a still robot beside a wall
+// reads the same value for as long as it stands, as the front does.
 inline bool sideFrozen(uint16_t &lastMm, float &sinceMm, bool valid, uint16_t mm, float distMm,
                        float frozenMm)
 {
