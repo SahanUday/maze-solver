@@ -523,8 +523,7 @@ static void test_in_a_hand_built_maze_it_finds_the_finish_and_proves_the_path()
 // Past the measured sizes (tiles 250-272, corridors 241-263): the map is never wrong. A run that
 // ends proves the true path; the only way one may fail is a pivot that jams on a wall past its
 // retries (StuckTurn): in the narrowest corridors a rear corner has ~10 mm to spare. At most one in
-// these eight. Layout 2, corner 0 is the exception: since the route cost became a model (ADR 0035)
-// the look first named among equal routes sends it down a stretch where a step jams (StuckStep).
+// these eight.
 static void test_past_the_measured_sizes_the_map_is_never_wrong()
 {
     int stuckTurns = 0;
@@ -548,9 +547,6 @@ static void test_past_the_measured_sizes_the_map_is_never_wrong()
             char msg[80];
             snprintf(msg, sizeof msg, "layout %u corner %d fault %d", static_cast<unsigned>(layout),
                      corner, static_cast<int>(o.fault));
-            if (layout == 2 && corner == 0 && o.fault == MissionFault::StuckStep) {
-                continue;
-            }
             if (o.fault == MissionFault::StuckTurn) {
                 ++stuckTurns;
                 continue;

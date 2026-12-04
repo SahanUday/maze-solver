@@ -69,9 +69,11 @@ looks 386 against 395.
   on half-explored 9x9 maps (about two searches); 69,000 on an empty map (31 searches, the worst case).
   Not timed on the AVR: a call may take more than one 10 ms tick (#54).
 - The route can have more tiles than the fewest, so the mission tests compare the proved length with the
-  tiles of a cheapest route (an exhaustive search by the same model, in `MazeGen.h`). Three runs in the
+  tiles of a cheapest route (an exhaustive search by the same model, in `MazeGen.h`). Two runs in the
   simulated arena jam (a pivot or a step) on the routes time picks and finish on those the tile count
-  picks; each is exempted by name in its test (`test_section_b`). Whether such a jam is the simulator's
+  picks; each is exempted by name in its test (`test_section_b`). Over 120 hand-built layouts and 200
+  entries the jams that tile count has stay the same and the proofs are the cheapest routes (one run
+  with a misread map aside, which the old proof ended unproved by luck). Whether such a jam is the simulator's
   or the robot's is not known.
 - Nothing here has run on the robot, and the constants are stand-ins.
 
