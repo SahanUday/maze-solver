@@ -76,10 +76,10 @@ No run ends on time: the manager is given no clock, and the officials time the t
   the motors. Where the board ends onto Section B's floor (`OnFloor`) it hands over to `BEntry` without
   stopping; with `LINE_END_LOST_MM` above zero a line over on white floor ends it once stopped.
 
-- **BEntry, BExplore, BProve:** [section_b](section_b.md). After `Line`, `BEntry` drives on to the
-  entry tile's centre ([bridge_entry](bridge_entry.md); `entering`, the phase `Approach`), then begins
+- **BEntry, BExplore, BProve:** [section_b](section_b.md). After `Line`, `BEntry` drives on to
+  marker B's centre on the entry tile ([bridge_entry](bridge_entry.md); `entering`, the phase `Approach`), then begins
   Section B's map there with the edge behind it closed; as a run's first part it begins the map where
-  the robot stands and ends at once. A drive that makes no progress is `StuckStep`; `BExplore` explores until
+  the robot stands and ends at once. A drive that makes no progress is `StuckStep`, one that finds no marker `NoMarker`; `BExplore` explores until
   `MissionParams::finish` says "finish" and stops on that tile; `BProve` looks at the edges that could
   still shorten the path until it is proved or the next one is out of reach. As the first part, `BExplore`
   begins the map where the robot stands, with nothing closed; `BProve` carries on a map and cannot start

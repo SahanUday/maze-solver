@@ -6,6 +6,7 @@
 //  map begins. ADR 0037.
 // ============================================================================
 
+#include <initializer_list>
 #include <math.h>
 #include <stdio.h>
 #include <unity.h>
@@ -44,7 +45,7 @@ struct Outcome {
     bool entered = false;     // BEntry drove onto the tile
     float entryOffMm = 1e9f;  // the axle from the entry tile's centre when the map began
     float entryYawErrDeg = 0; // the heading then, against square into the maze
-    bool markerUsed = false;
+    bool markerSeen = false;
 };
 
 static float yawErrDeg(const World &w)
@@ -78,7 +79,7 @@ static Outcome run(World &w, MissionManager &ms, const MissionParams &p)
         if (wasEntering && !ms.entering && before == Part::BEntry) {
             out.entryOffMm = w.offsetFromTileMm(w.floor.originI(), w.floor.originJ());
             out.entryYawErrDeg = yawErrDeg(w);
-            out.markerUsed = ms.entry.markerUsed;
+            out.markerSeen = ms.entry.markerSeen;
         }
         const float fix = missionTakeHeadingFix(ms);
         if (fix != 0.0f) {
@@ -115,7 +116,7 @@ static void test_the_line_ends_on_the_entry_tile_from_every_entry()
                                       static_cast<int>(o.phase), msg);
             TEST_ASSERT_TRUE_MESSAGE(o.climbed, msg);
             TEST_ASSERT_TRUE_MESSAGE(o.entered, msg);
-            TEST_ASSERT_TRUE_MESSAGE(o.markerUsed, msg);
+            TEST_ASSERT_TRUE_MESSAGE(o.markerSeen, msg);
             TEST_ASSERT_TRUE_MESSAGE(o.entryOffMm < 20.0f, msg);
             TEST_ASSERT_TRUE_MESSAGE(fabsf(o.entryYawErrDeg) < 5.0f, msg);
             TEST_ASSERT_EQUAL_MESSAGE(w.floor.originI(), w.cellI(), msg);
@@ -124,20 +125,72 @@ static void test_the_line_ends_on_the_entry_tile_from_every_entry()
     }
 }
 
-// Without the marker's correction the board's end alone puts the robot on the tile.
-static void test_without_the_marker_the_boards_end_puts_it_on_the_tile()
+// Section B's floor reading as high as air (the team's arena, robot 2026-12-04): the line still
+// ends on the floor, marker B is still told and the robot stops on the centre, not searching on the
+// frame.
+static void test_a_floor_that_reads_as_air_still_ends_the_line_on_the_tile()
 {
-    World w;
-    world::bridgeIn(w, Entry{N, 0, 0, 1u});
-    world::startOnLine(w);
-    MissionParams p = paramsFor(Part::Line, Part::BEntry);
-    p.entry.markerTrustMm = -1.0f; // never trusted
-    MissionManager ms;
-    const Outcome o = run(w, ms, p);
-    TEST_ASSERT_EQUAL(static_cast<int>(MissionPhase::Done), static_cast<int>(o.phase));
-    TEST_ASSERT_FALSE(o.markerUsed);
-    TEST_ASSERT_TRUE(ms.entry.markerSeen);
-    TEST_ASSERT_TRUE(o.entryOffMm < 30.0f);
+    for (int corner = 0; corner < 4; ++corner) {
+        World w;
+        Entry e{N, corner, 0, 1u};
+        e.darkFloor = true;
+        world::bridgeIn(w, e);
+        world::startOnLine(w);
+        MissionManager ms;
+        const Outcome o = run(w, ms, paramsFor(Part::Line, Part::BEntry));
+        TEST_ASSERT_EQUAL(static_cast<int>(MissionFault::None), static_cast<int>(o.fault));
+        TEST_ASSERT_EQUAL(static_cast<int>(MissionPhase::Done), static_cast<int>(o.phase));
+        TEST_ASSERT_TRUE(o.markerSeen);
+        TEST_ASSERT_TRUE(o.entryOffMm < 20.0f);
+        TEST_ASSERT_TRUE(fabsf(o.entryYawErrDeg) < 5.0f);
+    }
+}
+
+// Where the board ends on the entry tile is not assumed: just short of the frame, at the tile's
+// edge, or well past it, as on the team's arena (the marker's centre about 195 mm on, robot
+// 2026-12-04), the robot stops on the marker.
+static void test_wherever_the_board_ends_the_robot_stops_on_the_marker()
+{
+    for (const float boardEndMm : {110.0f, 125.0f, 195.0f}) {
+        for (int corner = 0; corner < 4; ++corner) {
+            World w;
+            Entry e{N, corner, 1, 1u};
+            e.darkFloor = true;
+            e.boardEndMm = boardEndMm;
+            world::bridgeIn(w, e);
+            world::startOnLine(w);
+            MissionManager ms;
+            const Outcome o = run(w, ms, paramsFor(Part::Line, Part::BEntry));
+            char msg[64];
+            snprintf(msg, sizeof msg, "board's end %.0f, corner %d", boardEndMm, corner);
+            TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionFault::None),
+                                      static_cast<int>(o.fault), msg);
+            TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionPhase::Done),
+                                      static_cast<int>(o.phase), msg);
+            TEST_ASSERT_TRUE_MESSAGE(o.markerSeen, msg);
+            TEST_ASSERT_TRUE_MESSAGE(o.entryOffMm < 20.0f, msg);
+            TEST_ASSERT_EQUAL_MESSAGE(w.floor.originI(), w.cellI(), msg);
+            TEST_ASSERT_EQUAL_MESSAGE(w.floor.originJ(), w.cellJ(), msg);
+        }
+    }
+}
+
+// No marker on the tile: the run ends in NoMarker, without a map begun from a guessed centre.
+static void test_without_the_marker_the_run_ends_in_no_marker()
+{
+    for (int corner = 0; corner < 4; ++corner) {
+        World w;
+        Entry e{N, corner, 0, 1u};
+        e.marker = false;
+        world::bridgeIn(w, e);
+        world::startOnLine(w);
+        MissionManager ms;
+        const Outcome o = run(w, ms, paramsFor(Part::Line, Part::BEntry));
+        TEST_ASSERT_EQUAL(static_cast<int>(MissionPhase::Fault), static_cast<int>(o.phase));
+        TEST_ASSERT_EQUAL(static_cast<int>(MissionFault::NoMarker), static_cast<int>(o.fault));
+        TEST_ASSERT_TRUE(o.entered);
+        TEST_ASSERT_FALSE(ms.entry.markerSeen);
+    }
 }
 
 // The whole of Section B from the line: the finish is found and the path proved, as from the tile.
@@ -174,7 +227,9 @@ int main()
 {
     UNITY_BEGIN();
     RUN_TEST(test_the_line_ends_on_the_entry_tile_from_every_entry);
-    RUN_TEST(test_without_the_marker_the_boards_end_puts_it_on_the_tile);
+    RUN_TEST(test_a_floor_that_reads_as_air_still_ends_the_line_on_the_tile);
+    RUN_TEST(test_wherever_the_board_ends_the_robot_stops_on_the_marker);
+    RUN_TEST(test_without_the_marker_the_run_ends_in_no_marker);
     RUN_TEST(test_from_the_line_it_goes_on_to_the_finish_and_proves_the_path);
     RUN_TEST(test_placed_on_the_tile_the_entry_does_not_drive);
     return UNITY_END();

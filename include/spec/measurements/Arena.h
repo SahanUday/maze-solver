@@ -58,7 +58,3 @@ constexpr float BRIDGE_OUT_LINE_WIDTH_MM = 24.0f; // the rules say 30
 // ---- Bridge-in floor ----------------------------------- <<TBD HARDWARE>> --
 // The bridge-out line's width until measured (#54).
 constexpr float BRIDGE_IN_LINE_WIDTH_MM = 24.0f;
-// The ramp up into Section B ends on the entry tile's edge, and the line runs to it (the team's
-// photos, 2026-12-04): from the board's end to the entry tile's centre, half a tile, until
-// measured. About 35 mm of black floor lie between the board's end and marker B's frame.
-constexpr float BRIDGE_IN_BOARD_TO_CENTRE_MM = TILE_PITCH_MM / 2.0f;

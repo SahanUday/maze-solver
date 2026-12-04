@@ -39,7 +39,8 @@ struct LineParams {
     // all-white view is ignored; 0 = never.
     int16_t rampInclineCounts = 0;
     // The board ends onto Section B's black maze floor (ADR 0037). After the line has been seen,
-    // black (not air) for `floorBlackMm` puts the robot off the board, unless the line comes back.
+    // black (air too, airAsBlack) for `floorBlackMm` puts the robot off the board, unless the line
+    // comes back.
     // Off the board, the next white (the marker's frame) or black running on to `floorLongMm` is
     // the floor: OnFloor. 0 = never. A break in the black shorter than `floorGlitchMm` is bridged.
     float floorBlackMm = 0.0f;
@@ -94,14 +95,15 @@ inline void lineFollowBegin(LineFollow &lf, const MotionFeedback &fb, bool alrea
 namespace line_follow_detail
 {
 
-// Black floor under the array since the line, counted from where it began. Air, the line or white
-// ends it: the floor past the board's end is not air. The slope is not asked: the ramp up into
-// Section B ends on the entry tile, so the robot is still nose-up when the array reaches the floor.
+// Black floor under the array since the line, counted from where it began; the line or white ends
+// it. Air counts as black: Section B's floor reads as high as air (airAsBlack). The slope is not
+// asked: the ramp up into Section B ends on the entry tile, so the robot is still nose-up when the
+// array reaches the floor.
 inline void floorRun(LineFollow &lf, const LineParams &p, FloorClass floor, float distMm)
 {
-    lf.floorRunMm =
-        lf.sawLine ? floorRunStep(lf.floorRun, FloorClass::Black, floor, distMm, p.floorGlitchMm)
-                   : 0.0f;
+    lf.floorRunMm = lf.sawLine ? floorRunStep(lf.floorRun, FloorClass::Black, airAsBlack(floor),
+                                              distMm, p.floorGlitchMm)
+                               : 0.0f;
     if (lf.floorRunMm <= 0.0f) {
         lf.offBoard = false;
     } else if (!lf.offBoard && lf.floorRunMm >= p.floorBlackMm) {

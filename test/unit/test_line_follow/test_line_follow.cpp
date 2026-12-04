@@ -287,16 +287,20 @@ static void test_black_the_line_comes_back_after_is_not_the_end()
                       static_cast<int>(over(lf, p, fb, allWhite(), FloorClass::White, 1.0f)));
 }
 
-static void test_air_under_the_array_is_not_the_floor()
+// Section B's floor read 1019-1023, "air", on the robot (2026-12-04): black, then air, then the
+// frame is the line's end, as black alone is.
+static void test_floor_that_reads_as_air_is_the_floor()
 {
     const LineParams p = floorParams();
     LineFollow lf;
     MotionFeedback fb;
     lineFollowBegin(lf, fb, true);
     over(lf, p, fb, onLine(0.0f), FloorClass::Mixed, 50.0f);
-    TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::Following),
-                      static_cast<int>(over(lf, p, fb, allBlack(), FloorClass::Air, 200.0f)));
-    TEST_ASSERT_FALSE(lf.offBoard);
+    over(lf, p, fb, allBlack(), FloorClass::Black, 8.0f);
+    over(lf, p, fb, allBlack(), FloorClass::Air, 30.0f);
+    TEST_ASSERT_TRUE(lf.offBoard);
+    TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::OnFloor),
+                      static_cast<int>(over(lf, p, fb, allWhite(), FloorClass::White, 1.0f)));
 }
 
 // The ramp up into Section B ends on the entry tile: the robot is still nose-up there.
@@ -340,7 +344,7 @@ int main()
     RUN_TEST(test_black_floor_then_the_markers_frame_is_the_lines_end);
     RUN_TEST(test_black_running_on_without_a_frame_is_the_lines_end_too);
     RUN_TEST(test_black_the_line_comes_back_after_is_not_the_end);
-    RUN_TEST(test_air_under_the_array_is_not_the_floor);
+    RUN_TEST(test_floor_that_reads_as_air_is_the_floor);
     RUN_TEST(test_the_end_is_told_nose_up_at_the_top_of_the_ramp);
     RUN_TEST(test_with_no_floor_rule_black_is_never_the_end);
     return UNITY_END();

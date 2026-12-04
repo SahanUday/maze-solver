@@ -97,6 +97,14 @@ struct Entry {
     int corner = 0;                  // 0 south-west, 1 south-east, 2 north-east, 3 north-west
     int opening = 0;                 // which of the corner tile's two outer walls is open
     uint32_t seed = 1;               // the maze
+    // The entry tile's floor and marker B's box read as high as air, as the team's Section B floor
+    // did on the robot (2026-12-04).
+    bool darkFloor = false;
+    // Where the board meets the entry tile, from the tile's centre outwards; the marker stays on
+    // the centre. On the team's arena the marker's centre lay about 195 mm past the board's end
+    // (robot, 2026-12-04).
+    float boardEndMm = model::BRIDGE_IN_BOARD_END_MM;
+    bool marker = true; // marker B drawn on the entry tile
 };
 
 // The two sides of each corner tile that face out of the arena.
@@ -188,11 +196,22 @@ inline void bridgeIn(World &w, const Entry &e)
         f.addSquare(centre, FINISH_WHITE_MM / 2, Surface::Finish); // in its black tape edge
     }
     const float box = MARKER_B_BOX_MM / 2;
-    f.addSquare({0.0f, 0.0f}, box + MARKER_B_FRAME_MM, Surface::Marker);
-    f.addSquare({0.0f, 0.0f}, box, Surface::MazeFloor);
-    f.addBand(model::BRIDGE_IN_BOARD_END_MM + edgeShift(a, ei, ej, out), FAR_MM, Surface::Board);
-    f.addLine(BRIDGE_IN_LINE, BRIDGE_IN_LINE_WIDTH_MM);
-    const float boardEnd = model::BRIDGE_IN_BOARD_END_MM + edgeShift(a, ei, ej, out);
+    const Surface floor = e.darkFloor ? Surface::Air : Surface::MazeFloor;
+    if (e.darkFloor) {
+        f.addSquare({0.0f, 0.0f}, PITCH / 2, floor);
+    }
+    if (e.marker) {
+        f.addSquare({0.0f, 0.0f}, box + MARKER_B_FRAME_MM, Surface::Marker);
+        f.addSquare({0.0f, 0.0f}, box, floor);
+    }
+    const float boardEnd = e.boardEndMm + edgeShift(a, ei, ej, out);
+    f.addBand(boardEnd, FAR_MM, Surface::Board);
+    Point line[sizeof BRIDGE_IN_LINE / sizeof BRIDGE_IN_LINE[0]];
+    for (size_t k = 0; k < sizeof line / sizeof line[0]; ++k) {
+        line[k] = BRIDGE_IN_LINE[k];
+    }
+    line[sizeof line / sizeof line[0] - 1].along = boardEnd; // the line runs to the board's end
+    f.addLine(line, BRIDGE_IN_LINE_WIDTH_MM);
     f.addRamp(boardEnd, boardEnd + model::RAMP_LENGTH_MM, model::RAMP_SLOPE_DEG);
     w.floor = f;
 }

@@ -32,7 +32,8 @@ in 90-140 mm and held +-5 mm).
 - **End rule:** with `LINE_END_LOST_MM` above 0, a line gone for that far after it was seen is
   `Ended` and the robot brakes. It is 0 (off).
 - **End onto the floor** ([0037](../decisions/0037-end-the-line-on-section-b-floor.md)): after the
-  line, black (not air) for `LINE_FLOOR_BLACK_MM` puts the robot off the board; the next all-white
+  line, black (air counts as black: Section B's floor reads 1020-1023, `airAsBlack`) for
+  `LINE_FLOOR_BLACK_MM` puts the robot off the board; the next all-white
   view (marker B's frame) or black running on to `LINE_FLOOR_LONG_MM` is `OnFloor`. The line coming
   back first clears it: a seam or a dip. The black is a `FloorRun` ([floor_pattern](floor_pattern.md)).
   The slope is not asked: the ramp up into Section B ends on the entry tile, so the robot is nose-up

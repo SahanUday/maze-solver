@@ -51,7 +51,9 @@ static_assert(LINE_FLOOR_BLACK_MM < LINE_FLOOR_LONG_MM, "the long black must be 
 
 // ---- Onto the entry tile ------------------------------ <<TBD CALIBRATION>> --
 // From the line's end the robot drives straight on, along the line's last heading, and stops on
-// the entry tile's centre: BRIDGE_IN_BOARD_TO_CENTRE_MM past where the array met the floor, or on
-// marker B's box centre once it is told, if that lies within ENTRY_MARKER_TRUST_MM of the first.
+// marker B's box centre when the floor pattern tells it (mission/BridgeEntry.h): no distance from
+// the board's end is assumed. The marker lies on the tile the board ends on, so it must be told
+// before a tile and a half of floor has passed under the array; past that the run ends in
+// NoMarker rather than mapping Section B from a guessed centre.
 constexpr float ENTRY_SPEED_MM_S = LINE_SPEED_MM_S;
-constexpr float ENTRY_MARKER_TRUST_MM = 60.0f;
+constexpr float ENTRY_MARKER_WITHIN_MM = 1.5f * TILE_PITCH_MM;

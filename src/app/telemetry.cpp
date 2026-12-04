@@ -28,10 +28,10 @@ uint16_t exploreTurns(const MissionManager &m)
 }
 
 // One status line. Columns are named by the `# status` header printed at the start:
-//   t_ms phase fault moves turns flags(1 marker, 2 gap, 4 exiting, 8 entering B, 16 marker B)
-//   dist_mm speed_mm_s heading_deg
-//   us_front us_left us_right(mm, 0 = no echo) floor(0 black 1 white 2 air 3 mixed) line_err_mm
-//   ir0..ir7 duty_left duty_right looks proved white_mm edges pitch_mm
+//   t_ms phase fault moves turns flags(1 marker, 2 gap, 4 exiting, 8 entering B, 16 marker B
+//   told) dist_mm speed_mm_s heading_deg us_front us_left us_right(mm, 0 = no echo) floor(0 black 1
+//   white 2 air 3 mixed) line_err_mm ir0..ir7 duty_left duty_right looks proved white_mm edges
+//   pitch_mm
 // moves and turns are the explorer's of the part running: Section B's in its parts. looks and
 // proved are Section B's proof (edges looked at; path length once proved, else 0). white_mm is how
 // far the IR array has run over white without a break: Section B's finish is told at

@@ -54,6 +54,14 @@ inline FloorClass classifyFloor(const LineView &v, const uint16_t (&raw)[IR_CHAN
     return FloorClass::Mixed;
 }
 
+// Section B's floor on the team's arena reads 1019-1023 on every channel (robot, 2026-12-04), as
+// high as nothing under the array: where no gap or crest can be, "air" is the darkest floor. The
+// line's end and marker B are read through this (ADR 0037).
+constexpr FloorClass airAsBlack(FloorClass c)
+{
+    return c == FloorClass::Air ? FloorClass::Black : c;
+}
+
 enum class PatternEvent : uint8_t {
     None,
     Marker, // white, black, white of the marker's proportions; centreMm is the middle of the black

@@ -238,7 +238,7 @@ Per-module detail is in [`modules/`](modules/); the measured values are in `incl
 | Incline | `include/sense/Tilt.h` | nose-up slope in accelerometer counts from the forward axis, and a level capture that nothing calls yet (the bench level is used) |
 | Line view | `include/sense/LineView.h` | one sweep of the IR array to where the line is |
 | Line follower | `include/motion/LineFollow.h` | steers on the line view's centroid as a heading offset; searches for a lost line toward the side it was last seen; ignores an all-white view on the ramp; ends where the board meets Section B's floor ([0037](decisions/0037-end-the-line-on-section-b-floor.md)) |
-| Bridge entry | `include/mission/BridgeEntry.h` | from the line's end straight on to Section B's entry tile's centre, on marker B when it is told; Section B's map begins there. Host-tested only |
+| Bridge entry | `include/mission/BridgeEntry.h` | from the line's end straight on, stopping on marker B's centre when the floor pattern tells it (no distance from the board's end assumed; no marker within a tile and a half is `NoMarker`); Section B's map begins there. Host-tested only |
 | Floor pattern | `include/sense/FloorPattern.h` | the IR array's floor class (black, white, air, mixed) along the path: the approach marker and the gap before the ramp; and how long one class under the array has lasted (`FloorRun`): white tells Section B's finish, black the line's end |
 
 ## Dual build target

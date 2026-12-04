@@ -32,7 +32,7 @@ should cover them all, with the same boot messages, status line, phase lines and
   finish on the robot.
 - Section B's parts (#61, `BEntry`, `BExplore`, `BProve`) and the line's end onto Section B's floor with
   the drive onto the entry tile ([0037](architecture/decisions/0037-end-the-line-on-section-b-floor.md)):
-  host-tested only. On the robot: the board's end to the tile's centre, marker B's sizes, the two floor
+  host-tested only. On the robot: the stop on marker B, marker B's sizes, the two floor
   lengths (`LINE_FLOOR_BLACK_MM`, `LINE_FLOOR_LONG_MM`), and what the seam at the ramp's top and the
   top of Section A's down-ramp read.
 

@@ -106,8 +106,7 @@ inline MissionParams missionParams()
 
     BridgeEntryParams &e = p.entry;
     e.speedMmS = ENTRY_SPEED_MM_S;
-    e.boardToCentreMm = BRIDGE_IN_BOARD_TO_CENTRE_MM;
-    e.markerTrustMm = ENTRY_MARKER_TRUST_MM;
+    e.markerWithinMm = ENTRY_MARKER_WITHIN_MM;
     e.marker =
         markerPattern(MARKER_B_FRAME_MIN_MM, MARKER_B_FRAME_MAX_MM, MARKER_B_FAR_FRAME_MIN_MM,
                       MARKER_B_CENTRE_MIN_MM, MARKER_B_CENTRE_MAX_MM);

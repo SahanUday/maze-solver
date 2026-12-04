@@ -424,6 +424,9 @@ inline PartStatus runBEntry(MissionManager &ms, const MissionParams &p, const Pe
             ms.entering = false;
             sectionBEnter(ms.sectionB, ms.exploreB, pc.motion, true);
             return PartStatus::Done;
+        case EntryStatus::NoMarker:
+            ms.fault = MissionFault::NoMarker;
+            return PartStatus::Fault;
         case EntryStatus::Stuck:
             break;
     }
