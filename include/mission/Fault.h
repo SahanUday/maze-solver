@@ -18,5 +18,8 @@ enum class MissionFault : uint8_t {
     NoLine = 8,       // no way out of the marker's tile, or no line past the gap
     LineLost,         // the line was gone, and searched for in vain
     BadConfig,        // the parts asked for cannot run: not built, or not able to start alone
-    TargetUnreachable // no path to the target over checked edges
+    TargetUnreachable, // no path to the target over checked edges
+    MapMismatch        // a map kept from an earlier run: the walls heard on its start tile, before
+                       // the robot moves, are not the map's, or none could be compared
+                       // (maze::explorerAgrees)
 };

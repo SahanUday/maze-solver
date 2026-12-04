@@ -5,6 +5,8 @@
 // ============================================================================
 
 #include <initializer_list>
+#include <math.h>
+#include <stdio.h>
 #include <unity.h>
 
 #include "mission/MissionManager.h"
@@ -519,6 +521,84 @@ static void test_after_exploring_it_drives_to_the_marker_tile_through_known_cell
                                   "a target over unchecked edges did not fault");
         TEST_ASSERT_EQUAL(static_cast<int>(MissionFault::TargetUnreachable),
                           static_cast<int>(ce.fault));
+    }
+}
+
+// A map kept from an earlier run (#65): the robot put back on the start tile is checked against it
+// before it moves. Facing the way the map was begun, it drives to the marker's tile. Facing
+// another way, where a side sensor hears an edge the map has otherwise, it ends in MapMismatch
+// where it stands. (A front alone may be silent standing: a wall inside its dead zone.)
+static void test_a_kept_map_drives_only_from_the_start_it_was_begun_on()
+{
+    const struct {
+        int i, j, facing;
+    } starts[] = {{3, 0, 1}, {2, 1, 2}, {0, 0, 0}};
+    for (const auto &st : starts) {
+        maze::Explorer kept;
+        {
+            World w;
+            world::photoMaze(w);
+            w.start(st.i, st.j, st.facing);
+            MissionParams p = missionParams();
+            p.wallsOnly = true;
+            CellExplorer ce;
+            cellExplorerReset(ce);
+            MotionControl mc;
+            motionControlReset(mc);
+            cellExplorerStart(ce, w.sense().motion);
+            TEST_ASSERT_EQUAL(static_cast<int>(ExploreStatus::Explored),
+                              static_cast<int>(driveExplorer(w, ce, mc, p)));
+            kept = ce.map;
+        }
+        int refused = 0;
+        for (int facing = 0; facing < 4; ++facing) {
+            World w;
+            world::photoMaze(w);
+            w.start(st.i, st.j, facing);
+            MissionParams p = missionParams();
+            CellExplorer ce;
+            cellExplorerReset(ce);
+            for (uint8_t k = 0; k < maze::kCells; ++k) {
+                ce.map.cell[k] = kept.cell[k];
+            }
+            for (uint8_t k = 0; k < sizeof kept.visited; ++k) {
+                ce.map.visited[k] = kept.visited[k];
+            }
+            MotionControl mc;
+            motionControlReset(mc);
+            cellExplorerStart(ce, w.sense().motion);
+            cellExplorerDriveTo(ce,
+                                static_cast<maze::Explorer::Index>(
+                                    mapindex::of(maze::kSide, w.floor.originI(),
+                                                 w.floor.originJ(), st.i, st.j, st.facing)),
+                                true);
+            const double x0 = w.plant.x;
+            const double y0 = w.plant.y;
+            const ExploreStatus result = driveExplorer(w, ce, mc, p);
+
+            // The sides the robot hears (left, right) against the ones the map has there.
+            bool sideDiffers = false;
+            for (const int k : {1, 3}) {
+                sideDiffers = sideDiffers || w.arena.side(st.i, st.j, (facing + k) & 3) !=
+                                                 w.arena.side(st.i, st.j, (st.facing + k) & 3);
+            }
+            char msg[64];
+            snprintf(msg, sizeof msg, "start (%d, %d) kept facing %d, put down facing %d", st.i,
+                     st.j, st.facing, facing);
+            if (facing == st.facing) {
+                TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(ExploreStatus::AtTarget),
+                                          static_cast<int>(result), msg);
+                TEST_ASSERT_TRUE_MESSAGE(markerOffsetMm(w) < 40.0f, msg);
+            } else if (sideDiffers) {
+                ++refused;
+                TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(ExploreStatus::Fault),
+                                          static_cast<int>(result), msg);
+                TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionFault::MapMismatch),
+                                          static_cast<int>(ce.fault), msg);
+                TEST_ASSERT_TRUE_MESSAGE(::hypot(w.plant.x - x0, w.plant.y - y0) < 10.0, msg);
+            }
+        }
+        TEST_ASSERT_TRUE_MESSAGE(refused > 0, "no wrong heading was told by a side sensor");
     }
 }
 
@@ -1330,6 +1410,7 @@ int main()
     RUN_TEST(test_without_a_marker_the_run_ends_in_no_route);
     RUN_TEST(test_a_straight_corridor_to_the_exit_is_driven_down_from_every_start);
     RUN_TEST(test_after_exploring_it_drives_to_the_marker_tile_through_known_cells);
+    RUN_TEST(test_a_kept_map_drives_only_from_the_start_it_was_begun_on);
     RUN_TEST(test_it_holds_still_once_done);
     RUN_TEST(test_a_wall_in_the_front_sensors_dead_zone_is_taken_as_a_wall);
     RUN_TEST(test_a_stop_no_wall_explains_is_resumed_to_the_centre);

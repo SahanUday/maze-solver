@@ -14,7 +14,8 @@
 //  whether a stop that was not yet asked for is due (ExploreInput); it tells the caller when it has
 //  explored everything reachable, or has stopped where asked. cellExplorerContinue() takes that
 //  stop back and explores on; cellExplorerDriveTo() sends it to a chosen tile over checked edges
-//  instead. docs/architecture/modules/cell_explorer.md
+//  instead, first checking, if asked, that the robot stands where a map kept from an earlier run
+//  has it. docs/architecture/modules/cell_explorer.md
 // ============================================================================
 
 #pragma once
@@ -90,6 +91,9 @@ template <uint8_t N> struct CellExplorerT {
     // cellExplorerDriveTo(): head for `target`, not the nearest unvisited tile.
     bool targetMode = false;
     typename maze::ExplorerT<N>::Index target = 0;
+    // The first reading of the drive is compared with the map before anything is recorded: the map
+    // was kept from an earlier run, and the robot must stand where it has it (MapMismatch).
+    bool checkFirst = false;
     float h0 = 0.0f; // the gyro heading at the start; map North is this
 
     StepCell step;
@@ -224,6 +228,19 @@ template <uint8_t N> inline void observeVotes(CellExplorerT<N> &ce)
         ce.sideEverHeard || step_detail::heard(ce.votes[1]) || step_detail::heard(ce.votes[2]);
     observe(ce, f, step_detail::heard(ce.votes[0]), l, step_detail::heard(ce.votes[1]), r,
             step_detail::heard(ce.votes[2]));
+}
+
+// The standing votes against the map (maze::explorerAgrees). Nothing compared does not agree: a
+// check that compared nothing has not shown the robot is where the map has it.
+template <uint8_t N> inline bool agreesWithMap(const CellExplorerT<N> &ce)
+{
+    maze::EdgeHeard e[3];
+    for (uint8_t i = 0; i < 3; ++i) {
+        bool unreliable = false;
+        e[i].heard = step_detail::heard(ce.votes[i]);
+        e[i].wall = step_detail::verdict(ce.votes[i], unreliable);
+    }
+    return maze::explorerAgrees(ce.map, e[0], e[1], e[2]) == maze::Agreement::Agrees;
 }
 
 template <uint8_t N> inline void observeWalls(CellExplorerT<N> &ce, const CellWalls &w)
@@ -438,12 +455,17 @@ template <uint8_t N> inline void cellExplorerStart(CellExplorerT<N> &ce, const M
 // Head for map tile `target` over checked edges instead of exploring. Call it standing on a centre,
 // after Explored or AtTarget, or after Stopped once cellExplorerClearStop() has cleared the stop.
 // Ends with AtTarget, or the fault TargetUnreachable when no checked path exists (the map is kept).
-// Lasts until the next reset.
+// Lasts until the next reset. `checkHere`: the map was kept from an earlier run (a later trial); the
+// walls read standing here, before the robot moves, must agree with it, or the drive ends in the
+// fault MapMismatch where it stands: the robot is not on the tile, or not facing the way, the map
+// has it (maze::explorerAgrees).
 template <uint8_t N>
-inline void cellExplorerDriveTo(CellExplorerT<N> &ce, typename maze::ExplorerT<N>::Index target)
+inline void cellExplorerDriveTo(CellExplorerT<N> &ce, typename maze::ExplorerT<N>::Index target,
+                                bool checkHere = false)
 {
     ce.targetMode = true;
     ce.target = target;
+    ce.checkFirst = checkHere;
     cell_explorer_detail::beginSense(ce);
 }
 
@@ -599,6 +621,13 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                     }
                 }
             } else if (ce.senseMs >= p.senseMs) {
+                if (ce.checkFirst) {
+                    ce.checkFirst = false;
+                    if (!agreesWithMap(ce)) {
+                        ce.fault = MissionFault::MapMismatch;
+                        return ExploreStatus::Fault;
+                    }
+                }
                 observeVotes(ce);
                 if (planNext(ce, p, fb)) {
                     return searchOver(ce);

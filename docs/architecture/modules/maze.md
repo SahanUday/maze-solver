@@ -25,6 +25,12 @@ Decisions: [0009](../decisions/0009-explore-in-a-start-relative-map.md),
   reachable only through it is not planned to. `false` when none is reachable.
 - `explorerFace(e, dir)`, `explorerAdvance(e)` - record a turn, and a move of one tile (refused
   through a known wall or off the map).
+- `explorerAgrees(e, front, left, right)` - the walls heard standing (`EdgeHeard`: answered, and a
+  wall or not) against a map kept from an earlier run, from where it has the robot (`pos`, `heading`):
+  `Agrees`, `Disagrees` (an edge heard and looked at on the map is otherwise, either way: a wall where
+  the map is open, or open where it has a wall) or `NothingCompared` (no edge was both). A silent
+  sensor and an edge the map never looked at say nothing. The explorer's start check uses it
+  ([cell_explorer](cell_explorer.md)).
 - `explorerRetreat(e)` - one tile back, still facing the same way: an `explorerAdvance` undone (a move
   that did not happen), or a cell left in reverse over the edge it was entered by. Refused only off
   the map.

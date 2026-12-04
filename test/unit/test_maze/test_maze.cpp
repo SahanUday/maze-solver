@@ -239,6 +239,72 @@ static void test_a_wall_is_never_erased()
     TEST_ASSERT_BITS_HIGH(wallBit(Dir::North), e.cell[e.pos]);
 }
 
+// A start tile kept from an earlier run: a wall North and West, open East, South never looked at
+// (the edge behind the robot). The robot stands on it facing North.
+template <uint8_t M> static void keptStartTile(ExplorerT<M> &e, bool eastKnown = true)
+{
+    explorerInit(e);
+    markWall(e, e.pos, Dir::North);
+    markWall(e, e.pos, Dir::West);
+    if (eastKnown) {
+        markOpen(e, e.pos, Dir::East);
+    }
+}
+
+template <uint8_t M> static void checkTheStartTileAgainstAKeptMap()
+{
+    const EdgeHeard wall{true, true};
+    const EdgeHeard open{true, false};
+    const EdgeHeard silent{false, false};
+    const struct {
+        const char *what;
+        EdgeHeard front, left, right;
+        bool eastKnown;
+        Agreement expect;
+    } cases[] = {
+        {"placed as kept", wall, wall, open, true, Agreement::Agrees},
+        {"front heard open, kept a wall", open, wall, open, true, Agreement::Disagrees},
+        {"left heard open, kept a wall", wall, open, open, true, Agreement::Disagrees},
+        {"right heard a wall, kept open", wall, wall, wall, true, Agreement::Disagrees},
+        // Facing East on the same tile, South open: it hears East ahead, North left, South right.
+        {"turned a quarter right", open, wall, open, true, Agreement::Disagrees},
+        // Facing South: South ahead, East left, West right.
+        {"turned round", open, open, wall, true, Agreement::Disagrees},
+        {"front silent (dead zone), sides as kept", silent, wall, open, true, Agreement::Agrees},
+        {"one side silent, the rest as kept", wall, silent, open, true, Agreement::Agrees},
+        {"nothing heard", silent, silent, silent, true, Agreement::NothingCompared},
+        {"an edge never looked at is not compared", wall, wall, wall, false, Agreement::Agrees},
+        {"only an edge never looked at heard", silent, silent, wall, false,
+         Agreement::NothingCompared},
+    };
+    for (const auto &c : cases) {
+        ExplorerT<M> e;
+        keptStartTile(e, c.eastKnown);
+        TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(c.expect),
+                                  static_cast<int>(explorerAgrees(e, c.front, c.left, c.right)),
+                                  c.what);
+    }
+
+    // Facing another way on the map, the three edges follow the heading: East ahead, North left,
+    // South (never looked at) right.
+    ExplorerT<M> e;
+    keptStartTile(e);
+    explorerFace(e, Dir::East);
+    TEST_ASSERT_EQUAL(static_cast<int>(Agreement::Agrees),
+                      static_cast<int>(explorerAgrees(e, open, wall, wall)));
+    TEST_ASSERT_EQUAL(static_cast<int>(Agreement::Disagrees),
+                      static_cast<int>(explorerAgrees(e, wall, wall, wall)));
+}
+
+// The walls heard standing on the start tile against a map kept from an earlier run (#65): every
+// edge both heard and looked at must be as kept, both ways; edges silent or never looked at say
+// nothing, and a check that compared nothing does not agree. The same on both sections' maps.
+static void test_the_start_tile_is_checked_against_a_kept_map()
+{
+    checkTheStartTileAgainstAKeptMap<SECTION_A_SIZE_TILES>();
+    checkTheStartTileAgainstAKeptMap<SECTION_B_SIZE_TILES>();
+}
+
 static void test_plan_goes_straight_when_everything_is_open()
 {
     Explorer e;
@@ -1076,6 +1142,7 @@ int main()
     RUN_TEST(test_an_edge_looked_at_is_recorded_on_both_sides_of_the_edge);
     RUN_TEST(test_side_walls_follow_the_heading);
     RUN_TEST(test_a_wall_is_never_erased);
+    RUN_TEST(test_the_start_tile_is_checked_against_a_kept_map);
     RUN_TEST(test_plan_goes_straight_when_everything_is_open);
     RUN_TEST(test_plan_goes_around_a_known_wall);
     RUN_TEST(test_plan_returns_through_visited_cells_to_the_nearest_unvisited);

@@ -131,14 +131,25 @@ static void test_a_silent_sensor_is_neither_wall_nor_open()
     TEST_ASSERT_FALSE(r.out.walls.right);
 }
 
-static void test_a_side_sensor_that_never_changes_is_frozen()
+// Ticks that drive the robot on `mm` at 1 mm a tick (0.5 mm a count).
+static void driveOn(Rig &r, int mm)
+{
+    for (int i = 0; i < mm; ++i) {
+        r.s.encoderCountL += 2;
+        r.s.encoderCountR += 2;
+        r.tick();
+    }
+}
+
+static void test_a_side_sensor_that_never_changes_while_driving_is_frozen()
 {
     Rig r;
     r.s.usValid = 0x07;
     r.s.distLeftMm = 100;
-    for (int i = 0; i < WALL_FROZEN_MS / DT_MS + 2; ++i) {
+    r.tick();
+    for (int i = 0; i < static_cast<int>(SIDE_FROZEN_MM) + 2; ++i) {
         r.s.distRightMm = (i & 1) ? 110 : 112; // scatters, like a real reading
-        r.tick();
+        driveOn(r, 1);
     }
     TEST_ASSERT_FALSE(r.out.walls.leftValid);
     TEST_ASSERT_FALSE(r.out.walls.left); // not a wall, and not "open" either
@@ -226,14 +237,39 @@ static void test_a_steady_front_reading_at_rest_is_not_frozen()
     TEST_ASSERT_TRUE(r.out.walls.frontValid);
 }
 
+// Standing still beside a wall, as the robot read it on 2026-12-04: one value held for up to 460 ms
+// at a time (the sensor's 4 mm steps), for seconds. It is a wall the whole time: the start check
+// (#65) reads the tile's walls standing, after the countdown.
+static void test_a_steady_side_reading_at_rest_is_not_frozen()
+{
+    Rig r;
+    r.s.usValid = 0x07;
+    r.s.distFrontMm = 700;
+    r.s.distRightMm = 386;
+    const struct {
+        uint16_t mm;
+        int ticks;
+    } runs[] = {{128, 200}, {132, 46}, {128, 9}, {132, 9}, {128, 23}, {132, 300}};
+    for (const auto &run : runs) {
+        r.s.distLeftMm = run.mm;
+        for (int i = 0; i < run.ticks; ++i) {
+            r.tick();
+            TEST_ASSERT_TRUE(r.out.walls.leftValid);
+            TEST_ASSERT_TRUE(r.out.walls.left);
+        }
+    }
+    TEST_ASSERT_TRUE(r.out.walls.rightValid); // the open side, as steady, is open
+    TEST_ASSERT_FALSE(r.out.walls.right);
+    TEST_ASSERT_EQUAL_UINT16(0, r.out.sideBlindMs);
+}
+
 static void test_a_frozen_sensor_comes_back_when_the_value_moves()
 {
     Rig r;
     r.s.usValid = 0x07;
     r.s.distLeftMm = 100;
-    for (int i = 0; i < WALL_FROZEN_MS / DT_MS + 5; ++i) {
-        r.tick();
-    }
+    r.tick();
+    driveOn(r, static_cast<int>(SIDE_FROZEN_MM) + 5);
     TEST_ASSERT_FALSE(r.out.walls.leftValid);
     r.s.distLeftMm = 103;
     r.tick();
@@ -404,7 +440,8 @@ int main()
     RUN_TEST(test_the_defaults_are_the_spec_values);
     RUN_TEST(test_the_wall_view_uses_the_thresholds);
     RUN_TEST(test_a_silent_sensor_is_neither_wall_nor_open);
-    RUN_TEST(test_a_side_sensor_that_never_changes_is_frozen);
+    RUN_TEST(test_a_side_sensor_that_never_changes_while_driving_is_frozen);
+    RUN_TEST(test_a_steady_side_reading_at_rest_is_not_frozen);
     RUN_TEST(test_a_reading_that_scatters_is_not_frozen);
     RUN_TEST(test_a_stray_echo_is_not_passed_on);
     RUN_TEST(test_a_real_change_passes_after_two_echoes);

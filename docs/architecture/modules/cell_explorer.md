@@ -23,7 +23,7 @@ step ([step_cell](step_cell.md)), the turn ([motion_primitives](motion_primitive
   (the caller owns the motion controller) and returns an `ExploreStatus`:
   `Running`, `Explored` (every reachable tile entered, `wallsOnly`), `AtTarget` (standing on the tile
   `cellExplorerDriveTo` was given), `Stopped` (standing on the tile a stop was asked for), `Braked` (a stop that braked at once, wheels still) or `Fault` (`ce.fault`:
-  `NoRoute`, `StuckTurn`, `StuckStep`, `TooManyStops`, `TargetUnreachable`).
+  `NoRoute`, `StuckTurn`, `StuckStep`, `TooManyStops`, `TargetUnreachable`, `MapMismatch`).
 - The caller's say in what ends the search: `cellExplorerStopHere(ce)` asks for a stop on the tile the
   step is heading for, and `ExploreInput` says each tick whether a stop brakes at once
   (`brakeOnStop`) and whether one is due only once the step has ended (`lateStopOffer`; the explorer
@@ -31,10 +31,11 @@ step ([step_cell](step_cell.md)), the turn ([motion_primitives](motion_primitive
 - `cellExplorerContinue(ce)` - after a stop, go on exploring from the tile (clears the stop and the
   drive-to mode and begins to sense). `cellExplorerEdgeToNew(ce, dir)` - the edge is not a known wall
   and leads off the map or to an unvisited tile: a candidate for the way out of the marker's tile.
-- `cellExplorerDriveTo(ce, target)` - head for map tile `target` over checked edges instead of
-  exploring. Call it standing on a centre, after `Explored` or `AtTarget`, or after `Stopped` once
+- `cellExplorerDriveTo(ce, target, checkHere)` - head for map tile `target` over checked edges instead
+  of exploring. Call it standing on a centre, after `Explored` or `AtTarget`, or after `Stopped` once
   `cellExplorerClearStop(ce)` has cleared the stop (the proofs do). It lasts until the next reset or
-  `cellExplorerContinue`.
+  `cellExplorerContinue`. `checkHere` (a map kept from an earlier run): the first reading, before the
+  robot moves, must agree with the map, or the drive ends in `MapMismatch`.
 - `cellExplorerClearStop(ce)` - forget a requested stop (`stopHere`, a decided or late stop, braking)
   so the explorer can go on from the tile it stopped on.
 - `cellExplorerBeginTurn(ce, fb, dir)` and `cellExplorerTurnStep(...)` - a turn the caller starts
@@ -77,6 +78,14 @@ the entry tile is avoided too. The way ahead is a checked edge, so a silent fron
 peeked at, and a centre on a straight route is rolled through. The walls are still read and recorded
 on the way, and a new wall changes the route. On the target tile the explorer stops on the centre and
 returns `AtTarget`. With no checked path it faults with `TargetUnreachable`, with no rescan.
+
+**The start check** (`checkHere`, [0036](../decisions/0036-check-the-start-tile-against-a-kept-map.md)).
+A map kept from an earlier run is read back with the robot on its start tile facing its North. The
+first Sense of the drive, before recording anything, compares its votes with the map
+(`explorerAgrees`, [maze](maze.md)): each edge both heard and looked at on the map must be as the map
+has it; one that is not, or no edge to compare, ends the drive in `MapMismatch` where the robot
+stands. It is the same for Section A's map and Section B's. The start orientation is the same in all
+three trials, so the map is never turned.
 
 A requested stop (`cellExplorerStopHere`) means no wall or planner decides the centre any more: the
 step ends on it, and the status is `Stopped`. With `brakeOnStop` the step brakes at once, wherever it
@@ -128,6 +137,13 @@ Drive-to-tile mode is tested by exploring the Section A arena from four start ti
 the marker tile: it stops within 40 mm, touches no wall and does not cross START; with every checked
 bit cleared the target is `TargetUnreachable`. It has not run on the robot, and its cost on the AVR
 (up to four floods per tile) is not measured.
+
+The start check is tested on a Section A map kept from an exploring run, from three start tiles, the
+robot put back facing each of the four ways: as kept, it drives to the marker's tile; turned where a
+side sensor hears an edge the map has otherwise, it ends in `MapMismatch` having moved less than
+10 mm (turned where only the front differs, nothing is asserted: standing, the front may be silent).
+On the robot it ran through the bench firmware's `ck` and `cc`, without driving to a target
+([0036](../decisions/0036-check-the-start-tile-against-a-kept-map.md)).
 
 An edge the robot drove over but no sensor heard open stays unchecked ([maze](maze.md)), so a route
 over it is refused. A one-off simulator check (script not kept) found none: in 16 explorations, clean

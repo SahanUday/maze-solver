@@ -14,6 +14,7 @@
 //      explorerFace()      turn to it, then observe again: the new front
 //                          may be an edge nothing has looked at
 //      explorerAdvance()   drive one tile
+//  explorerAgrees() compares what is heard standing with a map kept from an earlier run.
 //  A forward drive must follow an observation whose front reading was heard.
 //  docs/architecture/modules/maze.md
 // ============================================================================
@@ -227,6 +228,43 @@ template <uint8_t N>
 inline void explorerObserveOpen(ExplorerT<N> &e, bool frontOpen, bool leftOpen, bool rightOpen)
 {
     detail::markSides(e, frontOpen, leftOpen, rightOpen, false);
+}
+
+// One edge as a sensor read it standing: whether it answered at all, and if so whether a wall.
+struct EdgeHeard {
+    bool heard = false;
+    bool wall = false;
+};
+
+enum class Agreement : uint8_t {
+    Agrees,          // every edge both heard and looked at on the map is as the map has it
+    Disagrees,       // one is not
+    NothingCompared, // no edge was both: nothing says the robot is where the map has it
+};
+
+// The walls heard from where the map says the robot stands, facing its heading, against the map's.
+// An edge is compared only when the sensor answered and the map has looked at it: a silent sensor
+// and an unknown edge say nothing. Both ways count: a wall heard where the map has it open, and an
+// edge heard open where the map has a wall (which observing alone would never notice, as a wall is
+// never erased).
+template <uint8_t N>
+inline Agreement explorerAgrees(const ExplorerT<N> &e, EdgeHeard front, EdgeHeard left,
+                                EdgeHeard right)
+{
+    const Dir dirs[3] = {e.heading, turnLeft(e.heading), turnRight(e.heading)};
+    const EdgeHeard heard[3] = {front, left, right};
+    const uint8_t c = e.cell[e.pos];
+    bool compared = false;
+    for (uint8_t i = 0; i < 3; ++i) {
+        if (!heard[i].heard || (c & checkedBit(dirs[i])) == 0) {
+            continue;
+        }
+        if (heard[i].wall != ((c & wallBit(dirs[i])) != 0)) {
+            return Agreement::Disagrees;
+        }
+        compared = true;
+    }
+    return compared ? Agreement::Agrees : Agreement::NothingCompared;
 }
 
 namespace detail

@@ -29,6 +29,7 @@
 #include "hal/motors.h"
 #include "hal/ultrasonic.h"
 #include "line_cal_store.h"
+#include "mission/CellExplorer.h"
 #include "mission/MissionParams.h"
 #include "motion/MotionControl.h"
 #include "motion/MotionPrimitives.h"
@@ -81,7 +82,7 @@ int32_t g_encZeroL = 0; // the counts `z` called zero
 int32_t g_encZeroR = 0;
 uint32_t g_tickMaxUs = 0; // slowest tick since the last report
 
-enum class Activity : uint8_t { Idle, Stream, Measure, Capture, Open, Straight, Turn };
+enum class Activity : uint8_t { Idle, Stream, Measure, Capture, Open, Straight, Turn, Check };
 Activity g_act = Activity::Idle;
 uint32_t g_actStartMs = 0;
 uint32_t g_lastLogMs = 0;
@@ -308,6 +309,9 @@ void printHelp()
     Serial.println(F("#   f               finish it; it is used at once, but not saved"));
     Serial.println(F("#   save            write the finished capture to EEPROM for the mission"));
     Serial.println(F("#   cal             the calibration in use"));
+    Serial.println(F("# Start check (#65, motors off):"));
+    Serial.println(F("#   ck              read this tile's walls and keep them as the map's start"));
+    Serial.println(F("#   cc              read again and run the explorer's check against it"));
     Serial.println(F("# Motors (wheels off the floor for o, until you trust it):"));
     Serial.println(F("#   o <L> <R> <ms>  open loop: signed duty per wheel, |duty| <= 600, "
                      "ms <= 3000"));
@@ -758,6 +762,96 @@ void moveTick()
     }
 }
 
+// ---- The start check (#65) --------------------------------------------------------
+// `ck` keeps the walls read here as the start tile of a map, recorded as exploring records them;
+// `cc` reads them again and runs the explorer's own start check against that map (what
+// cellExplorerDriveTo(..., checkHere) does before a stored map is driven). Both stand and vote for
+// SECTION_A_SENSE_MS, as the check does. The motors stay off.
+CellExplorer g_check; // map: the kept start tile, facing North; votes: the reading in progress
+bool g_checkKeep = false;
+bool g_checkKept = false;
+
+void checkBegin(bool keep)
+{
+    if (!keep && !g_checkKept) {
+        Serial.println(F("# nothing kept yet: ck first"));
+        return;
+    }
+    if (keep) {
+        cellExplorerReset(g_check);
+        g_checkKept = false;
+    } else {
+        cell_explorer_detail::clearVotes(g_check); // the kept map stays
+    }
+    g_checkKeep = keep;
+    g_act = Activity::Check;
+    Serial.println(keep ? F("# reading the walls to keep - hands off the robot")
+                        : F("# reading the walls to compare - hands off the robot"));
+}
+
+// One side's votes: present, open, no echo; and what they say.
+void checkPrintSide(const __FlashStringHelper *name, const uint8_t (&v)[3])
+{
+    bool unreliable = false;
+    Serial.print(F("check,"));
+    Serial.print(name);
+    printCsv(v[0]);
+    printCsv(v[1]);
+    printCsv(v[2]);
+    Serial.print(',');
+    if (!step_detail::heard(v)) {
+        Serial.println(F("not heard"));
+    } else {
+        Serial.println(step_detail::verdict(v, unreliable) ? F("WALL") : F("open"));
+    }
+}
+
+void checkFinish()
+{
+    g_act = Activity::Idle;
+    Serial.println(F("# check,side,present,open,no echo,verdict"));
+    checkPrintSide(F("front"), g_check.votes[0]);
+    checkPrintSide(F("left"), g_check.votes[1]);
+    checkPrintSide(F("right"), g_check.votes[2]);
+    if (g_checkKeep) {
+        cell_explorer_detail::observeVotes(g_check); // as exploring records the start tile
+        g_checkKept = true;
+        Serial.println(F("# kept as the start tile. Now move the robot, put it back, then cc"));
+        return;
+    }
+    maze::EdgeHeard e[3];
+    for (uint8_t i = 0; i < 3; ++i) {
+        bool unreliable = false;
+        e[i].heard = step_detail::heard(g_check.votes[i]);
+        e[i].wall = step_detail::verdict(g_check.votes[i], unreliable);
+    }
+    switch (maze::explorerAgrees(g_check.map, e[0], e[1], e[2])) {
+        case maze::Agreement::Agrees:
+            Serial.println(F("result,AGREES"));
+            break;
+        case maze::Agreement::Disagrees:
+            Serial.println(F("result,DISAGREES"));
+            break;
+        case maze::Agreement::NothingCompared:
+            Serial.println(F("result,NOTHING COMPARED"));
+            break;
+    }
+    Serial.println(cell_explorer_detail::agreesWithMap(g_check)
+                       ? F("# a speed run would drive from here")
+                       : F("# a speed run would stop here: MapMismatch"));
+}
+
+void checkTick()
+{
+    step_detail::vote(g_check.votes[0], g_per.walls.frontValid, g_per.walls.front);
+    step_detail::vote(g_check.votes[1], g_per.walls.leftValid, g_per.walls.left);
+    step_detail::vote(g_check.votes[2], g_per.walls.rightValid, g_per.walls.right);
+    g_check.senseMs = static_cast<uint16_t>(g_check.senseMs + CONTROL_LOOP_PERIOD_MS);
+    if (g_check.senseMs >= SECTION_A_SENSE_MS) {
+        checkFinish();
+    }
+}
+
 // ---- Commands ------------------------------------------------------------------
 
 // Stop whatever runs. The motors are off afterwards whatever was running.
@@ -777,6 +871,9 @@ void stopActivity(const __FlashStringHelper *why)
             break;
         case Activity::Capture:
             Serial.println(F("# capture abandoned - the calibration in use is unchanged"));
+            break;
+        case Activity::Check:
+            Serial.println(F("# check stopped before it had read for long enough"));
             break;
         case Activity::Stream:
         case Activity::Idle:
@@ -915,6 +1012,10 @@ void runCommand(char *line)
         g_tickMaxUs = 0; // the capture blocks; it is not a slow tick
     } else if (strcmp(cmd, "m") == 0) {
         cmdMeasure(a1, a2);
+    } else if (strcmp(cmd, "ck") == 0) {
+        checkBegin(true);
+    } else if (strcmp(cmd, "cc") == 0) {
+        checkBegin(false);
     } else if (strcmp(cmd, "k") == 0) {
         lineCalibrationReset(g_capture);
         g_captureDone = false;
@@ -1006,6 +1107,9 @@ void activityTick()
         case Activity::Straight:
         case Activity::Turn:
             moveTick();
+            break;
+        case Activity::Check:
+            checkTick();
             break;
         case Activity::Idle:
             break;

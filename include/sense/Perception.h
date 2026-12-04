@@ -43,7 +43,7 @@ struct Perception {
 struct PerceiveParams {
     float mmPerCount = MM_PER_ENCODER_COUNT;
     uint16_t dtMs = CONTROL_LOOP_PERIOD_MS;
-    uint16_t frozenMs = WALL_FROZEN_MS; // an unchanging side reading this long is a frozen sensor
+    float sideFrozenMm = SIDE_FROZEN_MM;   // an unchanging side reading over this travel is frozen
     float frontFrozenMm = FRONT_FROZEN_MM; // an unchanging front reading over this travel is frozen
     WallParams wall;
     float irPitchMm = IR_SENSOR_PITCH_MM;
@@ -64,8 +64,8 @@ struct EchoMedian {
 struct Perceiver {
     Odometry odo;
     int16_t levelCounts = IMU_ACCEL_FORWARD_LEVEL_COUNTS; // forward-axis reading on level ground
-    uint16_t sideLastMm[2] = {0, 0}; // left, right: last reading and how long it has not changed
-    uint16_t sideSameMs[2] = {0, 0};
+    uint16_t sideLastMm[2] = {0, 0}; // left, right: last reading, and the odometer where it changed
+    float sideSinceMm[2] = {0.0f, 0.0f};
     uint16_t sideBlindMs = 0;
     uint16_t frontLastMm = 0; // last front reading, and the odometer where it last changed
     float frontSinceMm = 0.0f;
@@ -96,18 +96,19 @@ inline void perceiverSetCalibration(Perceiver &pc, const LineCalibration &cal)
     pc.mask = 0;
 }
 
-// True once a valid reading has not changed at all for `frozenMs`: a real reading scatters by a few
-// mm, so a sensor repeating one value is stuck. Counts through the frozen stretch.
-inline bool sideFrozen(uint16_t &lastMm, uint16_t &sameMs, bool valid, uint16_t mm, uint16_t dtMs,
-                       uint16_t frozenMs)
+// True once a valid reading has not changed at all over `frozenMm` of travel (either way): driving,
+// a real reading scatters by a few mm, so a sensor repeating one value is stuck. At rest, or turning
+// in place, the odometer does not move and nothing freezes: a still robot beside a wall reads the
+// same value for as long as it stands, as the front does.
+inline bool sideFrozen(uint16_t &lastMm, float &sinceMm, bool valid, uint16_t mm, float distMm,
+                       float frozenMm)
 {
     if (!valid || mm != lastMm) {
         lastMm = mm;
-        sameMs = 0;
+        sinceMm = distMm;
         return false;
     }
-    sameMs = satAddU16(sameMs, dtMs);
-    return sameMs >= frozenMs;
+    return absf(distMm - sinceMm) >= frozenMm;
 }
 
 // Feed one tick's reading; returns the median of the last three echoes (the reading itself until
@@ -145,17 +146,17 @@ inline void perceive(Perceiver &pc, const RobotState &state, const PerceiveParam
     out.motion.yawRateDps = state.yawRateDps;
     out.inclineCounts = inclineCounts(state.imu, pc.levelCounts);
     out.walls = wallView(state, p.wall);
-    if (sideFrozen(pc.sideLastMm[0], pc.sideSameMs[0], out.walls.leftValid, out.walls.leftMm,
-                   p.dtMs, p.frozenMs)) {
+    if (sideFrozen(pc.sideLastMm[0], pc.sideSinceMm[0], out.walls.leftValid, out.walls.leftMm,
+                   pc.odo.distMm, p.sideFrozenMm)) {
         out.walls.leftValid = false;
         out.walls.left = false;
     }
-    if (sideFrozen(pc.sideLastMm[1], pc.sideSameMs[1], out.walls.rightValid, out.walls.rightMm,
-                   p.dtMs, p.frozenMs)) {
+    if (sideFrozen(pc.sideLastMm[1], pc.sideSinceMm[1], out.walls.rightValid, out.walls.rightMm,
+                   pc.odo.distMm, p.sideFrozenMm)) {
         out.walls.rightValid = false;
         out.walls.right = false;
     }
-    // Front: frozen only over travel; at rest a steady wall reads steady.
+    // Front: frozen only over travel too; at rest a steady wall reads steady.
     if (out.walls.frontValid) {
         if (out.walls.frontMm != pc.frontLastMm) {
             pc.frontLastMm = out.walls.frontMm;

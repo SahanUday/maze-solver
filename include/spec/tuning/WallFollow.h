@@ -49,9 +49,12 @@ constexpr uint16_t WALL_CENTER_DIST_MM = 126;   // side reading when centred; on
 // Both walls: |left + right - 2 * centre| above this means one reading is wrong (a corridor
 // measured 231-235 mm; two readings at 3 mm noise). No centring then; the gyro holds the heading.
 constexpr uint16_t WALL_PAIR_TOL_MM = 30;
-// A side sensor whose reading does not change at all for this long is frozen, not a flat wall
-// (the real reading scatters by ~3 mm), so its valid bit is dropped.
-constexpr uint16_t WALL_FROZEN_MS = 400;
+// A side sensor whose reading does not change at all over this much travel is frozen, not a flat
+// wall (driving, the real reading scatters by ~3 mm), so its valid bit is dropped. Not applied at
+// rest: standing still, a side wall repeats one value for 460 ms and more (robot, 2026-12-04: 128
+// and 132 mm in turn at 128 mm, the sensor's 4 mm steps), and the start check (#65) needs it. 60 mm
+// is the 400 ms it was by time, at the exploring speed.
+constexpr float SIDE_FROZEN_MM = 60.0f;
 constexpr uint16_t FRONT_STOP_MM = 126; // front reading when stopped at a cell centre
 // Braking from SEARCH_SPEED_MM_S at ACCEL_MM_S2 takes v^2 / 2a = 22 mm; at 150 mm/s a sensor
 // updates every 60 ms (9 mm), so 30 mm holds about 3 echoes.
