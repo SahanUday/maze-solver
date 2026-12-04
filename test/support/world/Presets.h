@@ -41,9 +41,10 @@ inline float edgeShift(const Arena &a, int i, int j, int side)
 
 // Marker A on tile (markerI, markerJ), the way out through its `exitDir` side: the strip, the gap,
 // the white board with its line, and the ramp (or, with Gap::None, the board from the tile's edge
-// and its ramp down). They start at the tile's edge, wherever it is.
+// and its ramp down). They start at the tile's edge, wherever it is. `markerAt` moves the marker
+// off the tile's centre (along the way out, across it), as a hand-laid one may be.
 inline Floor bridgeOutFloor(const Arena &a, int markerI, int markerJ, int exitDir,
-                            Gap gap = Gap::Dark)
+                            Gap gap = Gap::Dark, Point markerAt = {0.0f, 0.0f})
 {
     Floor f;
     f.frame = {a.cx(markerI), a.cy(markerJ), exitDir};
@@ -51,8 +52,8 @@ inline Floor bridgeOutFloor(const Arena &a, int markerI, int markerJ, int exitDi
     f.tileJ = markerJ;
     const float e = edgeShift(a, markerI, markerJ, exitDir);
     const float box = MARKER_A_BOX_MM / 2;
-    f.addSquare({0.0f, 0.0f}, box + MARKER_A_FRAME_MM, Surface::Marker);
-    f.addSquare({0.0f, 0.0f}, box, Surface::MazeFloor);
+    f.addSquare(markerAt, box + MARKER_A_FRAME_MM, Surface::Marker);
+    f.addSquare(markerAt, box, Surface::MazeFloor);
     // Without a gap the board starts at the tile's edge and its ramp runs down (nose-down).
     const bool butted = gap == Gap::None;
     const float board = (butted ? BRIDGE_OUT_STRIP_FROM_MM : BRIDGE_OUT_BOARD_FROM_MM) + e;
@@ -71,7 +72,7 @@ inline Floor bridgeOutFloor(const Arena &a, int markerI, int markerJ, int exitDi
 }
 
 // The team's Section A maze (the photo): marker A on its top-left tile, open to the north.
-inline void photoMaze(World &w, Gap gap = Gap::Dark)
+inline void photoMaze(World &w, Gap gap = Gap::Dark, Point markerAt = {0.0f, 0.0f})
 {
     Arena &a = w.arena;
     a.reset(SECTION_A_SIZE_TILES);
@@ -87,7 +88,7 @@ inline void photoMaze(World &w, Gap gap = Gap::Dark)
         a.side(e.col, a.n - 1 - e.row, e.side == 'E' ? 0 : 3) = true;
     }
     a.build();
-    w.floor = bridgeOutFloor(a, 0, a.n - 1, 1, gap);
+    w.floor = bridgeOutFloor(a, 0, a.n - 1, 1, gap, markerAt);
 }
 
 // ---- Section B ---------------------------------------------------------------------------------

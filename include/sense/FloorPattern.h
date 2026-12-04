@@ -214,6 +214,36 @@ inline bool floorPatternMarkerPending(const FloorPattern &f, const PatternParams
     return false;
 }
 
+// The marker is being crossed and not yet told: its near frame is done and the array is on the
+// black box, or on a far frame not yet long enough. `tellByMm` is where on the array's line the
+// marker is told at the latest (the longest box the windows allow, then the far frame accepted and
+// long enough). For a robot whose move ends short of that, to go on until the marker is told.
+inline bool floorPatternMarkerUnderWay(const FloorPattern &f, const PatternParams &p,
+                                       float &tellByMm)
+{
+    using namespace pattern_detail;
+    if (!f.started || f.markerSent || f.doneCount < 1) {
+        return false;
+    }
+    const float farMin = p.farFrameMinMm > 0.0f ? p.farFrameMinMm : p.frameMinMm;
+    const float told = farMin + p.glitchMm;
+    const auto isFrame = [&p](const PatternRun &r) {
+        return r.cls == FloorClass::White &&
+               within(r.endMm - r.startMm, p.frameMinMm, p.frameMaxMm);
+    };
+    if (f.cls == FloorClass::Black && isFrame(f.done[2])) {
+        tellByMm = f.runStartMm + p.centreMaxMm + told;
+        return true;
+    }
+    const PatternRun &black = f.done[2];
+    if (f.cls == FloorClass::White && f.doneCount >= 2 && black.cls == FloorClass::Black &&
+        within(black.endMm - black.startMm, p.centreMinMm, p.centreMaxMm) && isFrame(f.done[1])) {
+        tellByMm = black.endMm + told;
+        return true;
+    }
+    return false;
+}
+
 // How far the array has run over one floor class without a break: Section B's finish is the only
 // long white there (WhiteRun), and the line's end is black floor after the board (LineFollow.h).
 // Fed every sweep with the odometer, so the length is along the path; a turn in place adds nothing.

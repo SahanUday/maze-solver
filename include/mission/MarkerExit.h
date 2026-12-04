@@ -146,6 +146,18 @@ inline bool markerPending(const MarkerExit &me, const MotionFeedback &fb, const 
     return floorPatternMarkerPending(me.floor, pp, arrayPosMm(fb), centreMm);
 }
 
+// The marker is being crossed and not yet told (floorPatternMarkerUnderWay): `axleMm` is how far
+// the axle must go, on its odometer, for it to be told at the latest.
+inline bool markerUnderWay(const MarkerExit &me, const PatternParams &pp, float &axleMm)
+{
+    float tellByMm = 0.0f;
+    if (!floorPatternMarkerUnderWay(me.floor, pp, tellByMm)) {
+        return false;
+    }
+    axleMm = tellByMm - IR_ARRAY_FORWARD_OFFSET_MM;
+    return true;
+}
+
 inline void markerTaken(MarkerExit &me, float centreMm)
 {
     me.markerCentreMm = centreMm;

@@ -36,9 +36,11 @@ should cover them all, with the same boot messages, status line, phase lines and
   lengths (`LINE_FLOOR_BLACK_MM`, `LINE_FLOOR_LONG_MM`), and what the seam at the ramp's top and the
   top of Section A's down-ramp read.
 
-Not run on the robot, from Section A's proof (#62, [0032](architecture/decisions/0032-prove-section-a-and-stop-on-the-marker-tile.md)):
-the stop on the marker's tile and the way out read from the sonar's three edges, `AProve` as the proof
-alone, `AExit`'s way back and the map A save's LEDs (its time was 153-199 ms).
+From Section A's proof (#62, [0032](architecture/decisions/0032-prove-section-a-and-stop-on-the-marker-tile.md)):
+the stop on the marker's tile, the way out read from the sonar's three edges and `AExit` onto the
+line ran on the robot in a full run from START to Section B (2026-12-04), where the map left nothing
+to prove. Not yet run there: `AProve` with edges to look at, `AExit`'s way back to the marker, and the
+map A save's LEDs (its time was 153-199 ms).
 
 ## Decided not to do
 

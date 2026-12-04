@@ -81,6 +81,10 @@ struct ExploreInput {
     // A stop is due but only once the step has ended (the pattern that asks for it was seen too
     // late to ask during the step): taken if the step ends this tick and no stop was asked for.
     bool lateStopOffer = false;
+    // A stop may be due a little farther on (a marker half crossed): a step that ends short of
+    // `creepToMm` on the odometer carries on to it, once, for the stop to be asked on the way.
+    bool creepOffer = false;
+    float creepToMm = 0.0f;
 };
 
 template <uint8_t N> struct CellExplorerT {
@@ -139,6 +143,7 @@ template <uint8_t N> struct CellExplorerT {
     // The caller asked for a stop on this tile: no wall or planner decides this centre any more.
     bool stopHere = false;
     bool lateTaken = false; // the stop was taken from the offer: the caller is to be told
+    bool crept = false;     // this step has carried on for a stop due farther on (creepOffer)
     bool braking = false;
     uint16_t stillMs = 0; // standing still since braking
 
@@ -376,6 +381,7 @@ inline bool planNext(CellExplorerT<N> &ce, const CellExplorerParams &p, const Mo
         ce.advanced = 0;
         ce.decided = false;
         ce.resumeNext = false;
+        ce.crept = false;
         ce.phase = ExplorePhase::Step;
         return false;
     }
@@ -691,6 +697,14 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
             if (st == MoveStatus::Stuck && !ce.braking) {
                 ce.fault = MissionFault::StuckStep;
                 return ExploreStatus::Fault;
+            }
+            if (st == MoveStatus::Done && !ce.stopHere && !ce.crept && in.creepOffer &&
+                in.creepToMm > fb.distMm) {
+                // Ended short of the marker's far frame (a marker off the tile's centre): go on
+                // until it is told, which brakes; the front's stop still holds against a wall.
+                ce.crept = true;
+                straightExtend(ce.step.straight, in.creepToMm - ce.step.straight.targetMm, 0.0f);
+                st = MoveStatus::Running;
             }
             if (st == MoveStatus::Done && !ce.stopHere && in.lateStopOffer) {
                 // Stopped a little short of the centre, with the far frame not yet long enough to

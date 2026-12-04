@@ -289,6 +289,7 @@ inline PartStatus runAExplore(MissionManager &ms, const MissionParams &p, const 
         cellExplorerStopHere(ms.explore);
     } else if (looking) {
         in.lateStopOffer = markerPending(ms.marker, fb, p.pattern, lateCentreMm);
+        in.creepOffer = markerUnderWay(ms.marker, p.pattern, in.creepToMm);
     }
 
     const ExploreStatus st = cellExplorerStep(ms.explore, p, in, pc, target);
