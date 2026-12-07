@@ -37,7 +37,7 @@ constexpr uint16_t INCLINE_LEVEL_MAX_RANGE_COUNTS = 600; // about 2 deg; 4x a st
 
 // ---- Ramp incline ------------------------------------------ [HOST MODEL] --
 // On the ramp the array may be lifted and read white floor as dark (or dark as white): an all-white
-// view is ignored above this nose-up slope. 6 deg: flat floor reads ~0.8 deg and a hard start or
-// stop fakes a few; the slope itself reads ~12. In accel counts (Tilt.h).
+// view is not taken for a lost line above this nose-up slope. 6 deg: flat floor reads ~0.8 deg and
+// a hard start or stop fakes a few; the slope itself reads ~12. In accel counts (Tilt.h).
 constexpr int16_t RAMP_INCLINE_COUNTS =
     static_cast<int16_t>(static_cast<int32_t>(IMU_ACCEL_ONE_G_COUNTS) * 1045 / 10000);

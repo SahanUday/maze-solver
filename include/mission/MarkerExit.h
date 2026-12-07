@@ -121,12 +121,6 @@ inline uint16_t medianOf(uint16_t *v, uint8_t n)
 
 } // namespace marker_exit_detail
 
-// The array's sensing line on the odometer.
-inline float markerArrayPosMm(const MotionFeedback &fb)
-{
-    return fb.distMm + IR_ARRAY_FORWARD_OFFSET_MM;
-}
-
 // Feed one step tick to the pattern. True on the tick the marker is told (the far frame has been
 // crossed, which puts the robot's axle about at the tile's centre). Only while stepping: the
 // pattern is a length along the path, and a pivot at a centre sweeps the array across the frame
@@ -134,7 +128,7 @@ inline float markerArrayPosMm(const MotionFeedback &fb)
 inline bool markerWatch(MarkerExit &me, const Perception &pc, const PatternParams &pp)
 {
     float centre = 0.0f;
-    if (floorPatternStep(me.floor, pc.floor, markerArrayPosMm(pc.motion), pp, centre) ==
+    if (floorPatternStep(me.floor, pc.floor, arrayPosMm(pc.motion), pp, centre) ==
         PatternEvent::Marker) {
         me.markerCentreMm = centre;
         me.atMarker = true;
@@ -149,7 +143,19 @@ inline bool markerWatch(MarkerExit &me, const Perception &pc, const PatternParam
 inline bool markerPending(const MarkerExit &me, const MotionFeedback &fb, const PatternParams &pp,
                           float &centreMm)
 {
-    return floorPatternMarkerPending(me.floor, pp, markerArrayPosMm(fb), centreMm);
+    return floorPatternMarkerPending(me.floor, pp, arrayPosMm(fb), centreMm);
+}
+
+// The marker is being crossed and not yet told (floorPatternMarkerUnderWay): `axleMm` is how far
+// the axle must go, on its odometer, for it to be told at the latest.
+inline bool markerUnderWay(const MarkerExit &me, const PatternParams &pp, float &axleMm)
+{
+    float tellByMm = 0.0f;
+    if (!floorPatternMarkerUnderWay(me.floor, pp, tellByMm)) {
+        return false;
+    }
+    axleMm = tellByMm - IR_ARRAY_FORWARD_OFFSET_MM;
+    return true;
 }
 
 inline void markerTaken(MarkerExit &me, float centreMm)
@@ -252,7 +258,7 @@ inline ApproachStatus markerExitApproachStep(MarkerExit &me, const MarkerExitPar
                                              uint16_t dtMs, MotionTarget &target)
 {
     const MotionFeedback &fb = pc.motion;
-    const float pos = markerArrayPosMm(fb);
+    const float pos = arrayPosMm(fb);
     float centre = 0.0f;
     if (floorPatternStep(me.floor, pc.floor, pos, p.pattern, centre) == PatternEvent::Gap) {
         me.gapSeen = true;

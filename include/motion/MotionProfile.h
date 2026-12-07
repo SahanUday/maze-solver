@@ -29,6 +29,12 @@ inline float profileStep(float v, float remaining, float vMax, float accel, floa
     if (end == 0.0f && target <= step && along <= step && along >= -step) {
         return 0.0f;
     }
+    // Rounding can leave the reference just over half of accel * dtS^2 from the target, where the
+    // check above never passes and the reference rocks across it for ever. So within twice that,
+    // land on the target, if the speed can get to `remaining / dtS` in this one tick.
+    if (end == 0.0f && rem <= step * dtS && along <= step && rem <= (along + step) * dtS) {
+        return remaining / dtS;
+    }
     if (along < target) {
         along = along + step < target ? along + step : target;
     } else {

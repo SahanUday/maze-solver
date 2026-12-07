@@ -20,8 +20,10 @@ follower. Pure logic in
 - `MarkerExitParams` - the marker's `PatternParams` and the approach (`approachSpeedMmS`,
   `noLineMm`, `handoverMinMm`, `handoverNoGapMm`).
 - `markerWatch(me, perception, pattern)` - one step tick fed to the pattern; true on the tick the
-  marker is told. `markerPending(...)` / `markerTaken(...)` - the marker under the array as far as the
-  path goes, for a robot that stopped a little short of it.
+  marker is told. `markerUnderWay(me, pattern, axleMm)` - the marker half crossed and not yet told,
+  and where the axle must go for it to be told at the latest. `markerPending(...)` /
+  `markerTaken(...)` - the marker under the array as far as the path goes, for a robot that stopped
+  a little short of it.
 - `markerExitBeginStand(me)`, `markerExitStandStep(...)` - stand and read the three edges; takes which
   of front, left and right may be the way out; returns an `ExitChoice` (`Wait`, `Front`, `Left`,
   `Right`, `NoWay`). `markerExitFound(me, dir)` keeps the choice.
@@ -35,9 +37,15 @@ The floor sensor tells the marker: white, black, white under the array along the
 ([floor_pattern](floor_pattern.md)), at the odometer position of the array's sensing line
 (`IR_ARRAY_FORWARD_OFFSET_MM` ahead of the axle). It is fed only while stepping: a pivot at a centre
 sweeps the array across the frame with the odometer standing still. The event comes as the far frame
-reaches `MARKER_A_FAR_FRAME_MIN_MM`, about 15 mm before the robot's centre is on the tile's. A stop
-short of it still counts (`floorPatternMarkerPending`: near frame and box complete, far frame
-begun).
+reaches `MARKER_FAR_FRAME_MIN_MM`, about 15 mm before the robot's centre is on the marker's. A
+step that ends while the marker is half crossed (`markerUnderWay`: near frame done, the array on the
+box or a short far frame) carries on until it is told, as `BEntry` drives onto marker B
+([bridge_entry](bridge_entry.md)): a hand-laid marker sits off the tile's centre, and on the team's
+arena (robot, 2026-12-04) every step onto it ended 10-20 mm short of the telling, backed out of the
+dead end and explored on. A stop short of it after that still counts (`floorPatternMarkerPending`:
+near frame and box complete, far frame begun). Host-tested with the marker 20 mm off the centre
+along and across the way out: from every start the robot stops on it within 19 mm along the way it
+drove in; on the robot it then stopped on marker A.
 
 `AExplore` stops on the marker's tile (the manager brakes at once when it is told) and always stands there:
 

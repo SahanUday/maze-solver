@@ -9,7 +9,8 @@
 //  the ADC scale, because nothing is under the array. The finish is a long white (~215 mm).
 //    classifyFloor()   one sweep -> Black / White / Air / Mixed
 //    FloorPattern      runs of those along the path -> Marker, Gap
-//    WhiteRun          how long the white under the array has lasted -> Section B's finish
+//    FloorRun          how long one class under the array has lasted -> Section B's finish (white,
+//                      WhiteRun), the line's end onto the maze floor (black)
 //  docs/architecture/modules/floor_pattern.md
 // ============================================================================
 
@@ -51,6 +52,14 @@ inline FloorClass classifyFloor(const LineView &v, const uint16_t (&raw)[IR_CHAN
         return FloorClass::White;
     }
     return FloorClass::Mixed;
+}
+
+// Section B's floor on the team's arena reads 1019-1023 on every channel (robot, 2026-12-04), as
+// high as nothing under the array: where no gap or crest can be, "air" is the darkest floor. The
+// line's end and marker B are read through this (ADR 0037).
+constexpr FloorClass airAsBlack(FloorClass c)
+{
+    return c == FloorClass::Air ? FloorClass::Black : c;
 }
 
 enum class PatternEvent : uint8_t {
@@ -205,26 +214,58 @@ inline bool floorPatternMarkerPending(const FloorPattern &f, const PatternParams
     return false;
 }
 
-// How far the array has run over white without a break: Section B's finish is the only long white
-// there. Fed every sweep with the odometer, so the length is along the path; a turn in place adds
-// nothing. A break of any other class (Mixed too) ends the run once it has lasted `glitchMm` of
-// travel, either way; a shorter one is bridged. Backing up behind where the white began ends it.
-struct WhiteRun {
+// The marker is being crossed and not yet told: its near frame is done and the array is on the
+// black box, or on a far frame not yet long enough. `tellByMm` is where on the array's line the
+// marker is told at the latest (the longest box the windows allow, then the far frame accepted and
+// long enough). For a robot whose move ends short of that, to go on until the marker is told.
+inline bool floorPatternMarkerUnderWay(const FloorPattern &f, const PatternParams &p,
+                                       float &tellByMm)
+{
+    using namespace pattern_detail;
+    if (!f.started || f.markerSent || f.doneCount < 1) {
+        return false;
+    }
+    const float farMin = p.farFrameMinMm > 0.0f ? p.farFrameMinMm : p.frameMinMm;
+    const float told = farMin + p.glitchMm;
+    const auto isFrame = [&p](const PatternRun &r) {
+        return r.cls == FloorClass::White &&
+               within(r.endMm - r.startMm, p.frameMinMm, p.frameMaxMm);
+    };
+    if (f.cls == FloorClass::Black && isFrame(f.done[2])) {
+        tellByMm = f.runStartMm + p.centreMaxMm + told;
+        return true;
+    }
+    const PatternRun &black = f.done[2];
+    if (f.cls == FloorClass::White && f.doneCount >= 2 && black.cls == FloorClass::Black &&
+        within(black.endMm - black.startMm, p.centreMinMm, p.centreMaxMm) && isFrame(f.done[1])) {
+        tellByMm = black.endMm + told;
+        return true;
+    }
+    return false;
+}
+
+// How far the array has run over one floor class without a break: Section B's finish is the only
+// long white there (WhiteRun), and the line's end is black floor after the board (LineFollow.h).
+// Fed every sweep with the odometer, so the length is along the path; a turn in place adds nothing.
+// A break of any other class (Mixed too) ends the run once it has lasted `glitchMm` of travel,
+// either way; a shorter one is bridged. Backing up behind where the run began ends it.
+struct FloorRun {
     bool on = false;
-    float startMm = 0.0f;  // where the white began
-    bool breaking = false; // a sweep that is not White, since breakStartMm
+    float startMm = 0.0f;  // where the run began
+    bool breaking = false; // a sweep of another class, since breakStartMm
     float breakStartMm = 0.0f;
 };
 
-inline void whiteRunReset(WhiteRun &r)
+inline void floorRunReset(FloorRun &r)
 {
-    r = WhiteRun{};
+    r = FloorRun{};
 }
 
-// Feed one sweep; returns the run's length so far, 0 off white.
-inline float whiteRunStep(WhiteRun &r, FloorClass seen, float distMm, float glitchMm)
+// Feed one sweep; returns the run of `want` so far, 0 off it.
+inline float floorRunStep(FloorRun &r, FloorClass want, FloorClass seen, float distMm,
+                          float glitchMm)
 {
-    if (seen == FloorClass::White) {
+    if (seen == want) {
         if (!r.on) {
             r.on = true;
             r.startMm = distMm;
@@ -244,7 +285,7 @@ inline float whiteRunStep(WhiteRun &r, FloorClass seen, float distMm, float glit
     if (!r.on) {
         return 0.0f;
     }
-    // During a break, the white up to it: the break counts only once the white is back.
+    // During a break, the run up to it: the break counts only once the class is back.
     const float length = (r.breaking ? r.breakStartMm : distMm) - r.startMm;
     if (length < 0.0f) {
         r.on = false;
@@ -252,4 +293,17 @@ inline float whiteRunStep(WhiteRun &r, FloorClass seen, float distMm, float glit
         return 0.0f;
     }
     return length;
+}
+
+// The white run Section B's finish is told by.
+using WhiteRun = FloorRun;
+
+inline void whiteRunReset(WhiteRun &r)
+{
+    floorRunReset(r);
+}
+
+inline float whiteRunStep(WhiteRun &r, FloorClass seen, float distMm, float glitchMm)
+{
+    return floorRunStep(r, FloorClass::White, seen, distMm, glitchMm);
 }

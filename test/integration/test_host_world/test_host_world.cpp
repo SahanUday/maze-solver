@@ -115,21 +115,21 @@ static void test_the_board_meets_the_entry_tile_from_any_corner_and_opening()
                 TEST_ASSERT_TRUE(w.arena.side(ei, ej, other));
                 TEST_ASSERT_EQUAL(size * size, reachableTiles(w.arena, ei, ej));
 
-                // Marker B, the board, its line and the crest.
+                // Marker B, the board, its line, and the ramp up to the entry tile's edge.
                 TEST_ASSERT_EQUAL(static_cast<int>(Surface::MazeFloor),
                                   static_cast<int>(surfaceAtFrame(w, 0.0f, 0.0f)));
-                TEST_ASSERT_EQUAL(
-                    static_cast<int>(Surface::Marker),
-                    static_cast<int>(surfaceAtFrame(w, MARKER_B_BOX_MM / 2 + 5, 0.0f)));
+                TEST_ASSERT_EQUAL(static_cast<int>(Surface::Marker),
+                                  static_cast<int>(surfaceAtFrame(w, MARKER_BOX_MM / 2 + 5, 0.0f)));
                 for (const Point &p : BRIDGE_IN_LINE) {
                     TEST_ASSERT_EQUAL(static_cast<int>(Surface::Line),
                                       static_cast<int>(surfaceAtFrame(w, p.along, p.lat)));
                 }
                 TEST_ASSERT_EQUAL(static_cast<int>(Surface::Board),
                                   static_cast<int>(surfaceAtFrame(w, 1000.0f, -300.0f)));
-                TEST_ASSERT_EQUAL(
-                    static_cast<int>(Surface::Air),
-                    static_cast<int>(surfaceAtFrame(w, BRIDGE_IN_CREST_MM - 5, 0.0f)));
+                const world::Xy onRamp = w.floor.frame.from(model::BRIDGE_IN_BOARD_END_MM + 50, 0);
+                const world::Xy onTile = w.floor.frame.from(model::BRIDGE_IN_BOARD_END_MM - 50, 0);
+                TEST_ASSERT_TRUE(w.floor.slopeDeg(onRamp.x, onRamp.y) > 0.0f);
+                TEST_ASSERT_EQUAL_FLOAT(0.0f, w.floor.slopeDeg(onTile.x, onTile.y));
 
                 // One finish tile, and not the entry.
                 int finishes = 0;
@@ -147,8 +147,8 @@ static void test_the_board_meets_the_entry_tile_from_any_corner_and_opening()
     }
 }
 
-// From every entry: set going on the line, the robot climbs the ramp, lifts at the crest and stays
-// on the line; placed on the entry tile, it stands on it facing in.
+// From every entry: set going on the line, the robot runs toward the tile on the line; placed on
+// the entry tile, it stands on it facing in. (The climb: test_bridge_in.)
 static void test_a_robot_can_be_placed_on_the_line_and_on_the_entry_tile_and_run()
 {
     const float speedMmS = 200.0f;
@@ -164,20 +164,14 @@ static void test_a_robot_can_be_placed_on_the_line_and_on_the_entry_tile_and_run
             bridgeIn(w, {1, corner, opening, 1u});
             startOnLine(w);
             const float startAlong = w.arrayAlongMm();
-            bool climbed = false;
-            bool lifted = false;
             float worstMm = 0.0f;
-            for (int t = 0; t < 350; ++t) {
-                const Perception pc = w.sense();
-                climbed = climbed || pc.inclineCounts > RAMP_INCLINE_COUNTS;
-                lifted = lifted || pc.floor == FloorClass::Air;
+            for (int t = 0; t < 250; ++t) {
+                w.sense();
                 worstMm = w.lineErrorMm() > worstMm ? w.lineErrorMm() : worstMm;
                 w.drive(cmd);
             }
-            TEST_ASSERT_TRUE(startAlong - w.arrayAlongMm() > 500.0f); // 3.5 s toward the tile
-            TEST_ASSERT_TRUE(climbed);
-            TEST_ASSERT_TRUE(lifted);
-            TEST_ASSERT_TRUE(worstMm < 20.0f); // still on the first straight
+            TEST_ASSERT_TRUE(startAlong - w.arrayAlongMm() > 400.0f); // 2.5 s toward the tile
+            TEST_ASSERT_TRUE(worstMm < 20.0f);                        // still on the first straight
 
             World on;
             bridgeIn(on, {1, corner, opening, 1u});

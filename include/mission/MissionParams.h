@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "mission/BridgeEntry.h"
 #include "mission/CellExplorer.h"
 #include "mission/FinishSource.h"
 #include "mission/MarkerExit.h"
@@ -28,6 +29,7 @@ struct MissionParams : CellExplorerParams, MarkerExitParams {
     bool proveKeepsOutOfStart = SECTION_A_PROVE_KEEPS_OUT_OF_START;
     MotionControlParams control;
     LineParams line;
+    BridgeEntryParams entry; // from the line's end onto Section B's entry tile
 };
 
 // Every parameter at its spec/ value: what the robot runs with.
@@ -65,11 +67,11 @@ inline MissionParams missionParams()
     c.stallMinSpeedMmS = STALL_MIN_SPEED_MM_S;
     c.stallMinYawDps = STALL_MIN_YAW_DPS;
 
-    p.pattern.frameMinMm = MARKER_A_FRAME_MIN_MM;
-    p.pattern.frameMaxMm = MARKER_A_FRAME_MAX_MM;
-    p.pattern.farFrameMinMm = MARKER_A_FAR_FRAME_MIN_MM;
-    p.pattern.centreMinMm = MARKER_A_CENTRE_MIN_MM;
-    p.pattern.centreMaxMm = MARKER_A_CENTRE_MAX_MM;
+    p.pattern.frameMinMm = MARKER_FRAME_MIN_MM;
+    p.pattern.frameMaxMm = MARKER_FRAME_MAX_MM;
+    p.pattern.farFrameMinMm = MARKER_FAR_FRAME_MIN_MM;
+    p.pattern.centreMinMm = MARKER_CENTRE_MIN_MM;
+    p.pattern.centreMaxMm = MARKER_CENTRE_MAX_MM;
     p.pattern.gapMinMm = GAP_MIN_MM;
     p.pattern.glitchMm = FLOOR_GLITCH_MM;
     p.finish = finishOnWhiteSource();
@@ -87,5 +89,13 @@ inline MissionParams missionParams()
     l.lostTimeoutMs = LINE_LOST_TIMEOUT_MS;
     l.endLostMm = LINE_END_LOST_MM;
     l.rampInclineCounts = RAMP_INCLINE_COUNTS;
+    l.floorBlackMm = LINE_FLOOR_BLACK_MM;
+    l.floorLongMm = LINE_FLOOR_LONG_MM;
+    l.floorGlitchMm = FLOOR_GLITCH_MM;
+
+    BridgeEntryParams &e = p.entry;
+    e.speedMmS = ENTRY_SPEED_MM_S;
+    e.markerWithinMm = ENTRY_MARKER_WITHIN_MM;
+    e.frontStopMm = ENTRY_FRONT_STOP_MM;
     return p;
 }

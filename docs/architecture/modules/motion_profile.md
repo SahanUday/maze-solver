@@ -15,6 +15,11 @@ The speed target is the lower of `vMax` and `sqrt(vEnd^2 + 2 accel remaining)`, 
 `accel * dt` per tick. Once one braking step is enough and the speed is within one step of
 zero, the stop is finished at 0.
 
+Rounding can leave the reference just over `accel * dt^2 / 2` from the target, where that check never
+passes and the reference rocks across it for ever. So within `accel * dt^2` of the target the next
+speed is `remaining / dt`, which lands on it, when that is no more than `accel * dt` from the current
+speed.
+
 It is stepped on the reference trajectory ([motion_primitives](motion_primitives.md)), not the
 measured robot.
 

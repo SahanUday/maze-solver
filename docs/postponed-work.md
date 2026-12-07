@@ -30,13 +30,18 @@ should cover them all, with the same boot messages, status line, phase lines and
   and the line is followed as before; a power cycle keeps it (T10). The save time (#54) and the LEDs
   solid while the robot stands still for it can be checked only once Section B reaches its
   finish on the robot.
-- Section B's parts (#61, `BEntry`, `BExplore`, `BProve`): host-tested only. A whole-course run cannot
-  reach them yet: `Line` has no end rule (#60, `LINE_END_LOST_MM` is 0), so it stays in `Line`. Once it
-  ends, the run goes on into them.
+- Section B's parts (#61, `BEntry`, `BExplore`, `BProve`) and the line's end onto Section B's floor with
+  the drive onto the entry tile ([0037](architecture/decisions/0037-end-the-line-on-section-b-floor.md)):
+  on the robot (2026-12-04) the line ended on the entry tile and the robot stopped on marker B. Not yet
+  run there: Section B's exploring and proof, the watch for the marker from the line on, the stop short
+  of a wall, the two floor lengths (`LINE_FLOOR_BLACK_MM`, `LINE_FLOOR_LONG_MM`), what the seam at the
+  ramp's top and the top of Section A's down-ramp read, and a line meeting the entry tile at an angle.
 
-Not run on the robot, from Section A's proof (#62, [0032](architecture/decisions/0032-prove-section-a-and-stop-on-the-marker-tile.md)):
-the stop on the marker's tile and the way out read from the sonar's three edges, `AProve` as the proof
-alone, `AExit`'s way back and the map A save's LEDs (its time was 153-199 ms).
+From Section A's proof (#62, [0032](architecture/decisions/0032-prove-section-a-and-stop-on-the-marker-tile.md)):
+the stop on the marker's tile, the way out read from the sonar's three edges and `AExit` onto the
+line ran on the robot in a full run from START to Section B (2026-12-04), where the map left nothing
+to prove. Not yet run there: `AProve` with edges to look at, `AExit`'s way back to the marker, and the
+map A save's LEDs (its time was 153-199 ms).
 
 ## Decided not to do
 

@@ -33,8 +33,9 @@ the start-relative 17x17 map of [0014](../decisions/0014-explore-section-b-in-a-
 
 ## How it works
 
-**BEntry** begins the map with the edge behind the robot closed, and ends at once. It does not move: how the
-robot gets from the line onto the tile is #60.
+**BEntry** begins the map with the edge behind the robot closed. Coming from the line it first drives on
+to marker B, on the entry tile's centre ([bridge_entry](bridge_entry.md),
+[0037](../decisions/0037-end-the-line-on-section-b-floor.md)); placed on the tile it ends at once.
 
 **BExplore** is `cellExplorerStep`. While it steps, each tick it asks the finish source; when it says
 "finish" the explorer is asked to stop on the tile it is heading for, as the marker is in Section A. The
@@ -69,7 +70,7 @@ the finish, with no time limit of its own.
 - **The route is costed by time, on stand-in constants.** They wait for the robot's measured motion times (#54).
 - **Any 80 mm of white is a finish.** Nothing else in Section B is known to be that long a white
   ([0026](../decisions/0026-finish-on-a-long-white-run.md)).
-- **Host only.** Marker B's sizes in the Section B preset are those of A until it is measured (#54).
+- **Host only.** The Section B preset draws marker B with marker A's measured sizes: the same design.
   The finish tile's white was read on the robot (2026-11-27); the whole of Section B has not run there.
 
 ## Status

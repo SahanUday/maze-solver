@@ -10,12 +10,21 @@ line view ([line_view](line_view.md)) and takes the odometer position of the arr
   `Air` means nothing is under the array: at least `airChannels` channels read `airCounts` or more.
 - `floorPatternStep(f, seen, distMm, params, centreMm)` - feed one sweep per tick; returns `PatternEvent::None`,
   `Marker` (with `centreMm`, the middle of the marker's black box) or `Gap`.
-- `whiteRunStep(r, seen, distMm, glitchMm)` - feed one sweep to a `WhiteRun`; returns how far the array
-  has run over white without a break, 0 off white. Perception keeps one (`Perception::whiteRunMm`) and
-  Section B's finish detector reads it ([section_b](section_b.md)). `whiteRunReset(r)` forgets it.
+- `floorPatternMarkerUnderWay(f, params, tellByMm)` - the marker is being crossed and not yet told
+  (near frame done; the array on the box, or on a far frame too short), and `tellByMm`, where on the
+  array's line it is told at the latest: for a move that would end short of the telling to go on.
+- `floorRunStep(r, want, seen, distMm, glitchMm)` - feed one sweep to a `FloorRun`; returns how far the
+  array has run over the class `want` without a break, 0 off it. `floorRunReset(r)` forgets it. The line
+  follower counts black with one where the board ends ([line_follow](line_follow.md)).
+- `airAsBlack(cls)` - `Air` read as `Black`: Section B's floor reads as high as air on the robot
+  (1020-1023), so the line's end and marker B take air for the floor
+  ([0037](../decisions/0037-end-the-line-on-section-b-floor.md)).
+- `whiteRunStep(r, seen, distMm, glitchMm)` - the same for white (`WhiteRun` is a `FloorRun`).
+  Perception keeps one (`Perception::whiteRunMm`) and Section B's finish detector reads it
+  ([section_b](section_b.md)). `whiteRunReset(r)` forgets it.
 - `PatternParams` - the frame and centre windows, the minimum gap, and the glitch length. Values in
-  `spec/tuning/FloorPattern.h`: the windows of each marker (`MARKER_A_FRAME_MIN/MAX_MM`,
-  `MARKER_A_CENTRE_MIN/MAX_MM`; marker B has its own set), `GAP_MIN_MM`, `FLOOR_GLITCH_MM`,
+  `spec/tuning/FloorPattern.h`: the marker's windows, the same for A and B (`MARKER_FRAME_MIN/MAX_MM`,
+  `MARKER_CENTRE_MIN/MAX_MM`), `GAP_MIN_MM`, `FLOOR_GLITCH_MM`,
   `IR_AIR_COUNTS`, `IR_AIR_CHANNELS`. The marker sizes the windows surround: `spec/measurements/Arena.h`.
 
 ## How it works
@@ -50,11 +59,12 @@ B's frames 36.5 mm each, split by its black box ([0026](../decisions/0026-finish
 
 ## Status
 
-Host tests (19) with the proportions measured on the robot (white 36-42, black 116-119, white 37-41
+Host tests (20) with the proportions measured on the robot (white 36-42, black 116-119, white 37-41
 mm). `PatternParams::farFrameMinMm` lets the far frame count at 12 mm: the array is 86 mm ahead of
 the axle, so a robot stopping on the tile's centre has only ~27 mm of it. The marker exit
 ([marker_exit](marker_exit.md)) feeds `Marker`; `Gap` and `BridgeHandover` (in `MarkerExit.h`) take the
-mission from the approach to the line follower; `floorPatternMarkerPending` accepts a marker the robot stopped a little short of. The gap detection's margin is a few counts, measured on one
+mission from the approach to the line follower; `floorPatternMarkerUnderWay` carries a step on to the telling and
+`floorPatternMarkerPending` accepts a marker the robot stopped a little short of. The gap detection's margin is a few counts, measured on one
 floor and one lighting.
 
 The white run: host tests (6) on the finish tile as measured (tape edge, one Mixed sweep, 215 mm of

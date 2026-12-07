@@ -28,16 +28,13 @@ static_assert(TILE_PITCH_MM >= CORRIDOR_MIN_MM + WALL_THICKNESS_MM &&
               "the expected pitch must lie within the measured gap plus one wall");
 constexpr uint16_t WALL_HEIGHT_MM = 100;
 
-// ---- Marker A ------------------------------------------------ [MEASURED] --
-// Section A, before the bridge-out: a white frame around a black box, sizes along the path (three
-// scans: white 36-42, black 116-119, white 37-41 mm). Detection windows: tuning/FloorPattern.h.
-constexpr float MARKER_A_FRAME_MM = 36.5f; // white, each side of the box
-constexpr float MARKER_A_BOX_MM = 118.0f;
-
-// ---- Marker B ------------------------------------------ <<TBD HARDWARE>> --
-// Section B, before the bridge-in. A's sizes until measured (#54).
-constexpr float MARKER_B_FRAME_MM = 36.5f;
-constexpr float MARKER_B_BOX_MM = 118.0f;
+// ---- Markers ------------------------------------------------- [MEASURED] --
+// A white frame around a black box, on the tile before each end of the bridge: marker A in Section
+// A and marker B on Section B's entry tile are the same design (rules p.3; the team's photos,
+// 2026-12-04). Sizes along the path, from three scans of marker A: white 36-42, black 116-119,
+// white 37-41 mm. Detection windows: tuning/FloorPattern.h.
+constexpr float MARKER_FRAME_MM = 36.5f; // white, each side of the box
+constexpr float MARKER_BOX_MM = 118.0f;
 
 // ---- Finish tile --------------------------------------------- [MEASURED] --
 // Section B's finish: a white square on a tile, edged with black tape, ~17 mm of it on each side.

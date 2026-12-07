@@ -2,6 +2,7 @@
 //  test_motion_profile.cpp  --  profileStep() tests. No hardware needed.
 // ============================================================================
 
+#include <initializer_list>
 #include <unity.h>
 
 #include "motion/MotionProfile.h"
@@ -119,6 +120,32 @@ static void test_stop_from_speed_is_a_ramp_not_a_cliff()
     TEST_ASSERT_TRUE(ticks > 15 && ticks < 25); // 300 / (1500 * 0.01) = 20
 }
 
+// Rounding can leave a stop just over half of accel * dt^2 from its target, rocking across it for
+// ever. From every state close to the target, at each of these accelerations, the stop finishes
+// within 0.1 mm of it, and the speed never changes by more than accel * dt in a tick.
+static void test_a_stop_near_the_target_always_finishes()
+{
+    const float dtS = 0.01f;
+    for (const float accel : {300.0f, 400.0f, 500.0f, 650.0f, 700.0f, 800.0f, 1000.0f}) {
+        for (const float target : {100.0f, 12000.7f, 26666.2f, 40000.1f}) {
+            for (int k = -300; k <= 300; ++k) {
+                for (const float sign : {-1.0f, 1.0f}) {
+                    float ref = target + static_cast<float>(k) * 0.0013f;
+                    float v = sign * accel * dtS;
+                    for (int t = 0; t < 300; ++t) { // 3 s: far longer than any stop from here
+                        const float last = v;
+                        v = profileStep(v, target - ref, 200.0f, accel, 0.0f, dtS);
+                        TEST_ASSERT_FLOAT_WITHIN(1.001f * accel * dtS, last, v);
+                        ref += v * dtS;
+                    }
+                    TEST_ASSERT_EQUAL_FLOAT(0.0f, v);
+                    TEST_ASSERT_FLOAT_WITHIN(0.1f, target, ref);
+                }
+            }
+        }
+    }
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -134,5 +161,6 @@ int main()
     RUN_TEST(test_end_speed_is_clamped_to_the_cap);
     RUN_TEST(test_negative_cap_and_end_are_floored_to_zero);
     RUN_TEST(test_stop_from_speed_is_a_ramp_not_a_cliff);
+    RUN_TEST(test_a_stop_near_the_target_always_finishes);
     return UNITY_END();
 }

@@ -11,33 +11,18 @@
 #include "spec/measurements/Robot.h"
 #include "spec/tuning/WallFollow.h"
 
-// ---- Marker A windows ------------------------------------------- [TUNED] --
+// ---- Marker windows (A and B) ----------------------------------- [TUNED] --
 // Crossing the marker the array sees white, black, white (sizes: Arena.h).
-constexpr float MARKER_A_FRAME_MIN_MM = 25.0f; // each white frame
-constexpr float MARKER_A_FRAME_MAX_MM = 55.0f;
+constexpr float MARKER_FRAME_MIN_MM = 25.0f; // each white frame
+constexpr float MARKER_FRAME_MAX_MM = 55.0f;
 // The far frame counts once this much of it is under the array: with the array 86 mm ahead of the
 // axle, a robot at the tile's centre has only ~27 mm of it, and one 10 mm short has 17.
-constexpr float MARKER_A_FAR_FRAME_MIN_MM = 12.0f;
-constexpr float MARKER_A_CENTRE_MIN_MM = 95.0f; // the black box between them
-constexpr float MARKER_A_CENTRE_MAX_MM = 140.0f;
-static_assert(MARKER_A_FRAME_MM >= MARKER_A_FRAME_MIN_MM &&
-                  MARKER_A_FRAME_MM <= MARKER_A_FRAME_MAX_MM &&
-                  MARKER_A_BOX_MM >= MARKER_A_CENTRE_MIN_MM &&
-                  MARKER_A_BOX_MM <= MARKER_A_CENTRE_MAX_MM,
-              "marker A's measured sizes must lie inside its detection windows");
-
-// ---- Marker B windows ------------------------------- <<TBD CALIBRATION>> --
-// A's windows until marker B is measured (#54).
-constexpr float MARKER_B_FRAME_MIN_MM = 25.0f;
-constexpr float MARKER_B_FRAME_MAX_MM = 55.0f;
-constexpr float MARKER_B_FAR_FRAME_MIN_MM = 12.0f;
-constexpr float MARKER_B_CENTRE_MIN_MM = 95.0f;
-constexpr float MARKER_B_CENTRE_MAX_MM = 140.0f;
-static_assert(MARKER_B_FRAME_MM >= MARKER_B_FRAME_MIN_MM &&
-                  MARKER_B_FRAME_MM <= MARKER_B_FRAME_MAX_MM &&
-                  MARKER_B_BOX_MM >= MARKER_B_CENTRE_MIN_MM &&
-                  MARKER_B_BOX_MM <= MARKER_B_CENTRE_MAX_MM,
-              "marker B's measured sizes must lie inside its detection windows");
+constexpr float MARKER_FAR_FRAME_MIN_MM = 12.0f;
+constexpr float MARKER_CENTRE_MIN_MM = 95.0f; // the black box between them
+constexpr float MARKER_CENTRE_MAX_MM = 140.0f;
+static_assert(MARKER_FRAME_MM >= MARKER_FRAME_MIN_MM && MARKER_FRAME_MM <= MARKER_FRAME_MAX_MM &&
+                  MARKER_BOX_MM >= MARKER_CENTRE_MIN_MM && MARKER_BOX_MM <= MARKER_CENTRE_MAX_MM,
+              "the marker's measured sizes must lie inside its detection windows");
 
 // ---- Finish (Section B) ----------------------------------------- [TUNED] --
 // The finish is the only long white in Section B: the array runs over white for this long without
@@ -49,8 +34,7 @@ static_assert(MARKER_B_FRAME_MM >= MARKER_B_FRAME_MIN_MM &&
 constexpr float FINISH_WHITE_MIN_MM = 80.0f;
 constexpr float FINISH_GLITCH_MM = 10.0f;
 // A marker's frame, however long its window allows, and a bridged break are not a finish.
-static_assert(FINISH_WHITE_MIN_MM >= MARKER_B_FRAME_MAX_MM + FINISH_GLITCH_MM &&
-                  FINISH_WHITE_MIN_MM >= MARKER_A_FRAME_MAX_MM + FINISH_GLITCH_MM,
+static_assert(FINISH_WHITE_MIN_MM >= MARKER_FRAME_MAX_MM + FINISH_GLITCH_MM,
               "a marker's white frame could be taken for the finish");
 // The finish has to be told before the step decides the tile it is driving to (the walls'
 // verdict, WALL_SAMPLE_LEAD_MM before the centre, after a window of WALL_SAMPLE_WINDOW_MM): told
