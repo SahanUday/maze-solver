@@ -730,7 +730,8 @@ static void test_the_proof_names_the_first_unchecked_edge_until_nothing_can_be_s
 
 // ---- The cost of a route ------------------------------------------------------------------
 // The cheapest route by exhaustive search over every simple path, written without Proof.h: a path
-// costs the straight of each maximal run plus a turn between runs, from the heading North.
+// costs the straight of each maximal run plus a turn between runs, from the heading given.
+// `avoid`: a cell no path enters.
 template <uint8_t N> struct Exhaustive {
     using E = ExplorerT<N>;
     const E &e;
@@ -738,6 +739,7 @@ template <uint8_t N> struct Exhaustive {
     bool closed;
     int row0, col0, rows, cols; // the window, in map cells
     int goal;
+    int avoid = -1;
     uint32_t best = 0xFFFFFFFFu;
     bool onPath[E::kCells] = {};
 
@@ -759,7 +761,8 @@ template <uint8_t N> struct Exhaustive {
             }
             const int r = next / E::kSide;
             const int c = next % E::kSide;
-            if (onPath[next] || r < row0 || r >= row0 + rows || c < col0 || c >= col0 + cols) {
+            if (onPath[next] || next == avoid || r < row0 || r >= row0 + rows || c < col0 ||
+                c >= col0 + cols) {
                 continue;
             }
             if (d == heading) {
@@ -776,10 +779,11 @@ template <uint8_t N> struct Exhaustive {
 
 template <uint8_t N>
 static uint32_t cheapest(const ExplorerT<N> &e, bool closed, int row0, int col0, int rows, int cols,
-                         int from, int goal, const CostModel &model)
+                         int from, int goal, const CostModel &model, int heading = 0,
+                         int avoid = -1)
 {
-    Exhaustive<N> x{e, model, closed, row0, col0, rows, cols, goal};
-    x.go(from, 0, 0, 0);
+    Exhaustive<N> x{e, model, closed, row0, col0, rows, cols, goal, avoid};
+    x.go(from, heading, 0, 0);
     return x.best;
 }
 
@@ -923,6 +927,114 @@ static void test_the_proof_matches_an_exhaustive_search_on_partial_maps()
     }
     TEST_ASSERT_GREATER_THAN_UINT32_MESSAGE(0, provedByTime,
                                             "no case was proved under the time model");
+}
+
+// Follows the planned route to `goal` from where the map's robot stands, and returns what it costs.
+// `crossed`: it enters the start tile.
+static uint32_t followRoute(Explorer e, const TimedRoute &route, int goal, const CostModel &model,
+                            bool &crossed)
+{
+    uint32_t cost = 0;
+    int run = 0;
+    crossed = false;
+    for (int steps = 0; e.pos != goal && steps < Explorer::kCells; ++steps) {
+        Dir d = Dir::North;
+        TEST_ASSERT_TRUE_MESSAGE(explorerRouteNext(e, route, d), "the route stops short");
+        if (d != e.heading) {
+            const int quarter = (static_cast<int>(d) - static_cast<int>(e.heading)) & 3;
+            cost += (run > 0 ? model.straight[run] : 0) + model.turn[quarter == 2 ? 2 : 1];
+            run = 0;
+            e.heading = d;
+        }
+        ++run;
+        TEST_ASSERT_TRUE(explorerAdvance(e));
+        crossed = crossed || e.pos == kStartCell;
+    }
+    TEST_ASSERT_EQUAL(goal, e.pos);
+    return cost + (run > 0 ? model.straight[run] : 0);
+}
+
+// The route a kept run drives, from any tile and heading, on partly looked-at mazes: the cheapest
+// over checked edges that keeps out of the start tile, or through it where there is no other and
+// that is allowed. A wall recorded on the way ahead ends it.
+static void test_the_planned_route_is_the_cheapest_over_checked_edges()
+{
+    constexpr uint8_t N = SECTION_A_SIZE_TILES;
+    const CostModel model = testTime();
+    int planned = 0;
+    int throughStart = 0;
+    for (uint32_t seed = 1; seed <= 300; ++seed) {
+        seeds::note(seed);
+        const RandomMaze m = randomMaze(N, seed, N);
+        uint32_t rng = seed * 17u + 3u;
+        const int start = static_cast<int>(nextRandom(rng) % (N * N));
+        const int from = static_cast<int>(nextRandom(rng) % (N * N));
+        int goal = static_cast<int>(nextRandom(rng) % (N * N));
+        goal = goal == from ? (goal + 1) % (N * N) : goal;
+        auto cellOf = [&](int t) {
+            return static_cast<uint8_t>(kStartCell + (t / N - start / N) * kSide +
+                                        (t % N - start % N));
+        };
+        Explorer e;
+        explorerInit(e);
+        for (int t = 0; t < N * N; ++t) {
+            for (uint8_t d = 0; d < 4; ++d) {
+                if (nextRandom(rng) % 5 != 0) {
+                    markTruth(e, m, start, t, static_cast<Dir>(d));
+                }
+            }
+        }
+        e.pos = cellOf(from);
+        e.heading = static_cast<Dir>(nextRandom(rng) & 3);
+        const int h = static_cast<int>(e.heading);
+        const uint32_t clear =
+            cheapest<N>(e, true, 0, 0, kSide, kSide, e.pos, cellOf(goal), model, h, kStartCell);
+        const uint32_t any =
+            cheapest<N>(e, true, 0, 0, kSide, kSide, e.pos, cellOf(goal), model, h);
+        for (const bool mustAvoidStart : {false, true}) {
+            const uint32_t want = clear != 0xFFFFFFFFu || mustAvoidStart ? clear : any;
+            Explorer map = e;
+            TimedRoute route;
+            const bool found = explorerPlanRoute(map, cellOf(goal), model, mustAvoidStart, route);
+            TEST_ASSERT_EQUAL(want != 0xFFFFFFFFu, found);
+            if (!found) {
+                continue;
+            }
+            ++planned;
+            bool crossed = false;
+            TEST_ASSERT_EQUAL_UINT32(want, followRoute(map, route, cellOf(goal), model, crossed));
+            throughStart += crossed ? 1 : 0;
+            TEST_ASSERT_TRUE(!crossed || clear == 0xFFFFFFFFu);
+            // A wall found on the first edge of the way: the route is no longer one.
+            Dir first = Dir::North;
+            TEST_ASSERT_TRUE(explorerRouteNext(map, route, first));
+            markWall(map, map.pos, first);
+            TEST_ASSERT_FALSE(explorerRouteNext(map, route, first));
+        }
+    }
+    TEST_ASSERT_GREATER_THAN_INT(100, planned);
+    TEST_ASSERT_GREATER_THAN_INT(0, throughStart);
+
+    // A stray "open" through an outer wall reaches wider than any maze: the way is still planned,
+    // inside a placement that holds it, wherever that falls in the order they are searched.
+    for (const Dir around : {Dir::North, Dir::South}) {
+        Explorer e;
+        explorerInit(e);
+        for (uint8_t c = kStartCell; c > kStartCell - 3; --c) {
+            markOpen(e, c, Dir::West);
+        }
+        markOpen(e, static_cast<uint8_t>(kStartCell + 2), Dir::East);
+        const uint8_t side =
+            static_cast<uint8_t>(around == Dir::North ? kStartCell - kSide : kStartCell + kSide);
+        markOpen(e, kStartCell, around);
+        markOpen(e, side, Dir::East);
+        markOpen(e, static_cast<uint8_t>(side + 1), opposite(around));
+        const uint8_t goal = static_cast<uint8_t>(kStartCell + 1);
+        TimedRoute route;
+        TEST_ASSERT_TRUE(explorerPlanRoute(e, goal, model, false, route));
+        bool crossed = false;
+        followRoute(e, route, goal, model, crossed);
+    }
 }
 
 // Random mazes with loops, on the maps of Section A (4x4 in 7x7) and Section B (9x9 in 17x17): from
@@ -1164,6 +1276,7 @@ int main()
     RUN_TEST(test_the_proof_names_the_first_unchecked_edge_until_nothing_can_be_shorter);
     RUN_TEST(test_the_proof_costs_the_route_by_the_model);
     RUN_TEST(test_the_proof_matches_an_exhaustive_search_on_partial_maps);
+    RUN_TEST(test_the_planned_route_is_the_cheapest_over_checked_edges);
     RUN_TEST(test_the_proof_finds_the_true_cheapest_route_on_random_mazes);
     RUN_TEST(test_placements_are_the_offsets_that_hold_every_tile_the_robot_has_been_on);
     RUN_TEST(test_the_proof_never_goes_through_a_tile_outside_the_maze);

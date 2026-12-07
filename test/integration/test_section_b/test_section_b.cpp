@@ -110,21 +110,6 @@ static bool isACheapestRoute(const mazegen::RandomMaze &m, int from, int goal, i
     return proved >= lo && proved <= hi;
 }
 
-// The white tile of the preset, in arena tile numbers.
-static bool findFinish(const World &w, int &fi, int &fj, int size = N)
-{
-    for (int j = 0; j < size; ++j) {
-        for (int i = 0; i < size; ++i) {
-            if (w.floor.surfaceAt(w.arena.cx(i), w.arena.cy(j)) == world::Surface::Finish) {
-                fi = i;
-                fj = j;
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
 static void test_it_explores_from_every_entry_to_the_finish_and_stops_on_it()
 {
     for (const uint32_t seed : {1u, 2u}) {

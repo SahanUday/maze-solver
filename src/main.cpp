@@ -2,10 +2,10 @@
 //  main.cpp  --  fixed-period control loop scheduler.
 //  Ticks at CONTROL_LOOP_PERIOD_MS: readSensors() then runAlgorithm().
 //  Hardware is reached only through src/hal/* drivers and the glue in src/app/ - see
-//  RobotState.h. The algorithm is the Section A run (include/mission/RunLoop.h): after the gyro is
-//  zeroed at power-up the robot explores from where it stands until the approach marker, or every
-//  reachable tile without a line calibration. The maps are saved to EEPROM at the finish and after
-//  the proof (RunSave.h), with the robot standing still.
+//  RobotState.h. The algorithm is the course run (include/mission/RunLoop.h), set by the panel:
+//  explore, which goes as far as the line calibration and the course let it, or a safe or fast run
+//  on the maps it kept. The maps are saved to EEPROM as the run makes them due (RunSave.h), with
+//  the robot standing still.
 // ============================================================================
 
 #include <Arduino.h>
@@ -65,8 +65,8 @@ void setup()
     runLoopInit(g_run, imuPresent, g_haveCal ? &cal : nullptr,
                 PartRange{RUN_PART_FIRST, RUN_PART_LAST});
 
-    // The maps kept from an earlier run: the exploring run saves its own at the finish, the safe
-    // and the fast run drive them (runLoopSelect).
+    // The maps kept from an earlier run: the exploring run saves its own, the safe and the fast run
+    // drive them (runLoopSelect).
     EepromPort eeprom = eepromAvrPort();
     eeprom.idle = saveIdle;
     const StoreStatus stored = storeCheck(eeprom);
@@ -97,9 +97,8 @@ static void readSensors(RobotState &state)
     state.usValid = ultrasonicValidMask();
 }
 
-// Writes the maps that are due. The robot has just stopped on the finish or ended the proof, and
-// its motors were cut with this tick's command (runAlgorithm): a duty left on the pins would keep
-// driving through the wait.
+// Writes the maps that are due. The robot stands still, and its motors were cut with this tick's
+// command (runAlgorithm): a duty left on the pins would keep driving through the wait.
 static void saveMaps()
 {
     telemetrySaveBegin();
@@ -108,7 +107,7 @@ static void saveMaps()
     telemetrySaveEnd(g_run, millis() - beganMs);
 }
 
-// The Section A run: perception, mission, then the motors.
+// The run: perception, mission, then the motors.
 static void runAlgorithm(const RobotState &state)
 {
     // The operator's start: the DIP bank is read only while waiting for it.
@@ -117,13 +116,10 @@ static void runAlgorithm(const RobotState &state)
     }
     // The setting while waiting: a speed run takes the kept maps into the mission, and is refused
     // if there are none (run_loop.md).
-    runLoopSelect(g_run, panelDecode(g_dip));
-    const PanelMode mode = runLoopPanelMode(g_run, panelDecode(g_dip));
+    const PanelMode set = panelDecode(g_dip);
+    runLoopSelect(g_run, set);
+    const PanelMode mode = runLoopPanelMode(g_run, set);
     panelStartTick(g_start, state.timestampMs, operatorIoStartButton(), mode);
-    // Only an exploring run overwrites the stored maps; the safe run saves a map it corrected; the
-    // fast run reads them (ADR 0038).
-    runSaveArm(g_run.save, mode == PanelMode::Explore);
-    runSaveWriteBack(g_run.save, mode == PanelMode::SpeedSafe);
 
     float headingFixDeg = 0.0f;
     DriveCommand cmd = runLoopTick(g_run, state, g_start.go, headingFixDeg);

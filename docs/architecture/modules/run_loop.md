@@ -17,10 +17,10 @@ hardware and applies the result.
 - `runLoopSelect(rl, mode)`, `runLoopPanelMode(rl, mode)` - set the run up for the panel's mode while it waits
   to start: explore, or the safe or fast run on the maps kept in the EEPROM ([kept_run](kept_run.md)). A speed
   run with no usable maps (or no line calibration) is refused: `runLoopPanelMode` gives the panel `Refused`.
-  Done once per setting; the mission is reset only while it waits.
+  Done once per setting; the mission is reset only while it waits. The setting also says what the run may
+  write: explore arms the saves (`runSaveArm`), the safe run saves what it corrected (`runSaveWriteBack`).
 - `runLoopSetStore(rl, port, status)` - the EEPROM the run saves its maps to and what it held at boot;
-  without it nothing is saved. `rl.save` is armed by `main.cpp` in explore mode (`runSaveArm`), and set to save a
-  corrected map in the safe run (`runSaveWriteBack`).
+  without it nothing is saved.
 - `runLoopSaveDue(rl)`, `runLoopSave(rl)` - a map save is due after the tick; the caller stops the
   robot and cuts the motors, then `runLoopSave()` writes it and waits for the EEPROM
   ([storage](storage.md)).

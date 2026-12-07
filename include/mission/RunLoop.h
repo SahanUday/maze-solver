@@ -61,10 +61,17 @@ inline void runLoopSetStore(RunLoop &rl, const EepromPort &port, const StoreStat
 // exploring. The safe and the fast run: the maps kept in the EEPROM go into the mission and the
 // run drives them (MissionParams::kept); without usable maps, or without a line calibration (the
 // line and Section B's finish need it), the run is not ready (runLoopPanelMode). Done once for a
-// mode; the mission is reset only while it waits.
+// mode; the mission is reset only while it waits. The mode also says what the run may write: an
+// exploring run overwrites the stored maps, the safe run saves a map it corrected, the fast run
+// only reads them (ADR 0038).
 inline void runLoopSelect(RunLoop &rl, PanelMode mode)
 {
-    if (mode == rl.selected || rl.mission.stage != RunStage::WaitStart) {
+    if (rl.mission.stage != RunStage::WaitStart) {
+        return;
+    }
+    runSaveArm(rl.save, mode == PanelMode::Explore);
+    runSaveWriteBack(rl.save, mode == PanelMode::SpeedSafe);
+    if (mode == rl.selected) {
         return;
     }
     rl.selected = mode;

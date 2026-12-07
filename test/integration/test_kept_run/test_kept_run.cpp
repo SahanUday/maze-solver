@@ -62,20 +62,6 @@ static Outcome run(World &w, MissionManager &ms, const MissionParams &p, uint32_
     return o;
 }
 
-static bool findFinish(const World &w, int &fi, int &fj)
-{
-    for (int j = 0; j < N; ++j) {
-        for (int i = 0; i < N; ++i) {
-            if (w.floor.surfaceAt(w.arena.cx(i), w.arena.cy(j)) == world::Surface::Finish) {
-                fi = i;
-                fj = j;
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
 // Section B of one hand-laid arena explored and proved, as the exploring trial leaves it. False if
 // the exploring did not finish (the host model's own snags: not what is tested here).
 static bool exploreB(MissionManager &ms, uint32_t seed, int corner, int opening)
@@ -120,12 +106,35 @@ static World arenaB(uint32_t seed, int corner, int opening)
     return w;
 }
 
-// Both runs drive the kept map to the finish and stop on its tile, in less time than the exploring
-// took, without touching a wall.
+// Tiles of the route over checked edges from the start tile to `goal`, by the fewest tiles or the
+// quickest; -1: none.
+static int routeLength(SectionBMap m, SectionBMap::Index goal, bool quickest = false)
+{
+    int n = 0;
+    maze::TimedRoute route;
+    while (m.pos != goal && n < 400) {
+        maze::Dir next = maze::Dir::North;
+        const bool found = quickest
+                               ? maze::explorerPlanRoute(m, goal, maze::kRouteCost, false, route) &&
+                                     maze::explorerRouteNext(m, route, next)
+                               : maze::explorerRoute(m, m.pos, goal, next);
+        m.heading = next;
+        if (!found || !maze::explorerAdvance(m)) {
+            return -1;
+        }
+        ++n;
+    }
+    return m.pos == goal ? n : -1;
+}
+
+// Both runs drive the kept map to the finish and stop on its tile without touching a wall: from the
+// entry tile, and over the line from before the bridge's end. The safe run set down turned a
+// quarter on the entry tile sees that it is not where the map has it.
 static void test_the_safe_and_the_fast_run_reach_the_finish_on_the_kept_map()
 {
     int ran = 0;
-    for (const uint32_t seed : {1u, 3u, 4u, 5u, 6u}) {
+    int longerButQuicker = 0;
+    for (const uint32_t seed : {1u, 3u, 4u, 5u, 6u, 44u}) {
         MissionManager ex;
         const int corner = static_cast<int>(seed % 4);
         const int opening = static_cast<int>(seed & 1);
@@ -133,17 +142,40 @@ static void test_the_safe_and_the_fast_run_reach_the_finish_on_the_kept_map()
             continue;
         }
         ++ran;
-        for (const bool fast : {false, true}) {
+        MissionManager onMap;
+        keptB(onMap, ex);
+        const int quickest = routeLength(onMap.exploreB.map, onMap.sectionB.finish, true);
+        longerButQuicker +=
+            quickest > routeLength(onMap.exploreB.map, onMap.sectionB.finish) ? 1 : 0;
+        for (int turned = 1; turned < 4; turned += 2) {
             World w = arenaB(seed, corner, opening);
+            w.start(w.floor.originI(), w.floor.originJ(), (w.floor.frame.dir + 2 + turned) & 3);
+            MissionManager ms;
+            keptB(ms, ex);
+            const Outcome o = run(w, ms, keptSectionB(false), RUN_TICKS);
+            TEST_ASSERT_EQUAL(static_cast<int>(MissionFault::MapMismatch),
+                              static_cast<int>(o.fault));
+            TEST_ASSERT_EQUAL(0, ms.exploreB.moves);
+        }
+        for (int row = 0; row < 4; ++row) {
+            const bool fast = (row & 1) != 0;
+            const bool overTheLine = (row & 2) != 0;
+            World w = arenaB(seed, corner, opening);
+            MissionParams p = keptSectionB(fast);
+            if (overTheLine) {
+                world::startOnLine(w);
+                p.parts.first = Part::Line;
+            }
             int fi = 0;
             int fj = 0;
             TEST_ASSERT_TRUE(findFinish(w, fi, fj));
             MissionManager ms;
             keptB(ms, ex);
-            const Outcome o = run(w, ms, keptSectionB(fast), RUN_TICKS);
+            const Outcome o = run(w, ms, p, RUN_TICKS);
             char msg[80];
-            snprintf(msg, sizeof msg, "seed %u %s fault %d", static_cast<unsigned>(seed),
-                     fast ? "fast" : "safe", static_cast<int>(o.fault));
+            snprintf(msg, sizeof msg, "seed %u %s %s fault %d", static_cast<unsigned>(seed),
+                     fast ? "fast" : "safe", overTheLine ? "line" : "tile",
+                     static_cast<int>(o.fault));
             TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionPhase::Done),
                                       static_cast<int>(o.phase), msg);
             TEST_ASSERT_EQUAL_MESSAGE(fi, w.cellI(), msg);
@@ -151,27 +183,11 @@ static void test_the_safe_and_the_fast_run_reach_the_finish_on_the_kept_map()
             TEST_ASSERT_TRUE_MESSAGE(w.offsetFromTileMm(fi, fj) < 40.0f, msg);
             TEST_ASSERT_TRUE_MESSAGE(w.metrics.minNoseMm > model::NOSE_MM - 1.0f, msg);
             TEST_ASSERT_EQUAL_MESSAGE(0, ms.exploreB.edits, "an honest map needs no correction");
+            TEST_ASSERT_EQUAL_MESSAGE(quickest, ms.exploreB.moves, "not the quickest route");
         }
     }
     TEST_ASSERT_GREATER_OR_EQUAL_INT(3, ran);
-}
-
-// Tiles of the shortest route over checked edges from the start tile to `goal`; -1: none.
-static int routeLength(SectionBMap m, SectionBMap::Index goal)
-{
-    int n = 0;
-    while (m.pos != goal && n < 400) {
-        maze::Dir next = maze::Dir::North;
-        if (!maze::explorerRoute(m, m.pos, goal, next)) {
-            return -1;
-        }
-        m.heading = next;
-        if (!maze::explorerAdvance(m)) {
-            return -1;
-        }
-        ++n;
-    }
-    return m.pos == goal ? n : -1;
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(1, longerButQuicker);
 }
 
 // Take out the wall (on both sides of it) whose absence shortens the route to `goal` the most: a
@@ -212,12 +228,44 @@ static bool openTheBestShortcut(SectionBMap &m, SectionBMap::Index goal)
     return true;
 }
 
+// Leaves the map's checked ways only along its route to `goal` (and round the start tile, which the
+// safe run compares itself with): every other open edge as if never looked at.
+static void forgetTheOtherWays(SectionBMap &m, SectionBMap::Index goal)
+{
+    bool keep[SectionBMap::kCells][4] = {};
+    SectionBMap walk = m;
+    for (int n = 0; walk.pos != goal && n < 400; ++n) {
+        maze::Dir next = maze::Dir::North;
+        TEST_ASSERT_TRUE(maze::explorerRoute(walk, walk.pos, goal, next));
+        keep[walk.pos][static_cast<int>(next)] = true;
+        walk.heading = next;
+        TEST_ASSERT_TRUE(maze::explorerAdvance(walk));
+        keep[walk.pos][static_cast<int>(maze::opposite(next))] = true;
+    }
+    for (SectionBMap::Index c = 0; c < SectionBMap::kCells; ++c) {
+        for (uint8_t d = 0; d < 4; ++d) {
+            const maze::Dir dir = static_cast<maze::Dir>(d);
+            SectionBMap::Index other = 0;
+            const bool atStart =
+                c == SectionBMap::kStart ||
+                (SectionBMap::neighbour(c, dir, other) && other == SectionBMap::kStart);
+            if (!keep[c][d] && !atStart && (m.cell[c] & maze::wallBit(dir)) == 0) {
+                m.cell[c] = static_cast<uint8_t>(m.cell[c] & ~maze::checkedBit(dir));
+            }
+        }
+    }
+}
+
 // A kept map with a wall missing (a wall the exploring never heard): the safe run drives into it,
-// reads it, writes it to the map and goes round; the fast run, which trusts the map, does not
-// write it. The safe run's corrected map is then one the fast run can drive.
+// reads it, writes it to the map and goes round, looking for a way where the map has none that it
+// knows; the fast run, which trusts the map, writes nothing and gives up against the wall. The safe
+// run's corrected map is then one the fast run can drive. A map with a wall that is not there, all
+// round the finish, the safe run finishes on too.
 static void test_the_safe_run_corrects_a_missing_wall_and_the_fast_run_then_drives_it()
 {
     int corrected = 0;
+    int looked = 0;
+    int unsealed = 0;
     for (const uint32_t seed : {1u, 3u, 4u, 5u, 6u}) {
         MissionManager ex;
         const int corner = static_cast<int>(seed % 4);
@@ -230,6 +278,43 @@ static void test_the_safe_run_corrects_a_missing_wall_and_the_fast_run_then_driv
         if (!openTheBestShortcut(bad.exploreB.map, bad.sectionB.finish)) {
             continue;
         }
+        MissionManager trusting = bad;
+        World w0 = arenaB(seed, corner, opening);
+        const Outcome of = run(w0, trusting, keptSectionB(true), RUN_TICKS);
+        TEST_ASSERT_EQUAL(static_cast<int>(MissionFault::TooManyStops), static_cast<int>(of.fault));
+        TEST_ASSERT_EQUAL_MEMORY(bad.exploreB.map.cell, trusting.exploreB.map.cell,
+                                 sizeof bad.exploreB.map.cell);
+
+        MissionManager narrow = bad;
+        forgetTheOtherWays(narrow.exploreB.map, narrow.sectionB.finish);
+        World w1 = arenaB(seed, corner, opening);
+        int fi = 0;
+        int fj = 0;
+        TEST_ASSERT_TRUE(findFinish(w1, fi, fj));
+        const Outcome on = run(w1, narrow, keptSectionB(false), RUN_TICKS);
+        if (on.phase == MissionPhase::Done && narrow.sectionB.looks > 0) {
+            ++looked;
+            TEST_ASSERT_EQUAL(fi, w1.cellI());
+            TEST_ASSERT_EQUAL(fj, w1.cellJ());
+        }
+
+        MissionManager sealed;
+        keptB(sealed, ex);
+        for (uint8_t d = 0; d < 4; ++d) {
+            maze::markWall(sealed.exploreB.map, sealed.sectionB.finish, static_cast<maze::Dir>(d));
+        }
+        World w3 = arenaB(seed, corner, opening);
+        const Outcome os = run(w3, sealed, keptSectionB(false), RUN_TICKS);
+        if (os.phase == MissionPhase::Done) {
+            ++unsealed;
+            TEST_ASSERT_TRUE(sealed.wallsForgotten);
+            TEST_ASSERT_EQUAL(fi, w3.cellI());
+            TEST_ASSERT_EQUAL(fj, w3.cellJ());
+            // The way back onto the bridge stays shut.
+            TEST_ASSERT_TRUE((sealed.exploreB.map.cell[SectionBMap::kStart] &
+                              maze::wallBit(maze::Dir::South)) != 0);
+        }
+
         World w = arenaB(seed, corner, opening);
         const Outcome o = run(w, bad, keptSectionB(false), RUN_TICKS);
         if (o.phase != MissionPhase::Done) {
@@ -245,11 +330,14 @@ static void test_the_safe_run_corrects_a_missing_wall_and_the_fast_run_then_driv
         TEST_ASSERT_EQUAL(static_cast<int>(MissionPhase::Done), static_cast<int>(o2.phase));
         TEST_ASSERT_EQUAL(0, fastMs.exploreB.edits);
     }
-    TEST_ASSERT_GREATER_OR_EQUAL_INT(1, corrected);
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(3, corrected);
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(3, looked);
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(3, unsealed);
 }
 
 // Section A: explored from several starts (the photographed maze), then driven from the same start
-// tile along the kept map to the marker's tile, out over the strip and the gap to the line.
+// tile along the kept map to the marker's tile, out over the strip and the gap to the line. The
+// safe run set down facing another way than the map was made from does not drive off.
 static void test_section_a_is_driven_out_to_the_line_on_the_kept_map()
 {
     int ran = 0;
@@ -266,11 +354,13 @@ static void test_section_a_is_driven_out_to_the_line_on_the_kept_map()
             continue;
         }
         ++ran;
-        for (const bool fast : {false, true}) {
-            World w = photoWorld(facing);
-            MissionManager ms;
-            begin(ms);
-            ms.explore.map = ex.explore.map;
+        for (int row = 0; row < 3; ++row) {
+            const bool fast = row == 1;
+            const bool turned = row == 2;
+            World w = photoWorld(turned ? (facing + 1) & 3 : facing);
+            headingSet(w.heading, 40.0f); // map North is the heading at the start, not gyro zero
+            // Through the EEPROM, as the trials are: the maps come back at their start tiles.
+            FakeEeprom e;
             StoredMarker marker;
             marker.known = true;
             marker.tile = ex.marker.tile;
@@ -278,7 +368,13 @@ static void test_section_a_is_driven_out_to_the_line_on_the_kept_map()
             marker.exit = static_cast<uint8_t>(ex.marker.exitDir);
             StoredRun r;
             r.finishKnown = true;
-            TEST_ASSERT_TRUE(keptRunAdopt(ms, marker, r));
+            r.finish = SectionBMap::kStart; // Section B is not part of this run
+            TEST_ASSERT_TRUE(storeSaveHeader(e.port()));
+            TEST_ASSERT_TRUE(storeSaveMapA(e.port(), ex.explore.map, marker));
+            TEST_ASSERT_TRUE(storeSaveMapB(e.port(), 0, 0, ex.exploreB.map, r));
+            MissionManager ms;
+            begin(ms);
+            TEST_ASSERT_TRUE(keptRunRead(ms, e.port()));
             MissionParams p = missionParams();
             keptParamsSet(p, fast);
             p.parts = PartRange{Part::AExit, Part::AExit};
@@ -286,6 +382,11 @@ static void test_section_a_is_driven_out_to_the_line_on_the_kept_map()
             char msg[80];
             snprintf(msg, sizeof msg, "facing %d %s fault %d", facing, fast ? "fast" : "safe",
                      static_cast<int>(o.fault));
+            if (turned) {
+                TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionFault::MapMismatch),
+                                          static_cast<int>(o.fault), msg);
+                continue;
+            }
             TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionPhase::Done),
                                       static_cast<int>(o.phase), msg);
             TEST_ASSERT_TRUE_MESSAGE(o.ticks < oe.ticks, msg);
@@ -316,9 +417,18 @@ static void test_a_kept_run_resolves_its_parts_and_needs_what_the_exploring_kept
     p.parts = PartRange{Part::BEntry, Part::BExplore};
     TEST_ASSERT_TRUE(mission_detail::resolveRange(p, first, last));
 
-    // Without a marker, its way out or a finish there is nothing to drive.
+    // A pivot jammed on a wall in AExit, where a kept run drives all of Section A, is retried.
     MissionManager ms;
     missionReset(ms);
+    ms.part = Part::AExit;
+    ms.explore.phase = ExplorePhase::Turn;
+    TEST_ASSERT_EQUAL(static_cast<int>(MissionFault::None),
+                      static_cast<int>(mission_detail::explorerTurnStall(ms, p, MotionFeedback{})));
+
+    // Without a marker, its way out, a finish or a checked way to them there is nothing to drive.
+    missionReset(ms);
+    maze::markOpen(ms.explore.map, StoreMapA::kStart, maze::Dir::East);
+    maze::markOpen(ms.exploreB.map, SectionBMap::kStart, maze::Dir::East);
     StoredMarker m;
     m.known = m.exitKnown = true;
     m.tile = StoreMapA::kStart + 1;
@@ -336,6 +446,18 @@ static void test_a_kept_run_resolves_its_parts_and_needs_what_the_exploring_kept
     TEST_ASSERT_FALSE(keptRunAdopt(ms, noExit, r));
     TEST_ASSERT_FALSE(keptRunAdopt(ms, m, noFinish));
     TEST_ASSERT_FALSE(keptRunAdopt(ms, m, offMap));
+    StoredMarker badExit = m;
+    badExit.exit = 4;
+    StoredMarker badTile = m;
+    badTile.tile = StoreMapA::kCells;
+    TEST_ASSERT_FALSE(keptRunAdopt(ms, badExit, r));
+    TEST_ASSERT_FALSE(keptRunAdopt(ms, badTile, r));
+    StoredMarker cutOff = m;
+    cutOff.tile = StoreMapA::kStart - 1;
+    StoredRun noWay = r;
+    noWay.finish = SectionBMap::kStart - 1;
+    TEST_ASSERT_FALSE(keptRunAdopt(ms, cutOff, r));
+    TEST_ASSERT_FALSE(keptRunAdopt(ms, m, noWay));
 }
 
 int main()

@@ -29,6 +29,10 @@ static void atFinish(MissionManager &ms)
         ms.exploreB.map.cell[i] = static_cast<uint8_t>(i * 7);
     }
     maze::markVisited(ms.exploreB.map, StoreMapB::kStart);
+    // A checked way from the entry tile to the finish, as the drive there leaves.
+    for (uint16_t i = StoreMapB::kStart; i < ms.sectionB.finish; ++i) {
+        maze::markOpen(ms.exploreB.map, i, maze::Dir::East);
+    }
 }
 
 // A mission that has found the way out of Section A's marker tile, standing in `part` (running, or
@@ -48,7 +52,7 @@ static void inSectionA(MissionManager &ms, Part part, bool done)
 }
 
 // The caller's part: after a tick, if a save is due, make it (the robot is standing still).
-static bool saveIfDue(RunSave &rs, const MissionManager &ms)
+static bool saveIfDue(RunSave &rs, MissionManager &ms)
 {
     runSaveTick(rs, ms);
     return runSaveDue(rs) && runSaveNow(rs, ms);
@@ -353,6 +357,16 @@ static void test_the_end_of_the_proof_saves_again_in_the_other_slot_and_each_eve
     TEST_ASSERT_TRUE(storeReadMapB(e.port(), b, run));
     TEST_ASSERT_TRUE(sameMap(ms.exploreB.map, b));
     TEST_ASSERT_EQUAL(23, run.proved);
+
+    // A proof whose looks have left no way to the finish: the copy saved before it stays.
+    RunSave again;
+    runSaveInit(again, e.port(), storeCheck(e.port()));
+    runSaveArm(again, true);
+    ms.stage = RunStage::Running;
+    TEST_ASSERT_TRUE(saveIfDue(again, ms)); // at the finish
+    maze::markWall(ms.exploreB.map, StoreMapB::kStart, maze::Dir::East);
+    ms.stage = RunStage::Done;
+    TEST_ASSERT_FALSE(saveIfDue(again, ms));
 
     // Each event saves once.
     const uint32_t afterSecond = e.writes;

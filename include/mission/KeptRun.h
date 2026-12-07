@@ -13,26 +13,34 @@
 #include "mission/MissionManager.h"
 #include "store/MapStore.h"
 
+// A run can be driven on `map`: checked edges lead from its start tile to `goal`. Uses the
+// planner's scratch.
+template <uint8_t N>
+inline bool keptRunDrivable(maze::ExplorerT<N> &map, typename maze::ExplorerT<N>::Index goal)
+{
+    maze::Dir first;
+    return goal == maze::ExplorerT<N>::kStart ||
+           maze::explorerRoute(map, maze::ExplorerT<N>::kStart, goal, first);
+}
+
 // The marker and the finish of the kept run, once its maps are in `ms.explore.map` and
 // `ms.exploreB.map` (from the start tile and the entry tile, facing North: storeReadMapA/B). False
-// if they cannot carry a run: the marker's tile or the way out of it was not found, or Section B
-// has no finish.
+// if they cannot carry a run: the marker's tile or the way out of it was not found, Section B has
+// no finish, or a map has no checked way to its goal.
 inline bool keptRunAdopt(MissionManager &ms, const StoredMarker &marker, const StoredRun &run)
 {
     if (!marker.known || !marker.exitKnown || !run.finishKnown || marker.exit > 3 ||
         marker.tile >= StoreMapA::kCells || run.finish >= StoreMapB::kCells) {
         return false;
     }
-    // Each map is begun where the robot starts: its own start tile, facing North.
-    ms.explore.map.pos = StoreMapA::kStart;
-    ms.explore.map.heading = maze::Dir::North;
-    ms.exploreB.map.pos = StoreMapB::kStart;
-    ms.exploreB.map.heading = maze::Dir::North;
+    if (!keptRunDrivable(ms.explore.map, static_cast<StoreMapA::Index>(marker.tile)) ||
+        !keptRunDrivable(ms.exploreB.map, static_cast<StoreMapB::Index>(run.finish))) {
+        return false;
+    }
     ms.marker.tile = marker.tile;
     ms.marker.tileKnown = true;
     ms.marker.exitKnown = true;
     ms.marker.exitDir = static_cast<maze::Dir>(marker.exit);
-    ms.proveA.proved = marker.proved;
     ms.sectionB.finish = static_cast<StoreMapB::Index>(run.finish);
     ms.sectionB.finishKnown = true;
     ms.sectionB.proved = run.proved;

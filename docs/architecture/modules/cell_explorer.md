@@ -89,11 +89,13 @@ has it; one that is not, or no edge to compare, ends the drive in `MapMismatch` 
 stands. It is the same for Section A's map and Section B's. The start orientation is the same in all
 three trials, so the map is never turned.
 
-**Frozen map and corrections** (`freezeMap` of `cellExplorerDriveTo`, `mapFrozen`; [kept_run](kept_run.md),
-[0038](../decisions/0038-the-safe-run-verifies-and-the-fast-run-trusts.md)). The fast run drives a kept map
-without writing the walls it reads; the steps and stops are otherwise the same. `edits` counts the times a reading
-turned an edge the map had looked at the other way (a wall found where the map had none): on a kept map, the safe
-run's corrections.
+**On a kept map** (`cellExplorerDriveKept(ce, target, freezeMap, checkHere)`; [kept_run](kept_run.md),
+[0038](../decisions/0038-the-safe-run-verifies-and-the-fast-run-trusts.md)). The same mode, but the next tile
+comes from the cheapest way by estimated time (`explorerPlanRoute`, [maze](maze.md)), searched at each stop and
+only followed (`explorerRouteNext`) while the robot rolls: where it cannot be followed, a wall just written
+across it, the step ends on the centre and the way is searched again. With `freezeMap` the walls read are not
+written; the steps and stops are otherwise the same. `edits` counts the times a reading turned an edge the map
+had looked at the other way: on a kept map, the safe run's corrections.
 
 A requested stop (`cellExplorerStopHere`) means no wall or planner decides the centre any more: the
 step ends on it, and the status is `Stopped`. With `brakeOnStop` the step brakes at once, wherever it

@@ -327,6 +327,20 @@ template <uint8_t N> inline void explorerRescan(ExplorerT<N> &e)
     detail::clearMap(e);
 }
 
+// Every wall back to not looked at, the open edges kept: for a map that a wall which was only a bad
+// reading has sealed, on which the ways already driven still stand.
+template <uint8_t N> inline void explorerForgetWalls(ExplorerT<N> &e)
+{
+    for (uint16_t i = 0; i < ExplorerT<N>::kCells; ++i) {
+        for (uint8_t d = 0; d < 4; ++d) {
+            const Dir dir = static_cast<Dir>(d);
+            if ((e.cell[i] & wallBit(dir)) != 0) {
+                e.cell[i] = static_cast<uint8_t>(e.cell[i] & ~(wallBit(dir) | checkedBit(dir)));
+            }
+        }
+    }
+}
+
 template <uint8_t N> inline void explorerFace(ExplorerT<N> &e, Dir d)
 {
     e.heading = d;

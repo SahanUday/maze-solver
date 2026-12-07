@@ -45,6 +45,13 @@ Decisions: [0009](../decisions/0009-explore-in-a-start-relative-map.md),
   first unchecked edge on the best possible route (and its cost); `NoRoute`; or `NoPlacement` (no maze
   fits the tiles visited and the checked edges). The start heading is North. It uses the planner's
   scratch and stores nothing.
+- `explorerPlanRoute(e, goal, model, mustAvoidStart, route)` and `explorerRouteNext(e, route, step)`
+  (`Proof.h`) - the cheapest way by the cost model over checked edges from where the map's robot stands, facing
+  as it does, keeping out of the start tile as `explorerRoute` does; then its step from the tile the robot is
+  on. The way stays in the planner's scratch until the next plan or proof. `explorerRouteNext` is false off the
+  way or with a wall recorded on the rest of it.
+- `explorerForgetWalls(e)` - every wall back to not looked at, open edges kept
+  ([kept_run](kept_run.md)).
 - `explorerRoute(e, from, goal, step, mustAvoidStart)` (`Proof.h`) - the first step of the shortest path
   from `from` to `goal` over checked edges, keeping out of the start tile when another way exists (never
   through it with `mustAvoidStart`). `false` when there is none or `from` is the goal. The explorer's drive-to-tile mode uses it.

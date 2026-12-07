@@ -5,6 +5,7 @@
 #include "../MazeGen.h"
 #include "Floor.h"
 #include "World.h"
+#include "spec/fixed/Rules.h"
 #include "spec/measurements/Arena.h"
 
 namespace world
@@ -225,6 +226,21 @@ inline void startOnLine(World &w)
 }
 
 // On the entry tile, facing into the maze.
+// The white tile of a size x size arena, in its tile numbers.
+inline bool findFinish(const World &w, int &fi, int &fj, int size = SECTION_B_SIZE_TILES)
+{
+    for (int j = 0; j < size; ++j) {
+        for (int i = 0; i < size; ++i) {
+            if (w.floor.surfaceAt(w.arena.cx(i), w.arena.cy(j)) == Surface::Finish) {
+                fi = i;
+                fj = j;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 inline void startOnEntryTile(World &w)
 {
     w.start(w.floor.originI(), w.floor.originJ(), (w.floor.frame.dir + 2) & 3);

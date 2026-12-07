@@ -14,8 +14,8 @@
 //  whether a stop that was not yet asked for is due (ExploreInput); it tells the caller when it has
 //  explored everything reachable, or has stopped where asked. cellExplorerContinue() takes that
 //  stop back and explores on; cellExplorerDriveTo() sends it to a chosen tile over checked edges
-//  instead, first checking, if asked, that the robot stands where a map kept from an earlier run
-//  has it. docs/architecture/modules/cell_explorer.md
+//  instead, and cellExplorerDriveKept() does so on a map kept from an earlier run, by the quickest
+//  route. docs/architecture/modules/cell_explorer.md
 // ============================================================================
 
 #pragma once
@@ -95,12 +95,15 @@ template <uint8_t N> struct CellExplorerT {
     // cellExplorerDriveTo(): head for `target`, not the nearest unvisited tile.
     bool targetMode = false;
     typename maze::ExplorerT<N>::Index target = 0;
+    // cellExplorerDriveKept(): the way is the quickest one (`route`, planned at each stop) and not
+    // the one of fewest tiles.
+    bool quickest = false;
+    maze::TimedRoute route;
     // The first reading of the drive is compared with the map before anything is recorded: the map
     // was kept from an earlier run, and the robot must stand where it has it (MapMismatch).
     bool checkFirst = false;
-    // cellExplorerDriveTo(): the kept map is trusted and left as it is. The walls read on the way
-    // are not written (a fast drive reads them badly, and a wall wrongly heard would close the
-    // route it is driving).
+    // The kept map is trusted and left as it is. The walls read on the way are not written (a fast
+    // drive reads them badly, and a wall wrongly heard would close the route it is driving).
     bool mapFrozen = false;
     // Times a reading turned a checked edge of the cell the robot stood in the other way. On a kept
     // map that is a correction: the safe run saves the corrected map for the fast run (RunSave.h).
@@ -321,6 +324,22 @@ inline void beginBackOut(CellExplorerT<N> &ce, const CellExplorerParams &p,
     ce.phase = ExplorePhase::BackOut;
 }
 
+// The next step of a drive to the target. The quickest route is planned while the robot stands and
+// only followed while it rolls: false then also where it has to be planned again.
+template <uint8_t N>
+inline bool driveStep(CellExplorerT<N> &ce, const CellExplorerParams &p, bool standing,
+                      maze::Dir &next)
+{
+    if (!ce.quickest) {
+        return maze::explorerRoute(ce.map, ce.map.pos, ce.target, next, p.keepOutOfStart);
+    }
+    if (standing &&
+        !maze::explorerPlanRoute(ce.map, ce.target, maze::kRouteCost, p.keepOutOfStart, ce.route)) {
+        return false;
+    }
+    return maze::explorerRouteNext(ce.map, ce.route, next);
+}
+
 // Choose what happens at this centre with the walls known: face and drive, read again, back out,
 // or end. Called when the robot stands still on a centre. True: the search is over (`wallsOnly`
 // and every reachable tile entered, or standing on the target).
@@ -334,7 +353,7 @@ inline bool planNext(CellExplorerT<N> &ce, const CellExplorerParams &p, const Mo
             if (ce.map.pos == ce.target) {
                 return true; // at the target
             }
-            if (!explorerRoute(ce.map, ce.map.pos, ce.target, next, p.keepOutOfStart)) {
+            if (!driveStep(ce, p, true, next)) {
                 ce.fault = MissionFault::TargetUnreachable;
                 return false;
             }
@@ -441,7 +460,7 @@ template <uint8_t N> inline bool onWallsReady(CellExplorerT<N> &ce, const CellEx
     maze::Dir next = ce.map.heading;
     const bool straightOn =
         !ce.stopHere &&
-        (ce.targetMode ? maze::explorerRoute(ce.map, ce.map.pos, ce.target, next, p.keepOutOfStart)
+        (ce.targetMode ? driveStep(ce, p, false, next)
                        : maze::explorerPlan(ce.map, next, p.keepOutOfStart) && ce.frontHeard);
     if (straightOn && next == ce.map.heading) {
         stepCellContinue(ce.step, p.step); // the next tile is straight on: no stop
@@ -481,23 +500,34 @@ template <uint8_t N> inline void cellExplorerStart(CellExplorerT<N> &ce, const M
     cell_explorer_detail::beginSense(ce);
 }
 
-// Head for map tile `target` over checked edges instead of exploring. Call it standing on a centre,
-// after Explored or AtTarget, or after Stopped once cellExplorerClearStop() has cleared the stop.
-// Ends with AtTarget, or the fault TargetUnreachable when no checked path exists (the map is kept).
-// Lasts until the next reset. `checkHere`: the map was kept from an earlier run (a later trial);
-// the walls read standing here, before the robot moves, must agree with it, or the drive ends in
-// the fault MapMismatch where it stands: the robot is not on the tile, or not facing the way, the
-// map has it (maze::explorerAgrees). `freezeMap`: the walls read on the way are not written to the
-// map (the fastest run drives the proved route as it is).
+// Head for map tile `target` over checked edges instead of exploring, by the fewest tiles. Call it
+// standing on a centre, after Explored or AtTarget, or after Stopped once cellExplorerClearStop()
+// has cleared the stop. Ends with AtTarget, or the fault TargetUnreachable when no checked path
+// exists (the map is kept). Lasts until the next reset. `checkHere`: the map was kept from an
+// earlier run (a later trial); the walls read standing here, before the robot moves, must agree
+// with it, or the drive ends in the fault MapMismatch where it stands: the robot is not on the
+// tile, or not facing the way, the map has it (maze::explorerAgrees).
 template <uint8_t N>
 inline void cellExplorerDriveTo(CellExplorerT<N> &ce, typename maze::ExplorerT<N>::Index target,
-                                bool checkHere = false, bool freezeMap = false)
+                                bool checkHere = false)
 {
     ce.targetMode = true;
     ce.target = target;
     ce.checkFirst = checkHere;
-    ce.mapFrozen = freezeMap;
+    ce.quickest = false;
+    ce.mapFrozen = false;
     cell_explorer_detail::beginSense(ce);
+}
+
+// The same on a map kept from an earlier run, by the quickest route (maze::explorerPlanRoute).
+// `freezeMap`: the walls read on the way are not written to the map.
+template <uint8_t N>
+inline void cellExplorerDriveKept(CellExplorerT<N> &ce, typename maze::ExplorerT<N>::Index target,
+                                  bool freezeMap, bool checkHere)
+{
+    cellExplorerDriveTo(ce, target, checkHere);
+    ce.quickest = true;
+    ce.mapFrozen = freezeMap;
 }
 
 // Stop on the tile the step is heading for. No wall or planner decides this centre any more.
@@ -524,6 +554,7 @@ template <uint8_t N> inline void cellExplorerContinue(CellExplorerT<N> &ce)
 {
     cellExplorerClearStop(ce);
     ce.targetMode = false;
+    ce.quickest = false;
     ce.checkFirst = false;
     ce.mapFrozen = false;
     cell_explorer_detail::beginSense(ce);

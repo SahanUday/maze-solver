@@ -44,9 +44,10 @@ every block is refused. The addresses and sizes are `constexpr` in `MapStore.h`,
   that was written; written once more if it did not match; false after a second miss. Each takes an
   optional `uint16_t *written` that gains the bytes that needed a write. The calibration's also retires
   the old record once both blocks read back.
-- `RunSave` - `runSaveInit(rs, port, status)`, `runSaveArm(rs, explore)`, `runSaveTick(rs, mission)`
-  after each mission tick (notes that a save is due), `runSaveDue()`, `runSaveNow(rs, mission)` (writes
-  it; true if every block read back), `runSaveFailed()`.
+- `RunSave` - `runSaveInit(rs, port, status)`, `runSaveArm(rs, explore)`, `runSaveWriteBack(rs, safe)`,
+  `runSaveTick(rs, mission)` after each mission tick (notes that a save is due; it searches the mission's maps,
+  so it takes the mission to change), `runSaveDue()`, `runSaveNow(rs, mission)` (writes it; true if every
+  block read back), `runSaveFailed()`.
 - `RunLoop` ([run_loop](run_loop.md)) holds a `RunSave`: `runLoopSetStore()`, `runLoopSaveDue()`,
   `runLoopSave()`, and `runLoopPanelRun()`, the run as the panel shows it.
 
@@ -54,8 +55,7 @@ every block is refused. The addresses and sizes are `constexpr` in `MapStore.h`,
 
 **At boot** `main.cpp` loads the calibration (`lineCalLoad()`, moving the old record if needed, about
 0.25 s once), then `storeCheck()`s the layout and hands the result to the run loop. It prints whether
-each map is kept. The safe and the fast run read them ([kept_run](kept_run.md)); the safe run saves a map it corrected, with the proved
-length cleared, once it has ended on the finish (`runSaveWriteBack`, [0038](../decisions/0038-the-safe-run-verifies-and-the-fast-run-trusts.md)).
+each map is kept. The safe and the fast run read them ([kept_run](kept_run.md)).
 
 **During a run** `runSaveTick()` watches the mission. When Section A's last part ends with the way out
 known (`AProve` done, or `AExplore` when it is the last part), before `AExit` begins, it notes a save of map A with the marker's tile, the way out and the proved length (0 when
@@ -63,12 +63,19 @@ unproved). That save first makes both of map B's slots unreadable (`storeInvalid
 each good slot's CRC is inverted and the slot read again) and forgets the newest good slot and
 sequence, then writes map A: a map B kept from an earlier run never pairs with a new map A, and a power
 cut between the two leaves no map B rather than a mismatched one. When Section B's finish is first told
-it notes a save of map B with the finish; when `BProve` ends, of map B with the proved length. Each
+it notes a save of map B with the finish; when `BProve` ends, of map B with the proved length, unless what
+the proof recorded has left no checked way from the entry tile to the finish (the copy saved there stays). Each
 event once, only in a run armed by explore mode. Map B goes to the slot that does not hold the newest
 good copy, with the next sequence number; that slot becomes the newest good one once its save is read
 back. Saving map A took 153-199 ms on the robot (41-54 bytes written, 2026-12-03). The path itself is not stored: it is recomputed from the map
 between the start tile and the marker's tile
 ([0032](../decisions/0032-prove-section-a-and-stop-on-the-marker-tile.md)).
+
+**The safe run's corrections** ([kept_run](kept_run.md)). When a run set to write back (`runSaveWriteBack`) is
+`Done`, each map a reading changed (`edits`) and that still has a checked way from its start tile to its goal
+is saved, with the proved length 0. A map not changed is not written. Map B is not made unreadable with a
+corrected map A: both are of one course. Map B goes to its other slot as ever; map A has one, so a power cut
+while it is written leaves no usable map A.
 
 **A save** is made by `main.cpp` in the tick that made it due, in place of applying that tick's command:
 `motorsEnable(false)` (both duties zero, the drivers off), `runLoopSave()`, a return. The next tick goes

@@ -60,6 +60,10 @@ struct MissionManager {
     LineFollow line;
     BridgeEntry entry;
     bool entering = false; // BEntry is driving from the line's end onto the tile
+    // The safe run found no way left on the kept map and is looking for one (driveToStep), and
+    // whether it has had to forget the map's walls to have anywhere to look.
+    bool rerouting = false;
+    bool wallsForgotten = false;
     MotionControl control;
 };
 
@@ -157,23 +161,23 @@ inline MissionPhase phaseOf(const MissionManager &ms)
 
 // The run's first and last part; false if the selection cannot run (the first is not built or
 // cannot start alone, or the last is before it). Without a marker to find (wallsOnly) it ends with
-// AExplore.
+// AExplore. A run on the kept maps has no exploring and no proof: it ends on the finish tile, at
+// BExplore, and its first part needs no earlier one, the maps carrying what that would have left.
 inline bool resolveRange(const MissionParams &p, Part &first, Part &last)
 {
     first = p.parts.first;
     Part cap = p.parts.last;
-    if (p.kept.on) {
-        // A run on the kept maps: no exploring and no proof, the run ends on the finish tile.
+    if (!partBuilt(first)) {
+        return false;
+    }
+    if (p.kept != KeptMode::Off) {
         if (first == Part::AExplore || first == Part::AProve || first == Part::BProve) {
             return false;
         }
         if (static_cast<uint8_t>(cap) > static_cast<uint8_t>(Part::BExplore)) {
             cap = Part::BExplore;
         }
-    } else if (!partBuilt(first) || !partStartsAlone(first)) {
-        return false;
-    }
-    if (!partBuilt(first)) {
+    } else if (!partStartsAlone(first)) {
         return false;
     }
     if (p.wallsOnly && static_cast<uint8_t>(cap) > static_cast<uint8_t>(Part::AExplore)) {
@@ -204,9 +208,14 @@ inline void beginExit(MissionManager &ms, const MissionParams &p, const MotionFe
     if (ms.explore.map.pos != ms.marker.tile) {
         ms.marker.phase = ExitPhase::Return;
         cellExplorerClearStop(ms.explore);
-        // A kept run starts here from the start tile: the walls read there must agree with the map.
-        cellExplorerDriveTo(ms.explore, ms.marker.tile, p.kept.on && p.kept.check,
-                            p.kept.on && p.kept.freezeMap);
+        if (p.kept == KeptMode::Off) {
+            cellExplorerDriveTo(ms.explore, ms.marker.tile);
+        } else {
+            // A kept run starts here from the start tile: the safe run checks the walls read there
+            // against the map.
+            cellExplorerDriveKept(ms.explore, ms.marker.tile, p.kept == KeptMode::Fast,
+                                  p.kept == KeptMode::Safe);
+        }
     } else if (ms.explore.map.heading == ms.marker.exitDir) {
         beginApproach(ms, p, fb);
     } else {
@@ -222,6 +231,8 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
 {
     const Part before = ms.part;
     ms.part = next;
+    ms.rerouting = false;
+    ms.wallsForgotten = false;
     switch (next) {
         case Part::AExplore:
             cellExplorerStart(ms.explore, fb);
@@ -233,7 +244,7 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
             if (!ms.marker.exitKnown) {
                 break; // runAExit() refuses: the exploring never found the way out
             }
-            if (p.kept.on) {
+            if (p.kept != KeptMode::Off) {
                 cellExplorerStart(ms.explore, fb); // the kept map, from the start tile
             }
             beginExit(ms, p, fb);
@@ -258,12 +269,12 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
         case Part::BExplore:
             // After BEntry the map is begun; placed here alone, it begins where the robot stands.
             if (before != Part::BEntry) {
-                sectionBEnter(ms.sectionB, ms.exploreB, fb, p.kept.on);
+                sectionBEnter(ms.sectionB, ms.exploreB, fb, false);
             }
-            if (p.kept.on) {
+            if (p.kept != KeptMode::Off) {
                 // The finish and the map are the kept ones: drive there over its checked edges.
-                cellExplorerDriveTo(ms.exploreB, ms.sectionB.finish, p.kept.check,
-                                    p.kept.freezeMap);
+                cellExplorerDriveKept(ms.exploreB, ms.sectionB.finish, p.kept == KeptMode::Fast,
+                                      p.kept == KeptMode::Safe);
             }
             break;
         case Part::BProve:
@@ -355,6 +366,71 @@ inline PartStatus runAProve(MissionManager &ms, const MissionParams &p, const Pe
     return PartStatus::Fault;
 }
 
+// One tick of a drive to a chosen tile: AExit's way back to the marker's tile, and a kept run's way
+// to Section B's finish. Done: standing on `goal`. A wall the safe run finds can leave no way on
+// the kept map: it then looks at the unchecked edges that could make one (Prove.h, `look`) and
+// drives on as soon as there is a way. If even those cannot make one, a wall on the map is wrong:
+// it forgets them all, once, but for the edge `shutDir` of `shutTile`, which the course has closed
+// (the way out of Section A, the way back onto the bridge), and looks again. The fast run writes no
+// wall, so its way cannot be lost so.
+template <uint8_t N>
+inline PartStatus driveToStep(MissionManager &ms, CellExplorerT<N> &ce, ProveT<N> &look,
+                              const CellExplorerParams &ep, KeptMode kept,
+                              typename maze::ExplorerT<N>::Index goal,
+                              typename maze::ExplorerT<N>::Index shutTile, maze::Dir shutDir,
+                              const Perception &pc, MotionTarget &target)
+{
+    if (ms.rerouting) {
+        // Between looks the robot stands: is there a way now?
+        if (look.step == ProveStep::Check &&
+            (ce.map.pos == goal || maze::explorerPlanRoute(ce.map, goal, maze::kRouteCost,
+                                                           ep.keepOutOfStart, ce.route))) {
+            ms.rerouting = false;
+            cellExplorerDriveKept(ce, goal, false, false);
+            return PartStatus::Running;
+        }
+        switch (proveStep(look, ce, ep, goal, pc, target)) {
+            case ProveStatus::Running:
+                return PartStatus::Running;
+            case ProveStatus::Done:
+                ms.fault = MissionFault::TargetUnreachable; // nothing left to look at
+                return PartStatus::Fault;
+            case ProveStatus::Fault:
+                break;
+        }
+        if (look.fault == MissionFault::NoRoute && !ms.wallsForgotten) {
+            ms.wallsForgotten = true;
+            maze::explorerForgetWalls(ce.map);
+            maze::markWall(ce.map, shutTile, shutDir);
+            look = ProveT<N>{};
+            return PartStatus::Running;
+        }
+        ms.fault = look.fault;
+        return PartStatus::Fault;
+    }
+    switch (cellExplorerStep(ce, ep, ExploreInput{}, pc, target)) {
+        case ExploreStatus::Running:
+            return PartStatus::Running;
+        case ExploreStatus::AtTarget:
+            return PartStatus::Done;
+        case ExploreStatus::Fault:
+            if (kept == KeptMode::Safe && ce.fault == MissionFault::TargetUnreachable) {
+                ce.fault = MissionFault::None;
+                look = ProveT<N>{};
+                ms.rerouting = true;
+                return PartStatus::Running;
+            }
+            ms.fault = ce.fault;
+            return PartStatus::Fault;
+        case ExploreStatus::Explored:
+        case ExploreStatus::Stopped:
+        case ExploreStatus::Braked:
+            break; // not asked for in the drive-to-tile mode
+    }
+    ms.fault = MissionFault::NoRoute;
+    return PartStatus::Fault;
+}
+
 // The way out of the marker's tile, known from AExplore: back to the tile if the proof ended
 // elsewhere, turn to the way out, drive on over the strip and the gap. HandOver when the line is in
 // view past the gap.
@@ -365,23 +441,16 @@ inline PartStatus runAExit(MissionManager &ms, const MissionParams &p, const Per
     switch (ms.marker.phase) {
         case ExitPhase::Stand:
             break; // the way out was not told: AExplore never ran (partBegin kept the phase)
-        case ExitPhase::Return:
-            switch (cellExplorerStep(ms.explore, proveParams(p), ExploreInput{}, pc, target)) {
-                case ExploreStatus::Running:
-                    return PartStatus::Running;
-                case ExploreStatus::AtTarget:
-                    beginExit(ms, p, fb); // on the marker's tile: face the way out
-                    return PartStatus::Running;
-                case ExploreStatus::Fault:
-                    ms.fault = ms.explore.fault;
-                    return PartStatus::Fault;
-                case ExploreStatus::Explored:
-                case ExploreStatus::Stopped:
-                case ExploreStatus::Braked:
-                    break; // not asked for in the drive-to-tile mode
+        case ExitPhase::Return: {
+            const PartStatus ds =
+                driveToStep(ms, ms.explore, ms.proveA, proveParams(p), p.kept, ms.marker.tile,
+                            ms.marker.tile, ms.marker.exitDir, pc, target);
+            if (ds != PartStatus::Done) {
+                return ds;
             }
-            ms.fault = MissionFault::NoRoute;
-            return PartStatus::Fault;
+            beginExit(ms, p, fb); // on the marker's tile: face the way out
+            return PartStatus::Running;
+        }
         case ExitPhase::Turn: {
             const TurnStatus ts = cellExplorerTurnStep(ms.explore, p, fb, target);
             if (ts == TurnStatus::Fault) {
@@ -478,22 +547,10 @@ inline PartStatus fromB(MissionManager &ms, BStatus st)
 inline PartStatus runBExplore(MissionManager &ms, const MissionParams &p, const Perception &pc,
                               MotionTarget &target)
 {
-    if (p.kept.on) {
-        switch (cellExplorerStep(ms.exploreB, p, ExploreInput{}, pc, target)) {
-            case ExploreStatus::Running:
-                return PartStatus::Running;
-            case ExploreStatus::AtTarget:
-                return PartStatus::Done; // on the finish tile
-            case ExploreStatus::Fault:
-                ms.fault = ms.exploreB.fault;
-                return PartStatus::Fault;
-            case ExploreStatus::Explored:
-            case ExploreStatus::Stopped:
-            case ExploreStatus::Braked:
-                break; // not asked for in the drive-to-tile mode
-        }
-        ms.fault = MissionFault::NoRoute;
-        return PartStatus::Fault;
+    if (p.kept != KeptMode::Off) {
+        // The map's North is the way the robot came in: the bridge is behind it.
+        return driveToStep(ms, ms.exploreB, ms.sectionB, p, p.kept, ms.sectionB.finish,
+                           SectionBMap::kStart, maze::Dir::South, pc, target);
     }
     return fromB(ms, sectionBExploreStep(ms.sectionB, ms.exploreB, p, p.finish, pc, target));
 }
@@ -565,11 +622,11 @@ inline MissionFault explorerTurnStall(MissionManager &ms, const MissionParams &p
     switch (ms.part) {
         case Part::AExplore:
         case Part::AProve:
+        case Part::AExit:
             return turnStall(ms.explore, p, fb);
         case Part::BExplore:
         case Part::BProve:
             return turnStall(ms.exploreB, p, fb);
-        case Part::AExit:
         case Part::Line:
         case Part::BEntry:
             break;

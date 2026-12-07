@@ -7,38 +7,48 @@ tested by `test/integration/test_kept_run/` and `test_run_loop`. Why two runs:
 
 ## Interface
 
-- `MissionParams::kept` (`KeptParams`): `on`, `check` (the safe run), `freezeMap` (the fast run).
-  `keptParamsSet(p, fast)` sets them with the run's parts (`AExit` to `BExplore`), speeds
-  (`spec/tuning/KeptRun.h`) and the wall centring gain.
+- `MissionParams::kept` (`KeptMode`: `Off`, `Safe`, `Fast`). `keptParamsSet(p, fast)` sets it with the
+  run's parts (`AExit` to `BExplore`), speeds and wall centring gain (`spec/tuning/KeptRun.h`) and a wall
+  sampling lead lengthened towards the braking distance, up to `KEPT_SAMPLE_LEAD_MAX_MM`.
 - `keptRunRead(ms, port)` - the maps in the EEPROM into a mission fresh from `missionReset()`: map A, map B,
-  the marker's tile, the way out of it and the finish. False if either map is missing or damaged, or the
-  marker, its way out or the finish was never found. Read straight into the mission: a copy would not fit the
-  stack. `keptRunAdopt(ms, marker, run)` is the part that checks and sets the marker and the finish.
+  the marker's tile, the way out of it and the finish. False if either map is missing or damaged, the
+  marker, its way out or the finish was never found, or a map has no checked way from its start tile to
+  its goal (`keptRunDrivable`). Read straight into the mission: a copy would not fit the stack.
+  `keptRunAdopt(ms, marker, run)` is the part that checks and sets the marker and the finish.
 - `runLoopSelect(rl, mode)` and `runLoopPanelMode(rl, mode)` ([run_loop](run_loop.md)): the setting of the
   DIP bank sets the run up while it waits; a speed run without usable maps is shown to the panel as refused.
-- `runSaveWriteBack(rs, on)` - the safe run saves the maps it corrected ([storage](storage.md)).
-- `cellExplorerDriveTo(ce, target, checkHere, freezeMap)`, `CellExplorerT::mapFrozen` and `edits`
-  ([cell_explorer](cell_explorer.md)).
+- `cellExplorerDriveKept(ce, target, freezeMap, checkHere)` ([cell_explorer](cell_explorer.md)),
+  `explorerPlanRoute` and `explorerRouteNext` ([maze](maze.md)).
+- The safe run's saving of what it corrected: [storage](storage.md).
 
 ## How it works
 
-With `kept.on`, `resolveRange` runs `AExit` to `BExplore` (never the exploring or the proof parts).
+With `kept` on, `resolveRange` runs `AExit` to `BExplore` (never the exploring or the proof parts).
 
 1. `AExit` begins the explorer on the start tile (`cellExplorerStart`) and drives to the marker's tile over
-   the kept map's checked edges (`ExitPhase::Return`), as it does after the proof; then turns to the way out,
-   drives on over the strip and the gap and hands over to the line, all unchanged. The safe run checks the
-   start tile against the map first.
+   the kept map (`ExitPhase::Return`), as it does after the proof; then turns to the way out, drives on over
+   the strip and the gap and hands over to the line, all unchanged.
 2. `Line` and `BEntry` are the explore's. `BEntry` begins Section B's explorer on the entry tile; the kept map
    already holds the closed edge behind it.
-3. `BExplore` drives to the kept finish tile (`cellExplorerDriveTo`) and ends there: `AtTarget` is `Done`, and
-   with it the run. The safe run checks the entry tile against the map.
+3. `BExplore` drives to the kept finish tile and ends there: standing on it is `Done`, and with it the run.
 
-The safe run writes what it reads (a wall read where the map has an edge open is a correction; `edits`
-counts them). The fast run's explorer does not write at all (`mapFrozen`).
+Both drives take the cheapest way by estimated time (`cellExplorerDriveKept`). The safe run checks the start
+tile and the entry tile against the map, and writes what it reads (`edits` counts the readings that turned an
+edge the map had looked at the other way). The fast run does not write at all (`mapFrozen`).
+
+**When the safe run loses its way** (`driveToStep`, a wall written that leaves no checked way): it runs
+Section A's or Section B's proof loop ([prove](prove.md)) towards the same goal, only until a checked way
+from where it stands exists, and drives on. If the proof finds no way even through edges never looked at, a
+wall on the map is wrong: once per drive, every wall is forgotten (`explorerForgetWalls`) but the edge the
+course closes (Section A's way out, the way back onto the bridge), and it looks again. With nothing left to
+look at, the run ends in `TargetUnreachable`.
 
 ## Status
 
-Host: both runs reach the finish in a hand-built Section B and in the photographed Section A, and a map with a
-wall missing is corrected by the safe run and then driven by the fast run. Robot (2026-12-07): the safe run
-completed the whole course three times and saved one correction; the fast run at 300 mm/s and 700 mm/s^2
-failed in Section B (see 0038), and has not run at the speed it is now set to (the safe run's).
+Host: both runs reach the finish in hand-built Section B mazes, from the entry tile and over the line, and in
+the photographed Section A; with a wall missing from the map the safe run finishes, also when it has to look
+for the way, and the fast run writes nothing and ends in `TooManyStops`; a safe run set down turned ends in
+`MapMismatch`. Robot (2026-12-07): the safe run completed the whole course three times and saved one
+correction, **driving the way of fewest tiles**; since then the way by estimated time, the looking for a way
+and the wall centring gain are checked on the host only. The fast run at 300 mm/s and 700 mm/s^2 failed in
+Section B (see 0038) and has not run at the speed it is now set to (the safe run's).
