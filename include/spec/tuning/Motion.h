@@ -20,10 +20,15 @@ constexpr float KD_TURN = 0.5f;
 // ---- Motion limits and feedforward ------------------------------ [TUNED] --
 // Feedforward fit from logged step responses at stepped duty; accelerations are the fastest
 // slip-free ramps. Line-following speed and acceleration: tuning/LineFollow.h.
-constexpr float SEARCH_SPEED_MM_S = 150.0f;       // cruise speed while exploring
+// Explore (2026-12-07, whole course on the robot): 200 mm/s with turns at 150 deg/s over a 600
+// deg/s^2 ramp, from 150 mm/s and 120 deg/s over 400. Section A 54 s, Section B explored and proved
+// in 287 s, turns 1.0-1.6 s, front stops 120-135 mm, no stall (duty at most 424 exploring, 490 on
+// the line). The host model puts the explored map's wrong walls at 1 maze in 36 whatever the speed
+// (a wheel snagged on a wall), not more at 200 than at 150.
+constexpr float SEARCH_SPEED_MM_S = 200.0f;       // cruise speed while exploring
 constexpr float ACCEL_MM_S2 = 500.0f;             // linear acceleration and deceleration
-constexpr float TURN_RATE_MAX_DPS = 120.0f;       // in-place turn peak rate
-constexpr float TURN_ACCEL_DPS2 = 400.0f;         // in-place turn ramp
+constexpr float TURN_RATE_MAX_DPS = 150.0f;       // in-place turn peak rate
+constexpr float TURN_ACCEL_DPS2 = 600.0f;         // in-place turn ramp
 constexpr float FEEDFORWARD_PWM_PER_MM_S = 1.15f; // duty counts per mm/s of wheel speed
 constexpr float FEEDFORWARD_PWM_PER_DPS = 1.3f;   // duty counts per deg/s of yaw rate
 // Friction a rolling wheel must beat, added along the speed reference while it is non-zero. The

@@ -27,6 +27,39 @@ uint16_t exploreTurns(const MissionManager &m)
     return inSectionB(m) ? m.exploreB.turns : m.explore.turns;
 }
 
+// A map as the robot holds it: "map A pos P heading H" and then each cell's byte in hex (low nibble
+// walls N E S W, high nibble checked), row by row from the map's north, and the visited bits. Once
+// per section, while the robot stands or the moment a part ends.
+template <uint8_t N> void printMap(char section, const maze::ExplorerT<N> &e)
+{
+    using E = maze::ExplorerT<N>;
+    Serial.print(F("map "));
+    Serial.print(section);
+    Serial.print(F(" side "));
+    Serial.print(E::kSide);
+    Serial.print(F(" pos "));
+    Serial.print(e.pos);
+    Serial.print(F(" heading "));
+    Serial.print(static_cast<uint8_t>(e.heading));
+    Serial.print(F(" cells "));
+    for (uint16_t i = 0; i < E::kCells; ++i) {
+        const uint8_t c = e.cell[i];
+        if (c < 16) {
+            Serial.print('0');
+        }
+        Serial.print(c, HEX);
+    }
+    Serial.print(F(" visited "));
+    for (uint16_t i = 0; i < sizeof e.visited; ++i) {
+        const uint8_t v = e.visited[i];
+        if (v < 16) {
+            Serial.print('0');
+        }
+        Serial.print(v, HEX);
+    }
+    Serial.println();
+}
+
 // One status line. Columns are named by the `# status` header printed at the start:
 //   t_ms phase fault moves turns flags(1 marker, 2 gap, 4 exiting, 8 entering B, 16 marker B
 //   told) dist_mm speed_mm_s heading_deg us_front us_left us_right(mm, 0 = no echo) floor(0 black 1
@@ -132,6 +165,25 @@ void logPhaseChange(const RunLoop &run)
     Serial.println(run.mission.sectionB.proved);
 }
 
+// Section A's map once its proof has ended (the part after AProve has begun, or the run stopped
+// there), Section B's once the run has stopped in it.
+void logMaps(const RunLoop &run)
+{
+    static bool printedA = false;
+    static bool printedB = false;
+    const MissionManager &m = run.mission;
+    const bool stopped = m.phase == MissionPhase::Done || m.phase == MissionPhase::Fault;
+    if (!printedA && (static_cast<uint8_t>(m.part) > static_cast<uint8_t>(Part::AProve) ||
+                      (stopped && !inSectionB(m)))) {
+        printedA = true;
+        printMap('A', m.explore.map);
+    }
+    if (!printedB && stopped && inSectionB(m)) {
+        printedB = true;
+        printMap('B', m.exploreB.map);
+    }
+}
+
 } // namespace
 
 void telemetrySaveBegin()
@@ -153,4 +205,7 @@ void telemetryTick(const RunLoop &run, const RobotState &state, const DriveComma
         logStatus(run, state, cmd);
     }
     logPhaseChange(run);
+    if (run.mission.start.started) {
+        logMaps(run);
+    }
 }
