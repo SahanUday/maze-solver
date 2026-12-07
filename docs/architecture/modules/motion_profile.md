@@ -13,7 +13,10 @@ Trapezoid speed profile for one axis, distance (mm, mm/s) or angle (deg, deg/s).
 
 The speed target is the lower of `vMax` and `sqrt(vEnd^2 + 2 accel remaining)`, approached by
 `accel * dt` per tick. Once one braking step is enough and the speed is within one step of
-zero, the stop is finished at 0.
+zero, the stop is finished at 0. Within one step's travel of the target and slow enough to stop in
+one step, the profile lands on the target exactly (`remaining / dt`): the reference moves in quanta of
+`accel * dt^2` and the envelope finishes only within half of one, so float rounding (700 * 0.01f is
+6.9999998) could rock it across the target for ever and the move never ended.
 
 It is stepped on the reference trajectory ([motion_primitives](motion_primitives.md)), not the
 measured robot.
