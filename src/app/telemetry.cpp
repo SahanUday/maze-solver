@@ -28,9 +28,10 @@ uint16_t exploreTurns(const MissionManager &m)
 }
 
 // One status line. Columns are named by the `# status` header printed at the start:
-//   t_ms phase fault moves turns flags(1 marker, 2 gap, 4 exiting) dist_mm speed_mm_s heading_deg
-//   us_front us_left us_right(mm, 0 = no echo) floor(0 black 1 white 2 air 3 mixed) line_err_mm
-//   ir0..ir7 duty_left duty_right looks proved white_mm edges pitch_mm
+//   t_ms phase fault moves turns flags(1 marker, 2 gap, 4 exiting, 8 entering B, 16 marker B
+//   told) dist_mm speed_mm_s heading_deg us_front us_left us_right(mm, 0 = no echo) floor(0 black 1
+//   white 2 air 3 mixed) line_err_mm ir0..ir7 duty_left duty_right looks proved white_mm edges
+//   pitch_mm
 // moves and turns are the explorer's of the part running: Section B's in its parts. looks and
 // proved are Section B's proof (edges looked at; path length once proved, else 0). white_mm is how
 // far the IR array has run over white without a break: Section B's finish is told at
@@ -57,7 +58,8 @@ void logStatus(const RunLoop &run, const RobotState &state, const DriveCommand &
     const MissionManager &m = run.mission;
     const Perception &p = run.perception;
     const uint8_t flags = static_cast<uint8_t>(
-        (m.marker.atMarker ? 1 : 0) | (m.marker.gapSeen ? 2 : 0) | (m.marker.sideExit ? 4 : 0));
+        (m.marker.atMarker ? 1 : 0) | (m.marker.gapSeen ? 2 : 0) | (m.marker.sideExit ? 4 : 0) |
+        (m.entering ? 8 : 0) | (m.entry.markerSeen ? 16 : 0));
     Serial.print(nowMs);
     Serial.print(',');
     Serial.print(static_cast<uint8_t>(m.phase));

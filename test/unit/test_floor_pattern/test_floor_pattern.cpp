@@ -341,6 +341,44 @@ static void test_nothing_is_pending_before_the_far_frame_or_on_a_bare_floor()
     TEST_ASSERT_FALSE(floorPatternMarkerPending(g, p, 10.0f, centre));
 }
 
+// Crossing the marker, with the box begun or the far frame too short to tell, the marker is under
+// way and the latest point it is told is known; before the box, on a white board, or once told, it
+// is not.
+static void test_a_marker_half_crossed_is_under_way_until_told()
+{
+    PatternParams p = params();
+    p.farFrameMinMm = 12.0f;
+    const float told = p.farFrameMinMm + p.glitchMm;
+    struct Case {
+        Seg path[4];
+        int segs;
+        bool underWay;
+        float tellByMm;
+    } cases[] = {
+        {{{B, 100}, {W, 20}}, 2, false, 0.0f}, // still on the near frame
+        {{{B, 100}, {W, 36}, {B, 60}}, 3, true, 136.0f + p.centreMaxMm + told}, // on the box
+        {{{B, 100}, {W, 36}, {B, 118}, {W, 6}}, 4, true, 254.0f + told},        // far frame short
+        {{{B, 100}, {W, 36}, {B, 118}, {W, 20}}, 4, false, 0.0f},               // told
+        {{{B, 100}, {W, 150}, {B, 30}}, 3, false, 0.0f},                        // a white board
+    };
+    for (const Case &c : cases) {
+        FloorPattern f;
+        floorPatternReset(f);
+        float centre = 0.0f;
+        float pos = 0.0f;
+        for (int k = 0; k < c.segs; ++k) {
+            for (float x = 0.0f; x < c.path[k].lengthMm; x += 1.0f, pos += 1.0f) {
+                floorPatternStep(f, c.path[k].cls, pos, p, centre);
+            }
+        }
+        float tellByMm = -1.0f;
+        TEST_ASSERT_EQUAL(c.underWay, floorPatternMarkerUnderWay(f, p, tellByMm));
+        if (c.underWay) {
+            TEST_ASSERT_FLOAT_WITHIN(1.5f, c.tellByMm, tellByMm);
+        }
+    }
+}
+
 // ---- WhiteRun: Section B's finish -------------------------------------------------
 
 struct WhiteResult {
@@ -390,14 +428,11 @@ static void test_the_finish_tile_meets_the_rule_a_rule_length_into_its_white()
 // between them is far longer than a glitch.
 static void test_a_marker_is_never_the_finish()
 {
-    const Seg segs[] = {{B, 50},
-                        {W, MARKER_B_FRAME_MAX_MM},
-                        {B, MARKER_B_BOX_MM},
-                        {W, MARKER_B_FRAME_MAX_MM},
-                        {B, 50}};
+    const Seg segs[] = {
+        {B, 50}, {W, MARKER_FRAME_MAX_MM}, {B, MARKER_BOX_MM}, {W, MARKER_FRAME_MAX_MM}, {B, 50}};
     const WhiteResult r = whiteRun(segs, 5);
     TEST_ASSERT_TRUE(r.reachedAtMm < 0.0f);
-    TEST_ASSERT_FLOAT_WITHIN(1.0f, MARKER_B_FRAME_MAX_MM, r.longestMm);
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, MARKER_FRAME_MAX_MM, r.longestMm);
 }
 
 // A dark speck shorter than the glitch is bridged; a break as long as it ends the run.
@@ -440,6 +475,30 @@ static void test_no_white_no_run()
     TEST_ASSERT_EQUAL_FLOAT(0.0f, r.longestMm);
 }
 
+// FloorRun counts any class: black floor, a white glitch in it bridged, the line (Mixed) ending it.
+static void test_a_floor_run_counts_black_and_the_line_ends_it()
+{
+    FloorRun r;
+    floorRunReset(r);
+    float run = 0.0f;
+    float pos = 0.0f;
+    auto feed = [&](FloorClass c, float mm) {
+        for (float x = 0.0f; x < mm; x += 1.0f) {
+            pos += 1.0f;
+            run = floorRunStep(r, FloorClass::Black, c, pos, 4.0f);
+        }
+    };
+    feed(FloorClass::Mixed, 10.0f);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, run);
+    feed(FloorClass::Black, 20.0f);
+    feed(FloorClass::White, 2.0f); // a glitch: bridged
+    feed(FloorClass::Black, 10.0f);
+    TEST_ASSERT_FLOAT_WITHIN(1.5f, 31.0f, run);
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, 11.0f, r.startMm);
+    feed(FloorClass::Mixed, 5.0f); // the line back, for longer than a glitch
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, run);
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -469,11 +528,13 @@ int main()
     RUN_TEST(test_air_again_restarts_the_wait);
     RUN_TEST(test_a_marker_still_under_way_is_pending_even_when_the_far_frame_is_short);
     RUN_TEST(test_nothing_is_pending_before_the_far_frame_or_on_a_bare_floor);
+    RUN_TEST(test_a_marker_half_crossed_is_under_way_until_told);
     RUN_TEST(test_the_finish_tile_meets_the_rule_a_rule_length_into_its_white);
     RUN_TEST(test_a_marker_is_never_the_finish);
     RUN_TEST(test_a_short_break_is_bridged_and_a_long_one_ends_the_run);
     RUN_TEST(test_mixed_and_air_break_the_white_too);
     RUN_TEST(test_backing_up_shortens_the_run_and_behind_its_start_ends_it);
     RUN_TEST(test_no_white_no_run);
+    RUN_TEST(test_a_floor_run_counts_black_and_the_line_ends_it);
     return UNITY_END();
 }

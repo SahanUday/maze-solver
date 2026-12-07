@@ -26,8 +26,10 @@ step ([step_cell](step_cell.md)), the turn ([motion_primitives](motion_primitive
   `NoRoute`, `StuckTurn`, `StuckStep`, `TooManyStops`, `TargetUnreachable`, `MapMismatch`).
 - The caller's say in what ends the search: `cellExplorerStopHere(ce)` asks for a stop on the tile the
   step is heading for, and `ExploreInput` says each tick whether a stop brakes at once
-  (`brakeOnStop`) and whether one is due only once the step has ended (`lateStopOffer`; the explorer
-  sets `lateTaken` when it takes it).
+  (`brakeOnStop`), whether one is due only once the step has ended (`lateStopOffer`; the explorer
+  sets `lateTaken` when it takes it), and whether one may be due a little farther on
+  (`creepOffer`, `creepToMm`): a step that ends short of `creepToMm` carries on to it once, the
+  front's stop still holding, for the stop to be asked on the way.
 - `cellExplorerContinue(ce)` - after a stop, go on exploring from the tile (clears the stop and the
   drive-to mode and begins to sense). `cellExplorerEdgeToNew(ce, dir)` - the edge is not a known wall
   and leads off the map or to an unvisited tile: a candidate for the way out of the marker's tile.

@@ -292,6 +292,48 @@ static void test_every_start_tile_and_heading_reaches_the_marker()
     TEST_ASSERT_LESS_OR_EQUAL_INT(12, reentered);
 }
 
+// A hand-laid marker sits off the tile's centre: the team's (robot, 2026-12-04) was told too late,
+// the step stopping with the far frame only just begun, and the robot backed out of the tile and
+// explored on. From every start, with the marker 20 mm off along and across the way out, the robot
+// stops on the marker (along the way it drove in) and keeps its tile.
+static void test_a_marker_off_the_tile_centre_is_still_stopped_on()
+{
+    const world::Point shifts[] = {
+        {20.0f, 20.0f}, {20.0f, -20.0f}, {-20.0f, 20.0f}, {-20.0f, -20.0f}};
+    float worstMm = 0.0f;
+    for (const world::Point &at : shifts) {
+        for (int i = 0; i < N; ++i) {
+            for (int j = 0; j < N; ++j) {
+                if (i == 0 && j == N - 1) {
+                    continue;
+                }
+                for (int facing = 0; facing < 4; ++facing) {
+                    World w;
+                    world::photoMaze(w, world::Gap::Dark, at);
+                    w.start(i, j, facing);
+                    MissionManager ms;
+                    begin(ms);
+                    const Outcome o = run(w, ms, stopAtMarker(), RUN_TICKS);
+                    char msg[80];
+                    snprintf(msg, sizeof msg, "marker at %.0f,%.0f start %d,%d facing %d", at.along,
+                             at.lat, i, j, facing);
+                    TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionPhase::Done),
+                                              static_cast<int>(o.phase), msg);
+                    TEST_ASSERT_TRUE_MESSAGE(markerTileIs(ms, 0, N - 1, i, j, facing), msg);
+                    const world::Xy m = w.floor.frame.from(at.along, at.lat);
+                    // Along the way it drove: across it the corridor's middle holds the robot.
+                    const float yaw = static_cast<float>(w.plant.yawDeg) * 3.14159265f / 180.0f;
+                    const float offMm = fabsf((static_cast<float>(w.plant.x) - m.x) * cosf(yaw) +
+                                              (static_cast<float>(w.plant.y) - m.y) * sinf(yaw));
+                    worstMm = offMm > worstMm ? offMm : worstMm;
+                    TEST_ASSERT_TRUE_MESSAGE(offMm < 20.0f, msg);
+                }
+            }
+        }
+    }
+    printf("off-centre marker: worst stop %.1f mm from its centre along the way\n", worstMm);
+}
+
 // From the bottom-right corner it enters all three dead ends of the photo maze. It reverses out of
 // them; with backing out off it turns round in them, which is slower.
 static void test_a_walls_only_run_explores_every_tile_and_stops()
@@ -798,7 +840,8 @@ static LineOutcome runToLine(World &w, MissionManager &ms, const MissionParams &
                 w.arrayAlongMm() < world::BRIDGE_OUT_STRAIGHT_TO_MM - 60.0f) {
                 o.worstStraightMm = e > o.worstStraightMm ? e : o.worstStraightMm;
             }
-            o.onRampSeen = o.onRampSeen || pc.inclineCounts > RAMP_INCLINE_COUNTS;
+            o.onRampSeen = o.onRampSeen || pc.inclineCounts > RAMP_INCLINE_COUNTS ||
+                           pc.inclineCounts < -RAMP_INCLINE_COUNTS;
         }
     }
     o.phase = ms.phase;
@@ -809,16 +852,15 @@ static LineOutcome runToLine(World &w, MissionManager &ms, const MissionParams &
 
 // The gap before the ramp reads as air on a bench and dark on the real course (915-1010): the
 // follower takes over at the first line view past it either way, and only the air gap is seen as a
-// gap. It does so with three times the IR noise measured on the arena as well.
+// gap. On the team's arena there is no gap: the board meets the tile and runs down a ramp, and the
+// follower takes over past the marker all the same. With three times the measured IR noise too.
 static void test_the_marker_leads_over_the_gap_and_onto_the_line()
 {
     const struct {
         world::Gap gap;
         float noise; // times the measured IR noise
-    } cases[] = {{world::Gap::Air, 1.0f},
-                 {world::Gap::Dark, 1.0f},
-                 {world::Gap::Air, 3.0f},
-                 {world::Gap::Dark, 3.0f}};
+    } cases[] = {{world::Gap::Air, 1.0f},  {world::Gap::Dark, 1.0f}, {world::Gap::Air, 3.0f},
+                 {world::Gap::Dark, 3.0f}, {world::Gap::None, 1.0f}, {world::Gap::None, 3.0f}};
     for (const auto &c : cases) {
         for (int facing = 0; facing < 4; ++facing) {
             World w;
@@ -1410,6 +1452,7 @@ int main()
 {
     UNITY_BEGIN();
     RUN_TEST(test_every_start_tile_and_heading_reaches_the_marker);
+    RUN_TEST(test_a_marker_off_the_tile_centre_is_still_stopped_on);
     RUN_TEST(test_a_walls_only_run_explores_every_tile_and_stops);
     RUN_TEST(test_a_reverse_held_short_of_its_end);
     RUN_TEST(test_a_deep_dead_end_is_reversed_out_of_to_where_the_way_turns);

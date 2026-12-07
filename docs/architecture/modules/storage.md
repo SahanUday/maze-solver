@@ -104,7 +104,8 @@ slot is not taken for the new one); a whole Section B run in the host world savi
 the proof with the robot under 1 mm from standing still each time. The Mega build compiles under
 `-Wstack-usage=128`. Not yet on the robot: the old calibration's move, the time a save takes (#54), the
 LED pattern, and a power cycle keeping the calibration and the maps (T10). Section B cannot reach its
-finish on the robot until #60 and #69. Section A's path is not stored as a path: map A keeps the map, the
+finish on the robot until the line's end onto its floor
+([0037](../decisions/0037-end-the-line-on-section-b-floor.md)) and #69 have run there. Section A's path is not stored as a path: map A keeps the map, the
 tile the marker was told on ([0031](../decisions/0031-map-a-keeps-the-markers-tile.md)), the way out and the
 proved length ([0032](../decisions/0032-prove-section-a-and-stop-on-the-marker-tile.md)). The map A
 block holds no other format: a record of format 1 or 2 is refused like any other block of another

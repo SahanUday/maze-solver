@@ -72,11 +72,15 @@ No run ends on time: the manager is given no clock, and the officials time the t
   checked edges, as the proof drives), turn to the recorded way out (nothing if the robot already faces
   it), drive on over the strip and the gap. The first line view past the gap hands over. It refuses to
   start without a known way out (`BadConfig`).
-- **Line:** `lineFollowStep`. A lost line is searched for and then `LineLost` cuts the motors; the
-  part ends when the line is over and the robot has stopped (only with `LINE_END_LOST_MM` above zero).
+- **Line:** `lineFollowStep`, fed the floor class; marker B is watched for meanwhile
+  (`bridgeEntryWatch`). A lost line is searched for and then `LineLost` cuts
+  the motors. Where the board ends onto Section B's floor (`OnFloor`) it hands over to `BEntry` without
+  stopping; with `LINE_END_LOST_MM` above zero a line over on white floor ends it once stopped.
 
-- **BEntry, BExplore, BProve:** [section_b](section_b.md). `BEntry` begins Section B's map on the tile
-  the robot stands on with the edge behind it closed and ends at once; `BExplore` explores until
+- **BEntry, BExplore, BProve:** [section_b](section_b.md). After `Line`, `BEntry` drives on to
+  marker B's centre on the entry tile ([bridge_entry](bridge_entry.md); `entering`, the phase `Approach`), then begins
+  Section B's map there with the edge behind it closed; as a run's first part it begins the map where
+  the robot stands and ends at once. A drive that makes no progress is `StuckStep`, one that finds no marker `NoMarker`; `BExplore` explores until
   `MissionParams::finish` says "finish" and stops on that tile; `BProve` looks at the edges that could
   still shorten the path until it is proved or the next one is out of reach. As the first part, `BExplore`
   begins the map where the robot stands, with nothing closed; `BProve` carries on a map and cannot start
@@ -85,8 +89,8 @@ No run ends on time: the manager is given no clock, and the officials time the t
 `phase` is what the status line prints: the explorer's `Sense`, `Turn`, `Step` and `BackOut`
 (reversing), the marker exit's standing (on the marker's tile, in `AExplore`) as `Sense`, its way back
 (`Return`) as the explorer's phases and its turning as `Turn`, then `Approach`,
-`Line`, `Done`, `Fault`. Section B's parts report the explorer's four: the status line does not tell
-its exploring from its proof. The phase line also prints the part number.
+`Line`, `Done`, `Fault`. Section B's parts report the explorer's four, and `BEntry`'s drive from the
+line `Approach`: the status line does not tell its exploring from its proof. The phase line also prints the part number.
 
 ## Invariants
 
@@ -120,7 +124,7 @@ manager added. On 2026-12-03 `AExplore` and `AProve` ran on it (with the explore
 [0033](../decisions/0033-aprove-is-the-proof-and-aexit-goes-back-to-the-marker.md)): in two of three
 runs the marker was told on the first pass and the robot stopped about 4-6 mm past the box's centre
 (the third never told it, cause not found), the way out was found, and map A (proved length 7 on the
-photo maze's layout) was saved in 153-199 ms and read back after a power cycle. Not run on the robot:
-`AProve` as the proof alone, `AExit`'s way back and the way out, and whether the way out found is the
-real opening. The array's distance ahead of the axle (`ARRAY_AHEAD_MM`) and the nose position in the
+photo maze's layout) was saved in 153-199 ms and read back after a power cycle. On
+2026-12-04 a run from START to Section B read the way out and `AExit` drove it onto the line. Not run
+on the robot: `AProve` with edges to look at, and `AExit`'s way back to the marker. The array's distance ahead of the axle (`ARRAY_AHEAD_MM`) and the nose position in the
 test world are assumptions.

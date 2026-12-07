@@ -125,13 +125,6 @@ static bool findFinish(const World &w, int &fi, int &fj, int size = N)
     return false;
 }
 
-static float offsetFromTileMm(const World &w, int i, int j)
-{
-    const float dx = static_cast<float>(w.plant.x) - w.arena.cx(i);
-    const float dy = static_cast<float>(w.plant.y) - w.arena.cy(j);
-    return sqrtf(dx * dx + dy * dy);
-}
-
 static void test_it_explores_from_every_entry_to_the_finish_and_stops_on_it()
 {
     for (const uint32_t seed : {1u, 2u}) {
@@ -161,7 +154,7 @@ static void test_it_explores_from_every_entry_to_the_finish_and_stops_on_it()
                 TEST_ASSERT_FALSE_MESSAGE(o.leftArena, msg);
                 TEST_ASSERT_EQUAL_MESSAGE(fi, w.cellI(), msg);
                 TEST_ASSERT_EQUAL_MESSAGE(fj, w.cellJ(), msg);
-                TEST_ASSERT_TRUE_MESSAGE(offsetFromTileMm(w, fi, fj) < 40.0f, msg);
+                TEST_ASSERT_TRUE_MESSAGE(w.offsetFromTileMm(fi, fj) < 40.0f, msg);
                 TEST_ASSERT_TRUE_MESSAGE(ms.sectionB.finishKnown, msg);
                 TEST_ASSERT_EQUAL_MESSAGE(mapindex::of(SectionBMap::kSide, fi, fj, ei, ej, facing),
                                           ms.sectionB.finish, msg);

@@ -19,7 +19,9 @@ enum class MissionFault : uint8_t {
     LineLost,          // the line was gone, and searched for in vain
     BadConfig,         // the parts asked for cannot run: not built, or not able to start alone
     TargetUnreachable, // no path to the target over checked edges
-    MapMismatch        // a map kept from an earlier run: the walls heard on its start tile, before
+    MapMismatch,       // a map kept from an earlier run: the walls heard on its start tile, before
                        // the robot moves, are not the map's, or none could be compared
                        // (maze::explorerAgrees)
+    NoMarker           // off the line onto Section B's floor, and marker B was not told where it
+                       // can be (BridgeEntry.h)
 };
