@@ -43,6 +43,10 @@ wall on the map is wrong: once per drive, every wall is forgotten (`explorerForg
 course closes (Section A's way out, the way back onto the bridge), and it looks again. With nothing left to
 look at, the run ends in `TargetUnreachable`.
 
+The fast run takes its corners as arcs (`KEPT_FAST_ARCS`, on by default), at 350 mm/s on the straights and
+`KEPT_FAST_ARC_*` through the corners ([0039](../decisions/0039-corners-as-arcs-in-the-fast-run.md)); not yet run
+on the robot. `tools/arc_sweep/` times the fast run on kept Section B maps in the host world over those settings.
+
 ## Status
 
 Host: both runs reach the finish in hand-built Section B mazes, from the entry tile and over the line, and in

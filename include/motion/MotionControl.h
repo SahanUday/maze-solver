@@ -28,6 +28,10 @@ struct MotionControlParams {
     float ffScaleR = 1.0f; // multiplies the whole right command
     float ffPwmPerMmS = 0.0f;
     float ffPwmPerDps = 0.0f;
+    // The yaw feedforward for a target that is rolling (an arc: a speed and a yaw rate together); 0
+    // = the pivot's. A rolling turn is the wheels' speed difference alone, so it is the wheel
+    // feedforward times half the track; the pivot's is lower, as the wheels scrub.
+    float ffPwmPerDpsRolling = 0.0f;
     // Duty added along the speed reference while it is non-zero: the friction a moving wheel
     // must beat. Without it the profile's last mm are the integral's job, which takes seconds.
     float ffPwmFriction = 0.0f;
@@ -134,7 +138,9 @@ inline MotionOutput motionControlStep(MotionControl &mc, const MotionControlPara
         mc.turnIntegral = 0.0f;
     }
     accumulate(mc.turnIntegral, headErr, dtS, kiTurnNow);
-    const float angular = p.ffPwmPerDps * target.yawRateRefDps + p.kpTurn * headErr +
+    const float yawFf =
+        (target.rolling && p.ffPwmPerDpsRolling > 0.0f) ? p.ffPwmPerDpsRolling : p.ffPwmPerDps;
+    const float angular = yawFf * target.yawRateRefDps + p.kpTurn * headErr +
                           kiTurnNow * mc.turnIntegral +
                           p.kdTurn * (target.yawRateRefDps - fb.yawRateDps);
 

@@ -113,6 +113,8 @@ inline MissionPhase explorePhase(ExplorePhase ph)
             return MissionPhase::Step;
         case ExplorePhase::BackOut:
             return MissionPhase::BackOut;
+        case ExplorePhase::Arc:
+            return MissionPhase::Step; // a corner taken at speed is a move, not a stop and a turn
     }
     return MissionPhase::Fault;
 }

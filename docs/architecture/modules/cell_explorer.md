@@ -101,6 +101,14 @@ A requested stop (`cellExplorerStopHere`) means no wall or planner decides the c
 step ends on it, and the status is `Stopped`. With `brakeOnStop` the step brakes at once, wherever it
 was going, and the status is `Braked` once the wheels have stood still `STOP_STILL_MS`.
 
+### Arcs
+
+With `step.arc.on`, a frozen map and a target, `cornerAfter` looks at the route one tile past the next
+centre. A corner there is taken as an arc: the move rolls to its entry (`arcPending`), `ExplorePhase::Arc`
+runs the quarter circle, and `finishArc` advances the map one tile, faces the new direction and begins the
+leg out, or the next arc (`chainMax`). The corner tile's walls are not read; the map is not written in any case
+([0039](../decisions/0039-corners-as-arcs-in-the-fast-run.md)).
+
 ### Rules that keep the map true
 
 - A front that stays unheard after `frontTries` looks is a wall in the sensor's dead zone (below

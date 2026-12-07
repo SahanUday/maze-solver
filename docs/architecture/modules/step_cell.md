@@ -91,6 +91,14 @@ is handed back through `stepCellTakeHeadingFix()` and taken out of the steer's b
 making up for it. Without this the bias is dropped at every turn and the error grows with the run.
 A measured error over `snapMaxDeg` is not taken as the gyro's.
 
+### Arcs
+
+`stepCellBeginToArc`, `stepCellContinueToArc` and `stepCellBeginAfterArc` plan a move that ends `radius`
+short of a corner tile's centre at the arc's speed (`arcApproach`), or runs the leg out of an arc. On an
+arc approach the wall ahead moves the end either way from the first steady echo (a stop acts only once it is
+within braking distance), a side edge retargets to the entry rather than the centre, and no stop point is
+taken from the wall. `stepCellCanBrakeToArc` says whether a corner found late can still be rolled into.
+
 ### Reversing
 
 The length is what the last move really drove (`originMm` to here) divided by the tiles still to go

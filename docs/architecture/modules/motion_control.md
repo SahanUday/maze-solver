@@ -38,6 +38,10 @@ wheel.
 - **Minimum PWM:** non-zero commands are rescaled onto `[minPwm, pwmTop]`. `spec/tuning/Motion.h` sets
   `CONTROL_MIN_PWM_*` to 0.
 
+A target with `rolling` set (an arc) uses `ffPwmPerDpsRolling` for the yaw feedforward (the wheels' speed
+difference, no scrub) in place of the pivot's `ffPwmPerDps`; 0 means the pivot's. Host-derived, not measured on
+the robot ([0039](../decisions/0039-corners-as-arcs-in-the-fast-run.md)).
+
 ## Stall latch
 
 `stalled` latches, and the output is zero until `motionControlReset()`, when the larger wheel

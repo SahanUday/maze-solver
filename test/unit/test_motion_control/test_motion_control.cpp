@@ -466,6 +466,27 @@ static void test_friction_feedforward_is_off_at_a_standstill_reference()
     TEST_ASSERT_EQUAL_INT16(0, o.right);
 }
 
+// A rolling turn (an arc) has its own yaw feedforward; a pivot, and a target with none set, keep
+// the pivot's.
+static void test_rolling_yaw_feedforward_is_for_rolling_targets_only()
+{
+    MotionControlParams p = params();
+    p.ffPwmPerDps = 1.0f;
+    p.ffPwmPerDpsRolling = 2.0f;
+    MotionTarget t;
+    t.yawRateRefDps = 50.0f;
+    MotionControl a;
+    const MotionOutput pivot = motionControlStep(a, p, t, MotionFeedback{}, 10);
+    t.rolling = true;
+    MotionControl b;
+    const MotionOutput rolling = motionControlStep(b, p, t, MotionFeedback{}, 10);
+    TEST_ASSERT_EQUAL_INT16(-50, pivot.left);
+    TEST_ASSERT_EQUAL_INT16(-100, rolling.left);
+    p.ffPwmPerDpsRolling = 0.0f; // none set: the pivot's
+    MotionControl c;
+    TEST_ASSERT_EQUAL_INT16(-50, motionControlStep(c, p, t, MotionFeedback{}, 10).left);
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -476,6 +497,7 @@ int main()
     RUN_TEST(test_the_right_scale_multiplies_only_the_right_command);
     RUN_TEST(test_clearing_the_integrals_keeps_the_stall_latch);
     RUN_TEST(test_all_zero_gains_output_nothing);
+    RUN_TEST(test_rolling_yaw_feedforward_is_for_rolling_targets_only);
     RUN_TEST(test_speed_feedforward_drives_both_wheels_equally);
     RUN_TEST(test_distance_error_pushes_forward);
     RUN_TEST(test_speed_error_term_uses_the_derivative_gain);

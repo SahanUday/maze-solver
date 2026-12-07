@@ -1,6 +1,6 @@
 # motion_primitives
 
-Two basic moves: a straight run along a held heading, and an in-place turn. Pure logic in
+Three basic moves: a straight run along a held heading, an in-place turn, and a quarter-circle arc. Pure logic in
 `include/motion/MotionPrimitives.h`, tested by `test/unit/test_motion_primitives/` against the simulated
 plant in `test/support/sim.h`.
 
@@ -14,6 +14,10 @@ a `MoveStatus` (`Running`, `Done`, `Stuck`). It never touches the motors.
   `straightStep(s, plan, fb, trimDeg, dtMs, out)`. `trimDeg` is added to the held heading.
 - `Turn` - `turnBegin(t, fb, targetHeadingDeg, deltaDeg)`, `turnStep(...)`. A 180 is ambiguous
   from the headings alone, so both are given.
+- `Arc` - `arcBegin(a, entryMm, refMm, refSpeedMmS, speedMmS, radiusMm, startHeadingDeg, sweepDeg)`,
+  `arcStep(a, plan, fb, dtMs, out)`; `ArcParams` (`on`, `speedMmS`, `radiusMm`, `chainMax`) is the setting.
+  `straightBeginFrom(s, refMm, refSpeedMmS, distMm, vMax, vEnd, headingRef)` begins a straight from a
+  reference already running (the move after an arc).
 - `PlanParams` - accelerations, rates, tolerances, settle time, stuck detection. From
   `spec/tuning/Motion.h`: `ACCEL_MM_S2`, `TURN_RATE_MAX_DPS`, `TURN_ACCEL_DPS2`, `STEP_TOLERANCE_MM`,
   `TURN_TOLERANCE_DEG`, `TURN_SETTLE_MS`, `PROGRESS_MIN_MM`, `PROGRESS_MIN_DEG`, `PATIENCE_MS`.
@@ -29,6 +33,11 @@ hand [motion_control](motion_control.md) the reference, not the measurement.
 - **Turn:** once the profile has stopped within a degree of its sweep, aims at the absolute grid
   heading. `Done` after staying within `turnToleranceDeg` for `turnSettleMs`. Holds the odometer
   position while pivoting.
+- **Arc:** the speed reference holds the arc's speed (the move in brakes to it); the heading reference
+  sweeps with the distance the *odometer* has driven since `entryMm`, and the yaw rate is speed / radius
+  while it is inside the arc, so a robot behind its reference at the entry holds its heading until it
+  arrives, then turns on the path. `Done` when the odometer is round; `out.rolling` is set, so the
+  controller uses the rolling yaw feedforward. [0039](../decisions/0039-corners-as-arcs-in-the-fast-run.md).
 - **Stuck:** there is no time limit per move. A move is `Stuck` when its error has set no new low
   (by `progressMin`) for `patienceMs`. Time within one `progressMin` of the tolerance is not
   counted and does not reset the count, so an oscillation that sweeps through the target still
@@ -51,4 +60,5 @@ hand [motion_control](motion_control.md) the reference, not the measurement.
 ## Status
 
 Host tests, closed loop against a plant with first-order wheel lag and no slip, deadband or
-sensor noise.
+sensor noise. An arc comes out a right angle turned and a radius's arc length on, at speed; the
+heading reference follows the odometer, not the reference. Arcs are not run on the robot.

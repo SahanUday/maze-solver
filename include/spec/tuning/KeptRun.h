@@ -5,14 +5,17 @@
 
 #pragma once
 
+#include <stdint.h>
+
 // ---- The safe and the fast run ------------------------------ <<TBD CALIBRATION>> --
-// Both runs are held at the speed the robot has been shown to keep; they are two sets of constants
-// so that the fast run can be raised alone. Neither the fast run nor a higher speed has been run on
-// the robot.
+// The safe run is held at the speed the robot has been shown to keep; the two runs are two sets of
+// constants so that the fast run can be raised alone. The fast run's map is frozen, so what it reads
+// on the way writes nothing (ADR 0038); in the host model its 60 Section B mazes ran clean at
+// 350 mm/s with arcs (ADR 0039). Neither it nor a higher speed has been run on the robot.
 constexpr float KEPT_SAFE_SPEED_MM_S = 250.0f;
 constexpr float KEPT_SAFE_ACCEL_MM_S2 = 600.0f;
 constexpr float KEPT_SAFE_TURN_RATE_DPS = 150.0f;
-constexpr float KEPT_FAST_SPEED_MM_S = 250.0f;
+constexpr float KEPT_FAST_SPEED_MM_S = 350.0f; // the straights; the arc below is slower
 constexpr float KEPT_FAST_ACCEL_MM_S2 = 600.0f;
 constexpr float KEPT_FAST_TURN_RATE_DPS = 150.0f;
 
@@ -21,6 +24,9 @@ constexpr float KEPT_FAST_TURN_RATE_DPS = 150.0f;
 // host model a lead as long as the braking distance (87 mm at 350 mm/s, 700 mm/s2) read walls that
 // are not there into the map, and the safe run finished fewer mazes than with a short one.
 constexpr float KEPT_SAMPLE_LEAD_MAX_MM = 55.0f;
+// The fast run's limit: its map is frozen, so a wall read that is not there changes nothing but the
+// stop, and a lead as long as the braking distance lets it roll on through a centre or brake in time.
+constexpr float KEPT_FAST_SAMPLE_LEAD_MAX_MM = 110.0f;
 
 // Wall centring gain of the two runs (KP_WALL: 0.1 for the explore). On a Section B entry that
 // begins 12 mm off and 4 degrees across the corridor the host model's robot rubbed a wall in 6 of
@@ -28,3 +34,21 @@ constexpr float KEPT_SAMPLE_LEAD_MAX_MM = 55.0f;
 // and none. The robot's own entry (2026-12-07, safe run) ran 30 mm off centre for three tiles, the
 // left tyre at the wall. Not yet tried on the robot at this gain.
 constexpr float KEPT_WALL_KP = 0.3f;
+
+// ---- Corners as arcs, in the fast run ---------------------------------- [HOST MODEL] --
+// A corner taken as a circular arc through its tile, without stopping, instead of a stop, a pivot
+// and a start (ArcParams, motion/MotionPrimitives.h). Only in the fast run, which drives a map it
+// trusts. The host model's best setting that the motors can plausibly reach: 60 Section B mazes, 59
+// clean, 35.9 s on average against 73.4 s for stop and pivot. The arc's outer wheel runs at
+// speed * (1 + half the track / radius) = 323 mm/s, about the ceiling worked out from the
+// feedforward constants (319 left, 389 right); a faster arc (250 mm/s, 462 mm/s outer) was quicker
+// still in the host and is not for the robot. The robot has not run any of it, and the yaw
+// feedforward in an arc is derived, not measured (1.71 per deg/s, the pivot's is 1.3): set these
+// from the first run on the robot, and turn the arcs off here if it will not keep to them.
+// docs/architecture/decisions/0039-corners-as-arcs-in-the-fast-run.md
+constexpr bool KEPT_FAST_ARCS = true;
+constexpr float KEPT_FAST_ARC_SPEED_MM_S = 175.0f; // through the corner; never above the cruise
+constexpr float KEPT_FAST_ARC_RADIUS_MM = 100.0f;  // 0 = half the tile pitch
+constexpr uint8_t KEPT_FAST_ARC_CHAIN_MAX = 8;     // corners in a row taken as arcs
+static_assert(KEPT_FAST_ARC_SPEED_MM_S <= KEPT_FAST_SPEED_MM_S,
+              "an arc is taken no faster than the straights");

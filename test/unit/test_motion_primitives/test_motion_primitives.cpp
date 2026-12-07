@@ -627,6 +627,102 @@ static void test_a_move_starts_without_the_previous_moves_integral()
     TEST_ASSERT_EQUAL_FLOAT(0.0f, r.mc.turnIntegral);
 }
 
+// ---------------------------------------------------------------------------------------------
+// Arc
+// ---------------------------------------------------------------------------------------------
+
+// The reference of an arc follows the odometer: the heading holds until the robot reaches the
+// entry, sweeps with the distance driven after it, and the arc is done when the odometer is round.
+static void test_arc_heading_follows_the_odometer_not_the_reference()
+{
+    Rig r;
+    Arc a;
+    arcBegin(a, 1000.0f, 1012.0f, 250.0f, 250.0f, 100.0f, 30.0f, 90.0f);
+    const float length = 100.0f * 90.0f / ARC_RAD_TO_DEG;
+    MotionFeedback fb;
+    MotionTarget t;
+    fb.distMm = 990.0f; // 10 mm short of the entry, the reference already past it
+    TEST_ASSERT_EQUAL(static_cast<int>(MoveStatus::Running),
+                      static_cast<int>(arcStep(a, r.plan, fb, DT_MS, t)));
+    TEST_ASSERT_EQUAL_FLOAT(30.0f, t.headingRefDeg);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, t.yawRateRefDps);
+    fb.distMm = 1000.0f + 0.5f * length;
+    arcStep(a, r.plan, fb, DT_MS, t);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 75.0f, t.headingRefDeg);
+    TEST_ASSERT_TRUE(t.rolling);
+    TEST_ASSERT_FALSE(t.pivot);
+    fb.distMm = 1000.0f + length;
+    TEST_ASSERT_EQUAL(static_cast<int>(MoveStatus::Done),
+                      static_cast<int>(arcStep(a, r.plan, fb, DT_MS, t)));
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 120.0f, t.headingRefDeg);
+}
+
+// The yaw rate is speed / radius, towards the side the sweep goes, and the speed holds through it.
+static void test_arc_yaw_rate_is_speed_over_radius_and_keeps_its_sign()
+{
+    Rig r;
+    for (const float sweep : {90.0f, -90.0f}) {
+        Arc a;
+        arcBegin(a, 500.0f, 500.0f, 200.0f, 200.0f, 130.0f, 0.0f, sweep);
+        MotionFeedback fb;
+        fb.distMm = 520.0f;
+        MotionTarget t;
+        arcStep(a, r.plan, fb, DT_MS, t);
+        const float expected = 200.0f / 130.0f * ARC_RAD_TO_DEG * (sweep > 0.0f ? 1.0f : -1.0f);
+        TEST_ASSERT_FLOAT_WITHIN(0.5f, expected, t.yawRateRefDps);
+        TEST_ASSERT_FLOAT_WITHIN(0.5f, 200.0f, t.speedRefMmS);
+    }
+}
+
+// Closed loop on the plant: a quarter circle comes out a quarter turned, a radius on, at speed.
+static void test_arc_quarter_circle_turns_the_robot_a_right_angle()
+{
+    Rig r;
+    r.sim.speedMmS = 200.0f;
+    Arc a;
+    arcBegin(a, r.sim.distMm, r.sim.distMm, 200.0f, 200.0f, 130.0f, 0.0f, 90.0f);
+    const float startDist = r.sim.distMm;
+    MoveStatus st = MoveStatus::Running;
+    for (int i = 0; i < 400 && st == MoveStatus::Running; ++i) {
+        MotionTarget t;
+        st = arcStep(a, r.plan, r.sim.feedback(), DT_MS, t);
+        r.drive(t);
+    }
+    TEST_ASSERT_EQUAL(static_cast<int>(MoveStatus::Done), static_cast<int>(st));
+    TEST_ASSERT_FLOAT_WITHIN(6.0f, 130.0f * 90.0f / ARC_RAD_TO_DEG, r.sim.distMm - startDist);
+    TEST_ASSERT_FLOAT_WITHIN(6.0f, 90.0f, r.sim.headingDeg);
+    TEST_ASSERT_FLOAT_WITHIN(40.0f, 200.0f, r.sim.speedMmS);
+}
+
+// An arc that goes nowhere is reported stuck instead of holding the robot on a reference forever.
+static void test_arc_that_cannot_move_is_stuck()
+{
+    Rig r;
+    Arc a;
+    arcBegin(a, 0.0f, 0.0f, 200.0f, 200.0f, 130.0f, 0.0f, 90.0f);
+    MoveStatus st = MoveStatus::Running;
+    MotionFeedback still; // never moves
+    for (int i = 0; i < 2000 && st == MoveStatus::Running; ++i) {
+        MotionTarget t;
+        st = arcStep(a, r.plan, still, DT_MS, t);
+    }
+    TEST_ASSERT_EQUAL(static_cast<int>(MoveStatus::Stuck), static_cast<int>(st));
+}
+
+// A move that begins from a reference already running does not start over from the robot.
+static void test_straight_begin_from_keeps_the_reference_it_was_given()
+{
+    Rig r;
+    Straight s;
+    straightBeginFrom(s, 400.0f, 180.0f, 130.0f, 300.0f, 0.0f, 12.0f);
+    TEST_ASSERT_EQUAL_FLOAT(400.0f, s.refMm);
+    TEST_ASSERT_EQUAL_FLOAT(180.0f, s.refSpeedMmS);
+    TEST_ASSERT_EQUAL_FLOAT(530.0f, s.targetMm);
+    MotionTarget t;
+    straightStep(s, r.plan, r.sim.feedback(), 0.0f, DT_MS, t);
+    TEST_ASSERT_FALSE(t.newMove);
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -669,5 +765,10 @@ int main()
     RUN_TEST(test_turn_that_cannot_move_is_stuck);
     RUN_TEST(test_zero_degree_turn_finishes_immediately);
     RUN_TEST(test_turn_waits_out_the_settle_time);
+    RUN_TEST(test_arc_heading_follows_the_odometer_not_the_reference);
+    RUN_TEST(test_arc_yaw_rate_is_speed_over_radius_and_keeps_its_sign);
+    RUN_TEST(test_arc_quarter_circle_turns_the_robot_a_right_angle);
+    RUN_TEST(test_arc_that_cannot_move_is_stuck);
+    RUN_TEST(test_straight_begin_from_keeps_the_reference_it_was_given);
     return UNITY_END();
 }

@@ -73,6 +73,7 @@ inline MissionParams missionParams()
     c.ffScaleR = FEEDFORWARD_RIGHT_SCALE;
     c.ffPwmPerMmS = FEEDFORWARD_PWM_PER_MM_S;
     c.ffPwmPerDps = FEEDFORWARD_PWM_PER_DPS;
+    c.ffPwmPerDpsRolling = FEEDFORWARD_PWM_PER_DPS_ROLLING;
     c.ffPwmFriction = FEEDFORWARD_FRICTION_DUTY;
     c.minPwmL = CONTROL_MIN_PWM_L;
     c.minPwmR = CONTROL_MIN_PWM_R;
@@ -115,9 +116,22 @@ inline MissionParams missionParams()
     return p;
 }
 
-// The parameters of a run on the kept maps, from the way out of Section A to the finish tile. The
-// wall sampling lead is lengthened towards what the speed brakes in, up to
-// KEPT_SAMPLE_LEAD_MAX_MM.
+// The walls are sampled a braking distance before a centre, so that the decision to roll on is made
+// before the move starts to brake for it, up to the run's own limit (KEPT_SAMPLE_LEAD_MAX_MM, and
+// KEPT_FAST_SAMPLE_LEAD_MAX_MM for the fast run, whose map is not written). Call again after
+// changing the cruise speed or the acceleration.
+inline void keptLeadFit(MissionParams &p)
+{
+    const float brakeMm = p.step.cruiseMmS * p.step.cruiseMmS / (2.0f * p.step.plan.accelMmS2);
+    if (p.step.sampleLeadMm < brakeMm) {
+        const float limit =
+            p.kept == KeptMode::Fast ? KEPT_FAST_SAMPLE_LEAD_MAX_MM : KEPT_SAMPLE_LEAD_MAX_MM;
+        const float lead = brakeMm + 2.0f;
+        p.step.sampleLeadMm = lead < limit ? lead : limit;
+    }
+}
+
+// The parameters of a run on the kept maps, from the way out of Section A to the finish tile.
 inline void keptParamsSet(MissionParams &p, bool fast)
 {
     p.kept = fast ? KeptMode::Fast : KeptMode::Safe;
@@ -126,9 +140,9 @@ inline void keptParamsSet(MissionParams &p, bool fast)
     p.step.plan.accelMmS2 = fast ? KEPT_FAST_ACCEL_MM_S2 : KEPT_SAFE_ACCEL_MM_S2;
     p.step.plan.turnRateMaxDps = fast ? KEPT_FAST_TURN_RATE_DPS : KEPT_SAFE_TURN_RATE_DPS;
     p.step.wall.kp = KEPT_WALL_KP;
-    const float brakeMm = p.step.cruiseMmS * p.step.cruiseMmS / (2.0f * p.step.plan.accelMmS2);
-    if (p.step.sampleLeadMm < brakeMm) {
-        const float lead = brakeMm + 2.0f;
-        p.step.sampleLeadMm = lead < KEPT_SAMPLE_LEAD_MAX_MM ? lead : KEPT_SAMPLE_LEAD_MAX_MM;
-    }
+    p.step.arc.on = fast && KEPT_FAST_ARCS;
+    p.step.arc.speedMmS = KEPT_FAST_ARC_SPEED_MM_S;
+    p.step.arc.radiusMm = KEPT_FAST_ARC_RADIUS_MM;
+    p.step.arc.chainMax = KEPT_FAST_ARC_CHAIN_MAX;
+    keptLeadFit(p);
 }

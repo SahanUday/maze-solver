@@ -7,6 +7,8 @@
 
 #include <stdint.h>
 
+#include "spec/measurements/Robot.h"
+
 // ---- Motion PID gains ------------------------------------------- [TUNED] --
 // Tuned on the floor, 2026-10-14. Duty counts per mm and per deg; KD_TURN per deg/s.
 constexpr float KP_DISTANCE = 4.0f;
@@ -28,6 +30,13 @@ constexpr float TURN_RATE_MAX_DPS = 150.0f;       // in-place turn peak rate
 constexpr float TURN_ACCEL_DPS2 = 600.0f;         // in-place turn ramp
 constexpr float FEEDFORWARD_PWM_PER_MM_S = 1.15f; // duty counts per mm/s of wheel speed
 constexpr float FEEDFORWARD_PWM_PER_DPS = 1.3f;   // duty counts per deg/s of yaw rate
+// While rolling (a corner taken as an arc) the yaw feedforward is the wheels' own: their speed
+// difference, 1.15 duty per mm/s over half the track (1.71 per deg/s), where the pivot's 1.3 is
+// lower, the wheels scrubbing. A gap there lags the heading, and an arc's path with it by 20-30 mm.
+// [HOST MODEL] Derived, not measured on the robot: log the duty difference against the gyro in a
+// steady arc and set it to that (the arc's open-floor test, ADR 0039).
+constexpr float FEEDFORWARD_PWM_PER_DPS_ROLLING =
+    FEEDFORWARD_PWM_PER_MM_S * 0.01745329f * (static_cast<float>(TRACK_WIDTH_MM) / 2.0f);
 // Friction a rolling wheel must beat, added along the speed reference while it is non-zero. The
 // wheels keep going down to duty ~100-120 on the stand but need 160 / 250 to start, so a move
 // that ends short of its target stands still and the distance integral (2 duty per mm-second)

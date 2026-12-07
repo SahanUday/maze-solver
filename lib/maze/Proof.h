@@ -427,4 +427,21 @@ inline bool explorerRouteNext(const ExplorerT<N> &e, const TimedRoute &route, Di
     return found && !cut;
 }
 
+// The step the planned route takes from `tile`, a tile on it (explorerRouteNext() is that from the
+// robot's own). False: the route does not pass through `tile`.
+template <uint8_t N>
+inline bool explorerRouteStepFrom(const ExplorerT<N> &e, const TimedRoute &route,
+                                  typename ExplorerT<N>::Index tile, Dir &step)
+{
+    bool found = false;
+    detail::walkRoute<N>(e, route.win, route.state,
+                         [&](typename ExplorerT<N>::Index prev, Dir d) {
+                             if (prev == tile) {
+                                 found = true;
+                                 step = d;
+                             }
+                         });
+    return found;
+}
+
 } // namespace maze
