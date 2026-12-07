@@ -547,7 +547,13 @@ inline DriveCommand tick(MissionManager &ms, const MissionParams &p, const Perce
         }
 
         case RunStage::Done:
-            cmd.enable = true; // holds the wheels
+            // The run is over: the wheels are held where they stand. The target is the pose the
+            // robot has now, with nothing carried over from the run: a robot picked up and turned
+            // by hand (to place it for the next trial) would otherwise be turned back by its
+            // wheels, which then spin in the air.
+            cmd.enable = true;
+            motionControlReset(ms.control);
+            target.headingRefDeg = fb.headingDeg;
             break;
 
         case RunStage::Fault:

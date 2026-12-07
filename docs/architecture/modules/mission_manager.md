@@ -50,7 +50,9 @@ part begins:
 
 Each tick the running part is stepped and reports one of: `Running`, `Done` (the next part begins on the
 next tick), `HandOver` (it ended while moving on, so the next part acts in the same tick) or `Fault`. When the last part of the range has
-ended the run is `Done` and holds the wheels with the drivers enabled. A stalled controller is `Stall`,
+ended the run is `Done` and holds the wheels with the drivers enabled, at the pose the robot has now
+(the controller is reset every tick, the target is the current heading): a robot turned by hand to be placed
+for the next trial is not turned back by its wheels. A stalled controller is `Stall`,
 except in a pivot of the explorer the running part uses: the motors are cut for that tick and the
 explorer creeps clear and turns again (`cellExplorerTurnJammed`), `StuckTurn` once its retries are
 used.
