@@ -13,6 +13,7 @@ its facts go into `architecture/` and this entry is deleted.
 | **D3 - emitters off (ambient sweep)** | New behaviour, not cleanup. `lineSensorsSetEmitters()` is unused. Each switch waits `IR_EMITTER_SETTLE_US` (1 ms) inside a 10 ms tick. Nobody has shown that ambient light matters. | A robot test of the line sensor under different lighting. If it does not matter, delete the function and its line in `modules/line_sensors.md`. |
 | **R2 rest - maze library** | `ExplorerT<N>`, the proof by estimated time ([0035](architecture/decisions/0035-cost-the-route-by-estimated-time.md)) and where the maze lies in the map ([0034](architecture/decisions/0034-plan-on-where-the-maze-lies-not-on-a-copy.md)) are done. The rest has no user until the shortest-path run exists. | Measured motion times (#54) for the constants in `spec/tuning/RoutePlan.h`. The maps are stored ([storage](architecture/modules/storage.md)); reading them back is #66, and the check of the start tile against a kept map is built, for either map, for that run to use ([0036](architecture/decisions/0036-check-the-start-tile-against-a-kept-map.md); the start orientation is the same in all three trials, so no rotation is built). |
 | **R4 rest - telemetry and operator I/O** | The `Telemetry` struct would change again with the Section B mission. A status line is about 100 characters against a 64-byte transmit buffer, so a print can block about 4 ms every 200 ms; nobody has measured whether that disturbs control. The button, the DIP bank and the LEDs are not wired yet (`spec/pins/Wired.h`), and the battery sense has no hardware. | A `Telemetry` struct filled by the mission and formatted in `src/app/telemetry.cpp`. On the robot: check the log's effect on control, then send it in pieces across ticks if it matters. A battery reading needs a divider on A9 (no divider is confirmed) and must not write `DIDR2` wholesale (see `architecture/ARCHITECTURE.md`). |
+| **Wheel slip against a wall** | A corner that catches on a wall holds the robot while the wheels turn, so the odometer counts on and the explorer writes walls on tiles it never reached. In the host world every Section B run of 3,600 with a wrong map had such a contact ([record](calibration/2026-12-07-explore-speed.md)), and in one the robot left the maze and took the bridge board for the finish. Not seen on the robot. | A way to tell that the robot is not moving as its wheels say (for example the front sonar or the accelerometer against the odometer), tried on the robot. Then drop the excepted case in `test_section_b`. |
 
 ## To check on the robot
 
@@ -32,10 +33,11 @@ should cover them all, with the same boot messages, status line, phase lines and
   finish on the robot.
 - Section B's parts (#61, `BEntry`, `BExplore`, `BProve`) and the line's end onto Section B's floor with
   the drive onto the entry tile ([0037](architecture/decisions/0037-end-the-line-on-section-b-floor.md)):
-  on the robot (2026-12-04) the line ended on the entry tile and the robot stopped on marker B. Not yet
-  run there: Section B's exploring and proof, the watch for the marker from the line on, the stop short
-  of a wall, the two floor lengths (`LINE_FLOOR_BLACK_MM`, `LINE_FLOOR_LONG_MM`), what the seam at the
-  ramp's top and the top of Section A's down-ramp read, and a line meeting the entry tile at an angle.
+  on the robot (2026-12-04) the line ended on the entry tile and the robot stopped on marker B. Section
+  B's exploring and proof ran there on 2026-12-07. Not yet run there: the watch for the marker from the
+  line on, the stop short of a wall, the two floor lengths (`LINE_FLOOR_BLACK_MM`, `LINE_FLOOR_LONG_MM`),
+  what the seam at the ramp's top and the top of Section A's down-ramp read, and a line meeting the entry
+  tile at an angle.
 
 From Section A's proof (#62, [0032](architecture/decisions/0032-prove-section-a-and-stop-on-the-marker-tile.md)):
 the stop on the marker's tile, the way out read from the sonar's three edges and `AExit` onto the
