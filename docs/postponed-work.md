@@ -32,9 +32,10 @@ should cover them all, with the same boot messages, status line, phase lines and
   finish on the robot.
 - Section B's parts (#61, `BEntry`, `BExplore`, `BProve`) and the line's end onto Section B's floor with
   the drive onto the entry tile ([0037](architecture/decisions/0037-end-the-line-on-section-b-floor.md)):
-  host-tested only. On the robot: the stop on marker B, marker B's sizes, the two floor
-  lengths (`LINE_FLOOR_BLACK_MM`, `LINE_FLOOR_LONG_MM`), and what the seam at the ramp's top and the
-  top of Section A's down-ramp read.
+  on the robot (2026-12-04) the line ended on the entry tile and the robot stopped on marker B. Not yet
+  run there: Section B's exploring and proof, the watch for the marker from the line on, the stop short
+  of a wall, the two floor lengths (`LINE_FLOOR_BLACK_MM`, `LINE_FLOOR_LONG_MM`), what the seam at the
+  ramp's top and the top of Section A's down-ramp read, and a line meeting the entry tile at an angle.
 
 From Section A's proof (#62, [0032](architecture/decisions/0032-prove-section-a-and-stop-on-the-marker-tile.md)):
 the stop on the marker's tile, the way out read from the sonar's three edges and `AExit` onto the

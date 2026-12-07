@@ -118,9 +118,8 @@ static void test_the_board_meets_the_entry_tile_from_any_corner_and_opening()
                 // Marker B, the board, its line, and the ramp up to the entry tile's edge.
                 TEST_ASSERT_EQUAL(static_cast<int>(Surface::MazeFloor),
                                   static_cast<int>(surfaceAtFrame(w, 0.0f, 0.0f)));
-                TEST_ASSERT_EQUAL(
-                    static_cast<int>(Surface::Marker),
-                    static_cast<int>(surfaceAtFrame(w, MARKER_B_BOX_MM / 2 + 5, 0.0f)));
+                TEST_ASSERT_EQUAL(static_cast<int>(Surface::Marker),
+                                  static_cast<int>(surfaceAtFrame(w, MARKER_BOX_MM / 2 + 5, 0.0f)));
                 for (const Point &p : BRIDGE_IN_LINE) {
                     TEST_ASSERT_EQUAL(static_cast<int>(Surface::Line),
                                       static_cast<int>(surfaceAtFrame(w, p.along, p.lat)));

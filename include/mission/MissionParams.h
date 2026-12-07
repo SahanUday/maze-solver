@@ -32,21 +32,6 @@ struct MissionParams : CellExplorerParams, MarkerExitParams {
     BridgeEntryParams entry; // from the line's end onto Section B's entry tile
 };
 
-// A marker's detection windows (spec/tuning/FloorPattern.h); the gap and the glitch are shared.
-inline PatternParams markerPattern(float frameMinMm, float frameMaxMm, float farFrameMinMm,
-                                   float centreMinMm, float centreMaxMm)
-{
-    PatternParams pp;
-    pp.frameMinMm = frameMinMm;
-    pp.frameMaxMm = frameMaxMm;
-    pp.farFrameMinMm = farFrameMinMm;
-    pp.centreMinMm = centreMinMm;
-    pp.centreMaxMm = centreMaxMm;
-    pp.gapMinMm = GAP_MIN_MM;
-    pp.glitchMm = FLOOR_GLITCH_MM;
-    return pp;
-}
-
 // Every parameter at its spec/ value: what the robot runs with.
 inline MissionParams missionParams()
 {
@@ -82,9 +67,13 @@ inline MissionParams missionParams()
     c.stallMinSpeedMmS = STALL_MIN_SPEED_MM_S;
     c.stallMinYawDps = STALL_MIN_YAW_DPS;
 
-    p.pattern =
-        markerPattern(MARKER_A_FRAME_MIN_MM, MARKER_A_FRAME_MAX_MM, MARKER_A_FAR_FRAME_MIN_MM,
-                      MARKER_A_CENTRE_MIN_MM, MARKER_A_CENTRE_MAX_MM);
+    p.pattern.frameMinMm = MARKER_FRAME_MIN_MM;
+    p.pattern.frameMaxMm = MARKER_FRAME_MAX_MM;
+    p.pattern.farFrameMinMm = MARKER_FAR_FRAME_MIN_MM;
+    p.pattern.centreMinMm = MARKER_CENTRE_MIN_MM;
+    p.pattern.centreMaxMm = MARKER_CENTRE_MAX_MM;
+    p.pattern.gapMinMm = GAP_MIN_MM;
+    p.pattern.glitchMm = FLOOR_GLITCH_MM;
     p.finish = finishOnWhiteSource();
 
     LineParams &l = p.line;
@@ -107,8 +96,6 @@ inline MissionParams missionParams()
     BridgeEntryParams &e = p.entry;
     e.speedMmS = ENTRY_SPEED_MM_S;
     e.markerWithinMm = ENTRY_MARKER_WITHIN_MM;
-    e.marker =
-        markerPattern(MARKER_B_FRAME_MIN_MM, MARKER_B_FRAME_MAX_MM, MARKER_B_FAR_FRAME_MIN_MM,
-                      MARKER_B_CENTRE_MIN_MM, MARKER_B_CENTRE_MAX_MM);
+    e.frontStopMm = ENTRY_FRONT_STOP_MM;
     return p;
 }

@@ -23,8 +23,8 @@ line view ([line_view](line_view.md)) and takes the odometer position of the arr
   Perception keeps one (`Perception::whiteRunMm`) and Section B's finish detector reads it
   ([section_b](section_b.md)). `whiteRunReset(r)` forgets it.
 - `PatternParams` - the frame and centre windows, the minimum gap, and the glitch length. Values in
-  `spec/tuning/FloorPattern.h`: the windows of each marker (`MARKER_A_FRAME_MIN/MAX_MM`,
-  `MARKER_A_CENTRE_MIN/MAX_MM`; marker B has its own set), `GAP_MIN_MM`, `FLOOR_GLITCH_MM`,
+  `spec/tuning/FloorPattern.h`: the marker's windows, the same for A and B (`MARKER_FRAME_MIN/MAX_MM`,
+  `MARKER_CENTRE_MIN/MAX_MM`), `GAP_MIN_MM`, `FLOOR_GLITCH_MM`,
   `IR_AIR_COUNTS`, `IR_AIR_CHANNELS`. The marker sizes the windows surround: `spec/measurements/Arena.h`.
 
 ## How it works

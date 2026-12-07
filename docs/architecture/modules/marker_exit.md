@@ -37,7 +37,7 @@ The floor sensor tells the marker: white, black, white under the array along the
 ([floor_pattern](floor_pattern.md)), at the odometer position of the array's sensing line
 (`IR_ARRAY_FORWARD_OFFSET_MM` ahead of the axle). It is fed only while stepping: a pivot at a centre
 sweeps the array across the frame with the odometer standing still. The event comes as the far frame
-reaches `MARKER_A_FAR_FRAME_MIN_MM`, about 15 mm before the robot's centre is on the marker's. A
+reaches `MARKER_FAR_FRAME_MIN_MM`, about 15 mm before the robot's centre is on the marker's. A
 step that ends while the marker is half crossed (`markerUnderWay`: near frame done, the array on the
 box or a short far frame) carries on until it is told, as `BEntry` drives onto marker B
 ([bridge_entry](bridge_entry.md)): a hand-laid marker sits off the tile's centre, and on the team's

@@ -146,12 +146,13 @@ static void test_a_floor_that_reads_as_air_still_ends_the_line_on_the_tile()
     }
 }
 
-// Where the board ends on the entry tile is not assumed: just short of the frame, at the tile's
-// edge, or well past it, as on the team's arena (the marker's centre about 195 mm on, robot
-// 2026-12-04), the robot stops on the marker.
+// Where the board ends on the entry tile is not assumed: almost at the frame (the end is then told
+// late, in the box, and the frame crossed on the line still counts), at the tile's edge, or well
+// past it, as on the team's arena (the marker's centre about 195 mm on, robot 2026-12-04), the
+// robot stops on the marker.
 static void test_wherever_the_board_ends_the_robot_stops_on_the_marker()
 {
-    for (const float boardEndMm : {110.0f, 125.0f, 195.0f}) {
+    for (const float boardEndMm : {100.0f, 110.0f, 125.0f, 195.0f}) {
         for (int corner = 0; corner < 4; ++corner) {
             World w;
             Entry e{N, corner, 1, 1u};
@@ -175,7 +176,8 @@ static void test_wherever_the_board_ends_the_robot_stops_on_the_marker()
     }
 }
 
-// No marker on the tile: the run ends in NoMarker, without a map begun from a guessed centre.
+// No marker on the tile: the run ends in NoMarker, without a map begun from a guessed centre, and
+// short of a wall across the tile.
 static void test_without_the_marker_the_run_ends_in_no_marker()
 {
     for (int corner = 0; corner < 4; ++corner) {
@@ -183,6 +185,9 @@ static void test_without_the_marker_the_run_ends_in_no_marker()
         Entry e{N, corner, 0, 1u};
         e.marker = false;
         world::bridgeIn(w, e);
+        const int far = (world::CORNER_OUTER_SIDES[corner][0] + 2) & 3;
+        w.arena.side(w.floor.originI(), w.floor.originJ(), far) = true;
+        w.arena.build();
         world::startOnLine(w);
         MissionManager ms;
         const Outcome o = run(w, ms, paramsFor(Part::Line, Part::BEntry));
@@ -190,6 +195,7 @@ static void test_without_the_marker_the_run_ends_in_no_marker()
         TEST_ASSERT_EQUAL(static_cast<int>(MissionFault::NoMarker), static_cast<int>(o.fault));
         TEST_ASSERT_TRUE(o.entered);
         TEST_ASSERT_FALSE(ms.entry.markerSeen);
+        TEST_ASSERT_EQUAL_UINT32(0, w.plant.contactMs);
     }
 }
 
