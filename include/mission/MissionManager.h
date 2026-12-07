@@ -593,8 +593,10 @@ inline DriveCommand tick(MissionManager &ms, const MissionParams &p, const Perce
         }
 
         case RunStage::Done:
-            cmd.enable = true; // holds the wheels
-            break;
+            // Enabled at zero duty: the wheels are braked and nothing steers, so a robot turned by
+            // hand to be placed for the next trial is not driven back.
+            cmd.enable = true;
+            return cmd;
 
         case RunStage::Fault:
             return cmd;

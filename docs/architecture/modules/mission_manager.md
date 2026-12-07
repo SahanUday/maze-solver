@@ -50,7 +50,9 @@ part begins:
 
 Each tick the running part is stepped and reports one of: `Running`, `Done` (the next part begins on the
 next tick), `HandOver` (it ended while moving on, so the next part acts in the same tick) or `Fault`. When the last part of the range has
-ended the run is `Done` and holds the wheels with the drivers enabled. A stalled controller is `Stall`,
+ended the run is `Done`: the drivers stay enabled at zero duty, which brakes the wheels
+([motors](motors.md)), and the motion controller is not run, so a robot turned by hand to be placed for the
+next trial is not driven back. A stalled controller is `Stall`,
 except in a pivot of the explorer the running part uses: the motors are cut for that tick and the
 explorer creeps clear and turns again (`cellExplorerTurnJammed`), `StuckTurn` once its retries are
 used.
@@ -96,8 +98,8 @@ line `Approach`: the status line does not tell its exploring from its proof. The
 
 - The manager never writes `RobotState`; it reads `Perception` and returns a `DriveCommand`.
 - Only the manager calls `motionControlStep()`; the parts fill a `MotionTarget`.
-- Where the part has a map the robot holds still square to the map direction, otherwise on the heading
-  it has.
+- While a part runs and it has a map the robot holds still square to the map direction, otherwise on the
+  heading it has. Once the run is `Done` nothing is steered.
 - The marker is looked for only in `AExplore`; Section B's entry tile has one and it is not a goal.
 - The way out of the marker's tile is a wall on the map from the moment it is told: no part of the
   explorer plans through it.
