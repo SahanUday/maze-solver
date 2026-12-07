@@ -670,6 +670,17 @@ static void test_it_holds_still_once_done()
     TEST_ASSERT_TRUE(last.enable); // holds the wheels
     TEST_ASSERT_FLOAT_WITHIN(3.0f, 0.0f, static_cast<float>(w.plant.x - x0));
     TEST_ASSERT_FLOAT_WITHIN(3.0f, 0.0f, static_cast<float>(w.plant.y - y0));
+
+    // Picked up and turned by hand, while turning and after: not driven back.
+    Perception pc = w.sense();
+    pc.motion.headingDeg += 90.0f;
+    for (const float yawRateDps : {180.0f, 0.0f}) {
+        pc.motion.yawRateDps = yawRateDps;
+        last = missionStep(ms, p, pc);
+        TEST_ASSERT_TRUE(last.enable);
+        TEST_ASSERT_EQUAL_INT(0, last.left);
+        TEST_ASSERT_EQUAL_INT(0, last.right);
+    }
 }
 
 // ---- Edge cases ----------------------------------------------------------------------------
