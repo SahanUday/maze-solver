@@ -51,8 +51,8 @@ inline Floor bridgeOutFloor(const Arena &a, int markerI, int markerJ, int exitDi
     f.tileI = markerI;
     f.tileJ = markerJ;
     const float e = edgeShift(a, markerI, markerJ, exitDir);
-    const float box = MARKER_A_BOX_MM / 2;
-    f.addSquare(markerAt, box + MARKER_A_FRAME_MM, Surface::Marker);
+    const float box = MARKER_BOX_MM / 2;
+    f.addSquare(markerAt, box + MARKER_FRAME_MM, Surface::Marker);
     f.addSquare(markerAt, box, Surface::MazeFloor);
     // Without a gap the board starts at the tile's edge and its ramp runs down (nose-down).
     const bool butted = gap == Gap::None;
@@ -196,13 +196,13 @@ inline void bridgeIn(World &w, const Entry &e)
         const Point centre = f.frame.at(a.cx(finish % n), a.cy(n - 1 - finish / n));
         f.addSquare(centre, FINISH_WHITE_MM / 2, Surface::Finish); // in its black tape edge
     }
-    const float box = MARKER_B_BOX_MM / 2;
+    const float box = MARKER_BOX_MM / 2;
     const Surface floor = e.darkFloor ? Surface::Air : Surface::MazeFloor;
     if (e.darkFloor) {
         f.addSquare({0.0f, 0.0f}, PITCH / 2, floor);
     }
     if (e.marker) {
-        f.addSquare({0.0f, 0.0f}, box + MARKER_B_FRAME_MM, Surface::Marker);
+        f.addSquare({0.0f, 0.0f}, box + MARKER_FRAME_MM, Surface::Marker);
         f.addSquare({0.0f, 0.0f}, box, floor);
     }
     const float boardEnd = e.boardEndMm + edgeShift(a, ei, ej, out);

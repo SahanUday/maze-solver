@@ -70,7 +70,7 @@ the finish, with no time limit of its own.
 - **The route is costed by time, on stand-in constants.** They wait for the robot's measured motion times (#54).
 - **Any 80 mm of white is a finish.** Nothing else in Section B is known to be that long a white
   ([0026](../decisions/0026-finish-on-a-long-white-run.md)).
-- **Host only.** Marker B's sizes in the Section B preset are those of A until it is measured (#54).
+- **Host only.** The Section B preset draws marker B with marker A's measured sizes: the same design.
   The finish tile's white was read on the robot (2026-11-27); the whole of Section B has not run there.
 
 ## Status

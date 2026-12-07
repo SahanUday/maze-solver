@@ -9,6 +9,7 @@
 #include <stdint.h>
 
 #include "spec/measurements/Arena.h"
+#include "spec/tuning/WallFollow.h"
 
 // ---- Line following --------------------------------------------- [TUNED] --
 // Line following (PR #28, 2026-10-15, tools/probe/motion.cpp `L`, a 24 mm black line on a white
@@ -40,11 +41,14 @@ constexpr uint16_t LINE_LOST_TIMEOUT_MS = 3000;
 constexpr float LINE_END_LOST_MM = 0.0f;
 
 // ---- End onto Section B's floor ----------------------- <<TBD CALIBRATION>> --
-// The board ends on the entry tile's black floor: ~35 mm of it, then marker B's white frame (the
-// team's photos, 2026-12-04). After the line, black (not air) for LINE_FLOOR_BLACK_MM is off the
-// board, and the next white or black running on to LINE_FLOOR_LONG_MM is the floor (ADR 0037). The
-// first must be shorter than the black before the frame and longer than any dark patch on the board
-// (a seam, a dip); the second longer than the line is wide across a bend. Check both on the robot.
+// The board ends on the entry tile's black floor, then marker B's white frame: 35 to 100 mm of
+// black between them on the team's arena (photos and robot runs, 2026-12-04). After the line, black
+// (air too) for LINE_FLOOR_BLACK_MM is off the board, and the next white or black running on to
+// LINE_FLOOR_LONG_MM is the floor (ADR 0037). The first must be shorter than the black before the
+// frame and longer than any dark patch on the board that white follows (a seam, a dip). The second
+// ends the line where the frame is reached at an angle and its edge reads as the line again; any
+// dark stretch that long on the board ends it too (an array lifted at a crest). Check both on the
+// robot.
 constexpr float LINE_FLOOR_BLACK_MM = 12.0f;
 constexpr float LINE_FLOOR_LONG_MM = 60.0f;
 static_assert(LINE_FLOOR_BLACK_MM < LINE_FLOOR_LONG_MM, "the long black must be the longer");
@@ -57,3 +61,6 @@ static_assert(LINE_FLOOR_BLACK_MM < LINE_FLOOR_LONG_MM, "the long black must be 
 // NoMarker rather than mapping Section B from a guessed centre.
 constexpr float ENTRY_SPEED_MM_S = LINE_SPEED_MM_S;
 constexpr float ENTRY_MARKER_WITHIN_MM = 1.5f * TILE_PITCH_MM;
+// With no marker told, a wall ahead ends the drive at this front reading: nearer than a centre's,
+// so a marker laid a little past the centre is still told first.
+constexpr float ENTRY_FRONT_STOP_MM = FRONT_STOP_MM - 20.0f;
