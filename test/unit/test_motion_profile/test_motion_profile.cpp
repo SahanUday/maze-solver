@@ -120,10 +120,9 @@ static void test_stop_from_speed_is_a_ramp_not_a_cliff()
     TEST_ASSERT_TRUE(ticks > 15 && ticks < 25); // 300 / (1500 * 0.01) = 20
 }
 
-// Near the end of a stop the reference moves in quanta of accel * dt^2. At 700 mm/s^2 the float
-// rounding of accel * dt (6.9999998) once left some end states rocking across the target, the speed
-// +-7 mm/s for ever, so a move never ended (the host world, 2026-12-04). From every state close to
-// the target, at any acceleration, the stop now finishes, and on the target to well under 0.1 mm.
+// Rounding can leave a stop just over half of accel * dt^2 from its target, rocking across it for
+// ever. From every state close to the target, at each of these accelerations, the stop finishes
+// within 0.1 mm of it, and the speed never changes by more than accel * dt in a tick.
 static void test_a_stop_near_the_target_always_finishes()
 {
     const float dtS = 0.01f;
@@ -134,7 +133,9 @@ static void test_a_stop_near_the_target_always_finishes()
                     float ref = target + static_cast<float>(k) * 0.0013f;
                     float v = sign * accel * dtS;
                     for (int t = 0; t < 300; ++t) { // 3 s: far longer than any stop from here
+                        const float last = v;
                         v = profileStep(v, target - ref, 200.0f, accel, 0.0f, dtS);
+                        TEST_ASSERT_FLOAT_WITHIN(1.001f * accel * dtS, last, v);
                         ref += v * dtS;
                     }
                     TEST_ASSERT_EQUAL_FLOAT(0.0f, v);

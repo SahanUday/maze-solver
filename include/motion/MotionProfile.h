@@ -29,11 +29,10 @@ inline float profileStep(float v, float remaining, float vMax, float accel, floa
     if (end == 0.0f && target <= step && along <= step && along >= -step) {
         return 0.0f;
     }
-    // Within one step's travel of the target, slow enough to stop in a step: land on it. The
-    // reference moves in quanta of accel * dtS^2 and the envelope above finishes only within half
-    // of one, so rounding (700 * 0.01f is 6.9999998) could rock it across the target for ever, its
-    // speed one step each way and the move never done.
-    if (end == 0.0f && rem <= step * dtS && along <= step && along >= -step) {
+    // Rounding can leave the reference just over half of accel * dtS^2 from the target, where the
+    // check above never passes and the reference rocks across it for ever. So within twice that,
+    // land on the target, if the speed can get to `remaining / dtS` in this one tick.
+    if (end == 0.0f && rem <= step * dtS && along <= step && rem <= (along + step) * dtS) {
         return remaining / dtS;
     }
     if (along < target) {
