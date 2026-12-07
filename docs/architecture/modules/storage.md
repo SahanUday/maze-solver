@@ -54,7 +54,8 @@ every block is refused. The addresses and sizes are `constexpr` in `MapStore.h`,
 
 **At boot** `main.cpp` loads the calibration (`lineCalLoad()`, moving the old record if needed, about
 0.25 s once), then `storeCheck()`s the layout and hands the result to the run loop. It prints whether
-each map is kept. Nothing reads the maps yet (#65, #66).
+each map is kept. The safe and the fast run read them ([kept_run](kept_run.md)); the safe run saves a map it corrected, with the proved
+length cleared, once it has ended on the finish (`runSaveWriteBack`, [0038](../decisions/0038-the-safe-run-verifies-and-the-fast-run-trusts.md)).
 
 **During a run** `runSaveTick()` watches the mission. When Section A's last part ends with the way out
 known (`AProve` done, or `AExplore` when it is the last part), before `AExit` begins, it notes a save of map A with the marker's tile, the way out and the proved length (0 when

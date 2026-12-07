@@ -19,7 +19,8 @@
 //  readings do not change on a robot at rest, and the scheduler takes the late tick as one.
 //
 //  Map B goes to the slot not holding the newest good copy, so a save cut by a power-off leaves the
-//  one before it. Only in a run that may overwrite the maps (explore mode, `armed`).
+//  one before it. Only in a run that may overwrite the maps (explore mode, `armed`), and the safe
+//  run's corrections (`writeBack`): at its end, the map it drove, with its proved length cleared.
 //  ADR 0030, docs/architecture/modules/storage.md
 // ============================================================================
 
@@ -34,6 +35,10 @@
 struct RunSave {
     EepromPort port;    // not plugged: nothing is saved
     bool armed = false; // this run may overwrite the stored maps (explore mode)
+    // The safe run saves a map it had to correct, once it has ended on the finish: the fast run
+    // then drives the corrected map (ADR 0038).
+    bool writeBack = false;
+    bool correctedSeen = false;
 
     bool sectionASeen = false;
     bool finishSeen = false;
@@ -60,6 +65,11 @@ inline void runSaveInit(RunSave &rs, const EepromPort &port, const StoreStatus &
 inline void runSaveArm(RunSave &rs, bool armed)
 {
     rs.armed = armed;
+}
+
+inline void runSaveWriteBack(RunSave &rs, bool writeBack)
+{
+    rs.writeBack = writeBack;
 }
 
 // A save is due: stop the robot, then runSaveNow().
@@ -95,7 +105,22 @@ inline bool sectionAOver(const MissionManager &ms)
 // After each mission tick: note a save the run has just made due.
 inline void runSaveTick(RunSave &rs, const MissionManager &ms)
 {
-    if (!eepromPlugged(rs.port) || !rs.armed) {
+    if (!eepromPlugged(rs.port)) {
+        return;
+    }
+    if (rs.writeBack && !rs.correctedSeen && ms.stage == RunStage::Done) {
+        // A wall the run found that the kept map did not have: the map that drove the run to the
+        // finish is the one to keep. Map A's save makes map B unreadable first, so B goes with it.
+        const bool a = ms.explore.edits > 0;
+        const bool b = ms.exploreB.edits > 0;
+        if (a || b) {
+            rs.correctedSeen = true;
+            rs.due = true;
+            rs.dueA = a;
+            rs.dueB = true;
+        }
+    }
+    if (!rs.armed) {
         return;
     }
     if (!rs.sectionASeen && run_save_detail::sectionAOver(ms)) {
@@ -140,7 +165,7 @@ inline bool runSaveNow(RunSave &rs, const MissionManager &ms)
             marker.tile = ms.marker.tile;
             marker.exitKnown = ms.marker.exitKnown;
             marker.exit = static_cast<uint8_t>(ms.marker.exitDir);
-            marker.proved = ms.proveA.proved;
+            marker.proved = rs.writeBack && ms.explore.edits > 0 ? 0 : ms.proveA.proved;
             ok = storeSaveMapA(p, ms.explore.map, marker, &rs.written) && ok;
         } else {
             ok = false;
@@ -150,7 +175,10 @@ inline bool runSaveNow(RunSave &rs, const MissionManager &ms)
         StoredRun run;
         run.finishKnown = ms.sectionB.finishKnown;
         run.finish = ms.sectionB.finish;
-        run.proved = ms.sectionB.proved;
+        // A corrected map's route is not the one that was proved.
+        run.proved = rs.writeBack && (ms.exploreB.edits > 0 || ms.explore.edits > 0)
+                         ? 0
+                         : ms.sectionB.proved;
         const uint8_t slot = rs.goodSlot < 0 ? 0 : static_cast<uint8_t>(1 - rs.goodSlot);
         const uint16_t seq = rs.goodSlot < 0 ? 0 : static_cast<uint16_t>(rs.goodSeq + 1);
         if (storeSaveMapB(p, slot, seq, ms.exploreB.map, run, &rs.written)) {

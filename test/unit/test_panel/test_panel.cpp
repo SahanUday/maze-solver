@@ -30,14 +30,15 @@ static void test_decode_all_sixteen_settings()
                                   msg);
     }
 
-    // The blink code and what is built: only explore is, so the rest show as refused for now.
+    // The blink code and what is built: the three runs are; calibration (#67) is not, and shows as
+    // refused.
     static const struct {
         PanelMode mode;
         uint8_t code;
         bool built;
     } modes[] = {{PanelMode::Explore, 1, true},
-                 {PanelMode::SpeedSafe, 2, false},
-                 {PanelMode::SpeedFast, 3, false},
+                 {PanelMode::SpeedSafe, 2, true},
+                 {PanelMode::SpeedFast, 3, true},
                  {PanelMode::Calibrate, 4, false},
                  {PanelMode::Refused, 0, false}};
     for (const auto &m : modes) {
@@ -71,7 +72,12 @@ static void test_led_patterns()
         // Waiting with a refused or not-built mode: status off, error FAST BLINK.
         {PanelRun::Waiting, PanelMode::Refused, false, 0, false, true},
         {PanelRun::Waiting, PanelMode::Refused, false, 100, false, false},
-        {PanelRun::Waiting, PanelMode::SpeedSafe, false, 99, false, true},
+        {PanelRun::Waiting, PanelMode::Calibrate, false, 99, false, true},
+        // The safe run blinks twice, the fast run three times.
+        {PanelRun::Waiting, PanelMode::SpeedSafe, false, 400, true, false},
+        {PanelRun::Waiting, PanelMode::SpeedSafe, false, 800, false, false},
+        {PanelRun::Waiting, PanelMode::SpeedFast, false, 800, true, false},
+        {PanelRun::Waiting, PanelMode::SpeedFast, false, 1200, false, false},
         {PanelRun::Waiting, PanelMode::Calibrate, true, 200, false, true},
         // Countdown after the press: the status LED blinks fast, the error LED is off.
         {PanelRun::Countdown, PanelMode::Explore, true, 0, true, false},
@@ -160,7 +166,7 @@ static void test_without_a_button_go_follows_the_delay()
     // A setting that is not built is never accepted; the delay runs from the first that is.
     PanelStart refused(false);
     t = 0;
-    ticks(refused, t, 300, false, PanelMode::SpeedSafe);
+    ticks(refused, t, 300, false, PanelMode::Calibrate);
     TEST_ASSERT_FALSE(refused.counting);
     panelStartTick(refused, t, false, PanelMode::Explore);
     TEST_ASSERT_TRUE(refused.counting);
@@ -213,7 +219,7 @@ static void test_a_refused_setting_uses_up_the_press()
     PanelStart ps(true);
     uint32_t t = 0;
     ticks(ps, t, 1, false);
-    ticks(ps, t, 10, true, PanelMode::SpeedSafe);
+    ticks(ps, t, 10, true, PanelMode::Calibrate);
     ticks(ps, t, 10, true, PanelMode::Explore); // fixed while still held
     TEST_ASSERT_FALSE(ps.counting);
     ticks(ps, t, 1, false);

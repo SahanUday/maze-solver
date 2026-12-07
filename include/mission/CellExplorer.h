@@ -98,6 +98,13 @@ template <uint8_t N> struct CellExplorerT {
     // The first reading of the drive is compared with the map before anything is recorded: the map
     // was kept from an earlier run, and the robot must stand where it has it (MapMismatch).
     bool checkFirst = false;
+    // cellExplorerDriveTo(): the kept map is trusted and left as it is. The walls read on the way
+    // are not written (a fast drive reads them badly, and a wall wrongly heard would close the
+    // route it is driving).
+    bool mapFrozen = false;
+    // Times a reading turned a checked edge of the cell the robot stood in the other way. On a kept
+    // map that is a correction: the safe run saves the corrected map for the fast run (RunSave.h).
+    uint16_t edits = 0;
     float h0 = 0.0f; // the gyro heading at the start; map North is this
 
     StepCell step;
@@ -204,9 +211,16 @@ template <uint8_t N>
 inline void observe(CellExplorerT<N> &ce, bool front, bool frontHeard, bool left, bool leftHeard,
                     bool right, bool rightHeard)
 {
-    maze::explorerObserve(ce.map, front && frontHeard, left && leftHeard, right && rightHeard);
-    maze::explorerObserveOpen(ce.map, !front && frontHeard, !left && leftHeard,
-                              !right && rightHeard);
+    if (!ce.mapFrozen) {
+        const uint8_t before = ce.map.cell[ce.map.pos];
+        maze::explorerObserve(ce.map, front && frontHeard, left && leftHeard, right && rightHeard);
+        maze::explorerObserveOpen(ce.map, !front && frontHeard, !left && leftHeard,
+                                  !right && rightHeard);
+        // A checked edge that now reads the other way (the checked bits are the high nibble).
+        if (((before ^ ce.map.cell[ce.map.pos]) & (before >> 4) & 0x0F) != 0) {
+            ++ce.edits;
+        }
+    }
     ce.frontHeard = frontHeard;
 }
 
@@ -473,14 +487,16 @@ template <uint8_t N> inline void cellExplorerStart(CellExplorerT<N> &ce, const M
 // Lasts until the next reset. `checkHere`: the map was kept from an earlier run (a later trial);
 // the walls read standing here, before the robot moves, must agree with it, or the drive ends in
 // the fault MapMismatch where it stands: the robot is not on the tile, or not facing the way, the
-// map has it (maze::explorerAgrees).
+// map has it (maze::explorerAgrees). `freezeMap`: the walls read on the way are not written to the
+// map (the fastest run drives the proved route as it is).
 template <uint8_t N>
 inline void cellExplorerDriveTo(CellExplorerT<N> &ce, typename maze::ExplorerT<N>::Index target,
-                                bool checkHere = false)
+                                bool checkHere = false, bool freezeMap = false)
 {
     ce.targetMode = true;
     ce.target = target;
     ce.checkFirst = checkHere;
+    ce.mapFrozen = freezeMap;
     cell_explorer_detail::beginSense(ce);
 }
 
@@ -509,6 +525,7 @@ template <uint8_t N> inline void cellExplorerContinue(CellExplorerT<N> &ce)
     cellExplorerClearStop(ce);
     ce.targetMode = false;
     ce.checkFirst = false;
+    ce.mapFrozen = false;
     cell_explorer_detail::beginSense(ce);
 }
 

@@ -31,14 +31,16 @@ constexpr PanelMode panelDecode(uint8_t dip)
     return (dip & PANEL_DIP_FAST) != 0 ? PanelMode::SpeedFast : PanelMode::SpeedSafe;
 }
 
-// Is the mode built? One that is not shows as refused. #66 and #67 set theirs true.
+// Is the mode built? One that is not shows as refused. #67 sets calibration's true. The two speed
+// runs are built, but need the maps the exploring kept: without them the caller passes `Refused`
+// (RunLoop.h).
 constexpr bool panelModeBuilt(PanelMode mode)
 {
     switch (mode) {
         case PanelMode::Explore:
-            return true;
         case PanelMode::SpeedSafe:
         case PanelMode::SpeedFast:
+            return true;
         case PanelMode::Calibrate:
         case PanelMode::Refused:
             return false;

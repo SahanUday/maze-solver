@@ -65,8 +65,8 @@ void setup()
     runLoopInit(g_run, imuPresent, g_haveCal ? &cal : nullptr,
                 PartRange{RUN_PART_FIRST, RUN_PART_LAST});
 
-    // The maps kept from an earlier run. Nothing uses them yet (#66); the run saves its own at the
-    // finish.
+    // The maps kept from an earlier run: the exploring run saves its own at the finish, the safe
+    // and the fast run drive them (runLoopSelect).
     EepromPort eeprom = eepromAvrPort();
     eeprom.idle = saveIdle;
     const StoreStatus stored = storeCheck(eeprom);
@@ -115,10 +115,15 @@ static void runAlgorithm(const RobotState &state)
     if (g_run.mission.stage == RunStage::WaitStart && !g_start.counting) {
         g_dip = operatorIoDip();
     }
-    const PanelMode mode = panelDecode(g_dip);
+    // The setting while waiting: a speed run takes the kept maps into the mission, and is refused
+    // if there are none (run_loop.md).
+    runLoopSelect(g_run, panelDecode(g_dip));
+    const PanelMode mode = runLoopPanelMode(g_run, panelDecode(g_dip));
     panelStartTick(g_start, state.timestampMs, operatorIoStartButton(), mode);
-    // Only an exploring run overwrites the stored maps; a speed run reads them (#66).
+    // Only an exploring run overwrites the stored maps; the safe run saves a map it corrected; the
+    // fast run reads them (ADR 0038).
     runSaveArm(g_run.save, mode == PanelMode::Explore);
+    runSaveWriteBack(g_run.save, mode == PanelMode::SpeedSafe);
 
     float headingFixDeg = 0.0f;
     DriveCommand cmd = runLoopTick(g_run, state, g_start.go, headingFixDeg);

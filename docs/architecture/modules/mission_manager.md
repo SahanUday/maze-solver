@@ -24,6 +24,9 @@ The manager owns the one motion controller they feed ([motion_control](motion_co
   `phase` as the status line numbers it, `fault`, the start latch (`RunStart`), the `CellExplorer`
   (Section A's map) with the `ProveT` `proveA` (Section A's proof, `Prove.h`), the `CellExplorerB` with its `SectionB`
   (Section B's map and proof), the `MarkerExit`, the `LineFollow` and the motion controller's integrals.
+- `MissionParams::kept`, `keptParamsSet(p, fast)` - a run on the maps kept from trial 1: the safe run
+  (`check`) or the fast run (`freezeMap`). With it `AExit` begins the explorer on the start tile and `BExplore`
+  drives to the kept finish tile ([kept_run](kept_run.md), [0038](../decisions/0038-the-safe-run-verifies-and-the-fast-run-trusts.md)).
 - `MissionParams`, `missionParams()` - the part range, the explorer's and the marker exit's
   parameters, the controller gains and the line follower's, every one at its `spec/` value. The caller
   may set `parts`, `wallsOnly`, `proveKeepsOutOfStart` (Section A's proof keeps out of the start tile;
@@ -44,7 +47,9 @@ The manager owns the one motion controller they feed ([motion_control](motion_co
 `WaitStart` holds the motors off until the run has started. Then the range is resolved and the first
 part begins:
 
-- `first` must be built and able to start alone, or the run is refused (`BadConfig`).
+- `first` must be built and able to start alone, or the run is refused (`BadConfig`). On the kept maps
+  (`MissionParams::kept`, [kept_run](kept_run.md)) it may be `AExit`, `Line`, `BEntry` or `BExplore`, and
+  never an exploring or a proof part; `last` stops at `BExplore`.
 - `last` is the last built part up to the one asked for. With `wallsOnly` (no line calibration) it is
   `AExplore`.
 

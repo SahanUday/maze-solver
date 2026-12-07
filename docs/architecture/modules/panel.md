@@ -19,8 +19,9 @@ above the fourth ignored.
 | off | off | on | off | `Calibrate` |
 | anything else | | | | `Refused` |
 
-All off is explore, and a cut wire reads OFF. `panelModeBuilt(mode)` is true only for `Explore`; the others
-show as refused until #66 and #67 build them. `panelModeCode(mode)` is the blink count: 1 explore, 2 speed
+All off is explore, and a cut wire reads OFF. `panelModeBuilt(mode)` is true for the three runs; calibration
+shows as refused until #67 builds it. A speed run with no kept maps is passed to the panel as `Refused`
+(`runLoopPanelMode`, [run_loop](run_loop.md)). `panelModeCode(mode)` is the blink count: 1 explore, 2 speed
 safe, 3 speed fast, 4 calibrate, 0 refused.
 
 ## The start
@@ -63,5 +64,7 @@ read back, and both stay solid if not.
 ## Status
 
 Host tests, and on the robot 2026-11-30 with the button wired: no start for 20 s untouched, then a start
-after a press. The blink timings and how readable the LEDs are have not been judged. The accepted setting is not kept:
-nothing reads it yet (#66, #67).
+after a press. The blink timings and how readable the LEDs are have not been judged. The accepted setting is not kept after
+the start. The safe and the fast run work on the maps trial 1 kept ([kept_run](kept_run.md)); calibration (#67) is
+not built. The panel reads the DIP bank only while the run waits: a finished robot must be reset before its next
+trial.

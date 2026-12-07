@@ -191,9 +191,134 @@ static void test_the_run_loop_saves_through_the_eeprom_it_is_given()
     TEST_ASSERT_EQUAL(0, storeCheck(e.port()).mapB);
 }
 
+// What the exploring left in the EEPROM: a Section A map with its marker and the way out, and a
+// Section B map with its finish.
+static void keepMaps(FakeEeprom &e)
+{
+    StoreMapA a;
+    maze::explorerInit(a);
+    maze::markWall(a, StoreMapA::kStart, maze::Dir::West);
+    StoredMarker marker;
+    marker.known = true;
+    marker.tile = StoreMapA::kStart + 1;
+    marker.exitKnown = true;
+    marker.exit = static_cast<uint8_t>(maze::Dir::North);
+    StoreMapB b;
+    maze::explorerInit(b);
+    StoredRun run;
+    run.finishKnown = true;
+    run.finish = SectionBMap::kStart + 1;
+    TEST_ASSERT_TRUE(storeSaveHeader(e.port()));
+    TEST_ASSERT_TRUE(storeSaveMapA(e.port(), a, marker));
+    TEST_ASSERT_TRUE(storeSaveMapB(e.port(), 0, 0, b, run));
+}
+
+// A speed run takes the kept maps into the mission and its speeds into the parameters; the panel
+// is shown the mode only when it has them (and the line calibration the run needs).
+static void test_a_speed_run_is_set_up_from_the_kept_maps_or_refused()
+{
+    const LineCalibration cal = World::calibration();
+    FakeEeprom blank;
+    FakeEeprom kept;
+    keepMaps(kept);
+    struct Row {
+        FakeEeprom *eeprom;
+        const LineCalibration *cal;
+        PanelMode mode;
+        PanelMode shown;
+        bool fast;
+    };
+    const Row rows[] = {
+        {&kept, &cal, PanelMode::SpeedSafe, PanelMode::SpeedSafe, false},
+        {&kept, &cal, PanelMode::SpeedFast, PanelMode::SpeedFast, true},
+        {&kept, &cal, PanelMode::Explore, PanelMode::Explore, false},
+        {&blank, &cal, PanelMode::SpeedSafe, PanelMode::Refused, false}, // nothing kept
+        {&blank, &cal, PanelMode::Explore, PanelMode::Explore, false},
+        {&kept, nullptr, PanelMode::SpeedFast, PanelMode::Refused, true}, // no line calibration
+    };
+    for (const Row &r : rows) {
+        RunLoop rl;
+        runLoopInit(rl, true, r.cal);
+        runLoopSetStore(rl, r.eeprom->port(), storeCheck(r.eeprom->port()));
+        runLoopSelect(rl, r.mode);
+        TEST_ASSERT_EQUAL(static_cast<int>(r.shown),
+                          static_cast<int>(runLoopPanelMode(rl, r.mode)));
+        const bool speed = r.shown == PanelMode::SpeedSafe || r.shown == PanelMode::SpeedFast;
+        TEST_ASSERT_EQUAL(speed, rl.params.kept.on);
+        if (speed) {
+            TEST_ASSERT_EQUAL(r.fast, rl.params.kept.freezeMap);
+            TEST_ASSERT_EQUAL(!r.fast, rl.params.kept.check);
+            TEST_ASSERT_EQUAL(static_cast<int>(Part::AExit),
+                              static_cast<int>(rl.params.parts.first));
+            TEST_ASSERT_TRUE(rl.mission.sectionB.finishKnown);
+            TEST_ASSERT_TRUE(rl.mission.marker.exitKnown);
+            TEST_ASSERT_EQUAL(StoreMapB::kStart + 1, rl.mission.sectionB.finish);
+        } else {
+            TEST_ASSERT_FALSE(rl.mission.sectionB.finishKnown);
+        }
+    }
+
+    // Changing the setting while waiting sets the run up again, and back to explore restores it.
+    RunLoop rl;
+    runLoopInit(rl, true, &cal);
+    runLoopSetStore(rl, kept.port(), storeCheck(kept.port()));
+    runLoopSelect(rl, PanelMode::SpeedFast);
+    TEST_ASSERT_TRUE(rl.params.kept.freezeMap);
+    runLoopSelect(rl, PanelMode::SpeedSafe);
+    TEST_ASSERT_FALSE(rl.params.kept.freezeMap);
+    TEST_ASSERT_TRUE(rl.params.kept.check);
+    runLoopSelect(rl, PanelMode::Explore);
+    TEST_ASSERT_FALSE(rl.params.kept.on);
+    TEST_ASSERT_EQUAL(static_cast<int>(RUN_PART_FIRST), static_cast<int>(rl.params.parts.first));
+    TEST_ASSERT_FALSE(rl.mission.sectionB.finishKnown);
+}
+
+// The safe run, ended on the finish with a wall written to a kept map, saves the corrected maps for
+// the fast run; one with nothing to correct, and the fast run, save nothing.
+static void test_the_safe_run_saves_the_map_it_corrected()
+{
+    const LineCalibration cal = World::calibration();
+    for (const int edits : {0, 1}) {
+        for (const bool safe : {true, false}) {
+            FakeEeprom e;
+            keepMaps(e);
+            RunLoop rl;
+            runLoopInit(rl, true, &cal);
+            runLoopSetStore(rl, e.port(), storeCheck(e.port()));
+            runLoopSelect(rl, safe ? PanelMode::SpeedSafe : PanelMode::SpeedFast);
+            runSaveArm(rl.save, false);
+            runSaveWriteBack(rl.save, safe);
+            rl.mission.stage = RunStage::Done;
+            rl.mission.exploreB.edits = static_cast<uint16_t>(edits);
+            maze::markWall(rl.mission.exploreB.map, SectionBMap::kStart + 1, maze::Dir::East);
+            const uint32_t before = e.writes;
+            runSaveTick(rl.save, rl.mission);
+            TEST_ASSERT_EQUAL(safe && edits > 0, runLoopSaveDue(rl));
+            if (!(safe && edits > 0)) {
+                TEST_ASSERT_EQUAL(before, e.writes);
+                continue;
+            }
+            TEST_ASSERT_TRUE(runLoopSave(rl));
+            StoreMapB b;
+            StoredRun run;
+            TEST_ASSERT_TRUE(storeReadMapB(e.port(), b, run));
+            TEST_ASSERT_TRUE((b.cell[SectionBMap::kStart + 1] & maze::wallBit(maze::Dir::East)) !=
+                             0);
+            TEST_ASSERT_TRUE(run.finishKnown);
+            TEST_ASSERT_EQUAL(SectionBMap::kStart + 1, run.finish);
+            TEST_ASSERT_EQUAL(0, run.proved); // the proved route is no longer the one driven
+            StoreMapA a;
+            StoredMarker marker;
+            TEST_ASSERT_TRUE(storeReadMapA(e.port(), a, marker)); // map A is still there to pair
+        }
+    }
+}
+
 int main()
 {
     UNITY_BEGIN();
+    RUN_TEST(test_a_speed_run_is_set_up_from_the_kept_maps_or_refused);
+    RUN_TEST(test_the_safe_run_saves_the_map_it_corrected);
     RUN_TEST(test_without_a_button_the_run_begins_after_the_delay);
     RUN_TEST(test_with_a_button_the_run_begins_a_delay_after_the_press);
     RUN_TEST(test_no_gyro_means_no_run);

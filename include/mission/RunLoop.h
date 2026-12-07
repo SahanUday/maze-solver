@@ -11,10 +11,12 @@
 #pragma once
 
 #include "core/RobotState.h"
+#include "mission/KeptRun.h"
 #include "mission/MissionManager.h"
 #include "mission/RunSave.h"
 #include "motion/DriveCommand.h"
 #include "panel/PanelLeds.h"
+#include "panel/PanelMode.h"
 #include "sense/Perception.h"
 
 struct RunLoop {
@@ -23,7 +25,10 @@ struct RunLoop {
     Perception perception;
     MissionManager mission;
     MissionParams params;
-    RunSave save; // nothing is saved until runLoopSetStore()
+    RunSave save;                            // nothing is saved until runLoopSetStore()
+    PartRange parts;                         // the parts an exploring run covers
+    PanelMode selected = PanelMode::Explore; // what the run is set up for (runLoopSelect)
+    bool keptReady = false;                  // the kept maps are in the mission (a speed run)
 };
 
 // `lineCal` is the IR array's calibration, or null. Without a usable channel the floor cannot be
@@ -39,6 +44,7 @@ inline void runLoopInit(RunLoop &rl, bool imuPresent, const LineCalibration *lin
     missionReset(rl.mission);
     rl.params = missionParams();
     rl.params.parts = parts;
+    rl.parts = parts;
     rl.params.wallsOnly = rl.perceiver.usable == 0;
     if (!imuPresent) {
         missionFail(rl.mission, MissionFault::NoImu);
@@ -49,6 +55,37 @@ inline void runLoopInit(RunLoop &rl, bool imuPresent, const LineCalibration *lin
 inline void runLoopSetStore(RunLoop &rl, const EepromPort &port, const StoreStatus &st)
 {
     runSaveInit(rl.save, port, st);
+}
+
+// Set the run up for the panel's mode, while it waits to start. Explore: the parts of the build,
+// exploring. The safe and the fast run: the maps kept in the EEPROM go into the mission and the
+// run drives them (MissionParams::kept); without usable maps, or without a line calibration (the
+// line and Section B's finish need it), the run is not ready (runLoopPanelMode). Done once for a
+// mode; the mission is reset only while it waits.
+inline void runLoopSelect(RunLoop &rl, PanelMode mode)
+{
+    if (mode == rl.selected || rl.mission.stage != RunStage::WaitStart) {
+        return;
+    }
+    rl.selected = mode;
+    rl.keptReady = false;
+    const bool wallsOnly = rl.params.wallsOnly;
+    rl.params = missionParams();
+    rl.params.parts = rl.parts;
+    rl.params.wallsOnly = wallsOnly;
+    missionReset(rl.mission);
+    if ((mode == PanelMode::SpeedSafe || mode == PanelMode::SpeedFast) && !wallsOnly &&
+        eepromPlugged(rl.save.port) && keptRunRead(rl.mission, rl.save.port)) {
+        keptParamsSet(rl.params, mode == PanelMode::SpeedFast);
+        rl.keptReady = true;
+    }
+}
+
+// The mode the panel is shown and starts on: a speed run without its maps is refused.
+inline PanelMode runLoopPanelMode(const RunLoop &rl, PanelMode mode)
+{
+    const bool speed = mode == PanelMode::SpeedSafe || mode == PanelMode::SpeedFast;
+    return speed && !(rl.selected == mode && rl.keptReady) ? PanelMode::Refused : mode;
 }
 
 // One tick. `go` is the operator's start; `headingFixDeg` is what to subtract from the gyro

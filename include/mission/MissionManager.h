@@ -161,10 +161,21 @@ inline MissionPhase phaseOf(const MissionManager &ms)
 inline bool resolveRange(const MissionParams &p, Part &first, Part &last)
 {
     first = p.parts.first;
-    if (!partBuilt(first) || !partStartsAlone(first)) {
+    Part cap = p.parts.last;
+    if (p.kept.on) {
+        // A run on the kept maps: no exploring and no proof, the run ends on the finish tile.
+        if (first == Part::AExplore || first == Part::AProve || first == Part::BProve) {
+            return false;
+        }
+        if (static_cast<uint8_t>(cap) > static_cast<uint8_t>(Part::BExplore)) {
+            cap = Part::BExplore;
+        }
+    } else if (!partBuilt(first) || !partStartsAlone(first)) {
         return false;
     }
-    Part cap = p.parts.last;
+    if (!partBuilt(first)) {
+        return false;
+    }
     if (p.wallsOnly && static_cast<uint8_t>(cap) > static_cast<uint8_t>(Part::AExplore)) {
         cap = Part::AExplore;
     }
@@ -193,7 +204,9 @@ inline void beginExit(MissionManager &ms, const MissionParams &p, const MotionFe
     if (ms.explore.map.pos != ms.marker.tile) {
         ms.marker.phase = ExitPhase::Return;
         cellExplorerClearStop(ms.explore);
-        cellExplorerDriveTo(ms.explore, ms.marker.tile);
+        // A kept run starts here from the start tile: the walls read there must agree with the map.
+        cellExplorerDriveTo(ms.explore, ms.marker.tile, p.kept.on && p.kept.check,
+                            p.kept.on && p.kept.freezeMap);
     } else if (ms.explore.map.heading == ms.marker.exitDir) {
         beginApproach(ms, p, fb);
     } else {
@@ -220,6 +233,9 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
             if (!ms.marker.exitKnown) {
                 break; // runAExit() refuses: the exploring never found the way out
             }
+            if (p.kept.on) {
+                cellExplorerStart(ms.explore, fb); // the kept map, from the start tile
+            }
             beginExit(ms, p, fb);
             break;
         case Part::Line:
@@ -241,7 +257,12 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
         case Part::BExplore:
             // After BEntry the map is begun; placed here alone, it begins where the robot stands.
             if (before != Part::BEntry) {
-                sectionBEnter(ms.sectionB, ms.exploreB, fb, false);
+                sectionBEnter(ms.sectionB, ms.exploreB, fb, p.kept.on);
+            }
+            if (p.kept.on) {
+                // The finish and the map are the kept ones: drive there over its checked edges.
+                cellExplorerDriveTo(ms.exploreB, ms.sectionB.finish, p.kept.check,
+                                    p.kept.freezeMap);
             }
             break;
         case Part::BProve:
@@ -453,6 +474,23 @@ inline PartStatus fromB(MissionManager &ms, BStatus st)
 inline PartStatus runBExplore(MissionManager &ms, const MissionParams &p, const Perception &pc,
                               MotionTarget &target)
 {
+    if (p.kept.on) {
+        switch (cellExplorerStep(ms.exploreB, p, ExploreInput{}, pc, target)) {
+            case ExploreStatus::Running:
+                return PartStatus::Running;
+            case ExploreStatus::AtTarget:
+                return PartStatus::Done; // on the finish tile
+            case ExploreStatus::Fault:
+                ms.fault = ms.exploreB.fault;
+                return PartStatus::Fault;
+            case ExploreStatus::Explored:
+            case ExploreStatus::Stopped:
+            case ExploreStatus::Braked:
+                break; // not asked for in the drive-to-tile mode
+        }
+        ms.fault = MissionFault::NoRoute;
+        return PartStatus::Fault;
+    }
     return fromB(ms, sectionBExploreStep(ms.sectionB, ms.exploreB, p, p.finish, pc, target));
 }
 

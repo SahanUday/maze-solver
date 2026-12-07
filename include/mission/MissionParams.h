@@ -17,11 +17,25 @@
 #include "spec/tuning/CellExplorer.h"
 #include "spec/tuning/FloorPattern.h"
 #include "spec/tuning/Imu.h"
+#include "spec/tuning/KeptRun.h"
 #include "spec/tuning/LineFollow.h"
 #include "spec/tuning/Motion.h"
 
+// A run on the maps kept from the exploring trial (the safe and the fast run, ADR 0038): from the
+// start tile along the proved route to the finish, nothing explored. KeptRun.h loads the maps.
+struct KeptParams {
+    bool on = false;
+    // Verify as it goes (the safe run): the walls read on the start tile and on the entry tile must
+    // agree with the kept map, and a wall found where the map has none is written to it, which
+    // changes the route (the corrected map is saved for the fast run, RunSave.h).
+    bool check = false;
+    // Trust the map (the fast run): no wall read on the way is written to it.
+    bool freezeMap = false;
+};
+
 struct MissionParams : CellExplorerParams, MarkerExitParams {
-    PartRange parts;     // which parts to run: the whole course by default
+    PartRange parts; // which parts to run: the whole course by default
+    KeptParams kept;
     FinishSource finish; // what tells Section B's exploring the finish is reached
     // AProve and AExit's way back never enter the start tile (rules p.5: a re-entry before the
     // finish aborts the attempt), so a look that lies only behind it is not made and the path may
@@ -111,4 +125,23 @@ inline MissionParams missionParams()
         markerPattern(MARKER_B_FRAME_MIN_MM, MARKER_B_FRAME_MAX_MM, MARKER_B_FAR_FRAME_MIN_MM,
                       MARKER_B_CENTRE_MIN_MM, MARKER_B_CENTRE_MAX_MM);
     return p;
+}
+
+// The parameters of a run on the kept maps: the safe run (verifies, corrects the map) or the fast
+// run (trusts it). From the way out of Section A to the finish tile; the wall sampling lead is
+// lengthened to what the speed brakes in.
+inline void keptParamsSet(MissionParams &p, bool fast)
+{
+    p.kept.on = true;
+    p.kept.check = !fast;
+    p.kept.freezeMap = fast;
+    p.parts = PartRange{Part::AExit, Part::BExplore};
+    p.step.cruiseMmS = fast ? KEPT_FAST_SPEED_MM_S : KEPT_SAFE_SPEED_MM_S;
+    p.step.plan.accelMmS2 = fast ? KEPT_FAST_ACCEL_MM_S2 : KEPT_SAFE_ACCEL_MM_S2;
+    p.step.plan.turnRateMaxDps = fast ? KEPT_FAST_TURN_RATE_DPS : KEPT_SAFE_TURN_RATE_DPS;
+    p.step.wall.kp = KEPT_WALL_KP;
+    const float brakeMm = p.step.cruiseMmS * p.step.cruiseMmS / (2.0f * p.step.plan.accelMmS2);
+    if (p.step.sampleLeadMm < brakeMm) {
+        p.step.sampleLeadMm = brakeMm + 2.0f;
+    }
 }
