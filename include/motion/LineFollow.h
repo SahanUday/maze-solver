@@ -36,7 +36,8 @@ struct LineParams {
     // 0 = never.
     float endLostMm = 0.0f;
     // Above this nose-up slope (accel counts, Tilt.h) the array may be lifted off the floor, and an
-    // all-white view is ignored; 0 = never.
+    // all-white view is not a lost line (off the board it is still the floor's end, below); 0 =
+    // never.
     int16_t rampInclineCounts = 0;
     // The board ends onto Section B's black maze floor (ADR 0037). After the line has been seen,
     // black (air too, airAsBlack) for `floorBlackMm` puts the robot off the board, unless the line
@@ -231,15 +232,4 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
     }
     out.headingRefDeg = fb.headingDeg; // lost: do nothing; the mission decides
     return LineStatus::Lost;
-}
-
-// One tick, the floor class read from the view alone (no air): for a caller without one.
-inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const MotionFeedback &fb,
-                                 const LineView &lv, int16_t inclineCounts, uint16_t dtMs,
-                                 MotionTarget &out)
-{
-    const FloorClass floor = lv.allBlack   ? FloorClass::Black
-                             : lv.allWhite ? FloorClass::White
-                                           : FloorClass::Mixed;
-    return lineFollowStep(lf, p, fb, lv, floor, inclineCounts, dtMs, out);
 }

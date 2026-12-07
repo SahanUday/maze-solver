@@ -24,11 +24,12 @@ integrator and oscillates; the derivative term settles it (measured: KP 0.3 + KD
 in 90-140 mm and held +-5 mm).
 
 - **All black** under the array is never "lost": a lifted array at the ramp's crest, or bare floor.
-  It carries on along the last heading.
+  It carries on along the last heading, until the end onto the floor below takes it.
 - **All white** is a lost line: it turns on the spot toward the side the line was last seen on
   (`LINE_SEARCH_RATE_DPS`, aiming 30 deg ahead) until a channel sees it, and is `Lost` after
   `LINE_LOST_TIMEOUT_MS`. On the ramp (nose-up slope above `RAMP_INCLINE_COUNTS`) an all-white view
-  is ignored: a lifted array can read dark floor as white and white as dark.
+  is not a lost line: a lifted array can read dark floor as white and white as dark. Off the board
+  (below) it is still the floor's end.
 - **End rule:** with `LINE_END_LOST_MM` above 0, a line gone for that far after it was seen is
   `Ended` and the robot brakes. It is 0 (off).
 - **End onto the floor** ([0037](../decisions/0037-end-the-line-on-section-b-floor.md)): after the
@@ -50,6 +51,6 @@ in 90-140 mm and held +-5 mm).
 17 unit tests; the whole path from a maze tile over the strip, the gap and the ramp onto the line
 and round a 90 degree bend is in `test_section_a` (host model: line 24 mm, array 86 mm ahead,
 D1 on the right). Tuned on the robot in PR #28 (straight line, 50 cm runs, bends at 130 mm/s); the
-S-curve and the ramp itself are only simulated here. The end onto Section B's floor is host-tested only
-(`test_bridge_in`, a board shaped like the team's: two sharp corners, an S-bend and the ramp up to the
-entry tile).
+S-curve and the ramp itself are only simulated here. The end onto Section B's floor ran on the robot on
+2026-12-04 and is host-tested in `test_bridge_in` (a board shaped like the team's: two sharp corners,
+an S-bend and the ramp up to the entry tile).

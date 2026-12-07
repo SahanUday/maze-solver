@@ -240,6 +240,7 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
             break;
         case Part::Line:
             lineFollowBegin(ms.line, fb, true);
+            ms.entry = BridgeEntry{}; // marker B is watched for from here on (runLine)
             break;
         case Part::BEntry:
             if (before == Part::Line && ms.line.mode == LineFollow::Mode::OnFloor) {
@@ -416,6 +417,9 @@ inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perc
 {
     const LineStatus ls = lineFollowStep(ms.line, p.line, pc.motion, pc.line, pc.floor,
                                          pc.inclineCounts, p.dtMs, target);
+    if (ls != LineStatus::Searching) { // as marker A: a length along the path, not a pivot's sweep
+        bridgeEntryWatch(ms.entry, p.pattern, pc);
+    }
     switch (ls) {
         case LineStatus::Lost:
             ms.fault = MissionFault::LineLost;
@@ -439,7 +443,7 @@ inline PartStatus runBEntry(MissionManager &ms, const MissionParams &p, const Pe
     if (!ms.entering) {
         return PartStatus::Done;
     }
-    switch (bridgeEntryStep(ms.entry, p.entry, p.step.plan, pc, p.dtMs, target)) {
+    switch (bridgeEntryStep(ms.entry, p.entry, p.pattern, p.step.plan, pc, p.dtMs, target)) {
         case EntryStatus::Running:
             return PartStatus::Running;
         case EntryStatus::Done:

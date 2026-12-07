@@ -16,7 +16,8 @@ earlier issue text, which assumed a crest part-way along the bridge:
   down a ramp. The line zone is a flat white board with a straight, two sharp right-angle corners and
   an S-bend. It ends up a ramp whose top meets Section B's entry tile, and the line runs to that edge.
 - The entry tile is black floor, then marker B, the same design as marker A: a white frame around a
-  black box on the tile's centre, about 35 mm of black floor between the board's end and the frame.
+  black box on the tile's centre. The black floor between the board's end and the frame looked about
+  35 mm long in the photos; the robot runs below put it near 100 mm.
 - The array is 86 mm ahead of the axle: when it reaches the floor, the wheels are still on the ramp
   and the robot is nose-up. A rule asking for level ground cannot see the end.
 - The rules' marker (a 90 mm white square, 30 mm black centre) has about 80 mm of black floor before
@@ -32,7 +33,7 @@ earlier issue text, which assumed a crest part-way along the bridge:
 
 ## Decision
 
-**The line ends when black floor (not air) follows the line, then white or more black; a part of its
+**The line ends when black floor follows the line, then white or more black; a part of its
 own drives on and stops on marker B, read as marker A is, and the map begins there.**
 
 - `lineFollowStep` takes the floor class. After the line has been seen, black for
@@ -46,22 +47,26 @@ own drives on and stops on marker B, read as marker A is, and the map begins the
 - `OnFloor` keeps rolling along the line's last heading; `Line` hands over to `BEntry` without
   stopping.
 - `BEntry` (`mission/BridgeEntry.h`) drives straight on along that heading and stops with the axle on
-  marker B's box centre, told by the floor pattern that tells marker A (`floorPatternStep`, the same
-  `markerPattern()` windows; air read as black, as above). No distance from the board's end to the
-  centre is assumed. If the marker is not told before `ENTRY_MARKER_WITHIN_MM` (a tile and a half)
-  of floor has passed under the array, the run ends in the fault `NoMarker`.
+  marker B's box centre. Marker B is marker A's design, so it has one set of sizes and windows and the
+  same detector (`floorPatternStep`, `MissionParams::pattern`; air read as black, as above), watched
+  from `Line` on: a frame crossed before the hand-over still counts. No distance from the board's end
+  to the centre is assumed. Until the marker is told, a wall ahead ends the drive short of it. If the
+  marker is not told by then, or before `ENTRY_MARKER_WITHIN_MM` (a tile and a half) of floor has
+  passed under the array, the run ends in the fault `NoMarker`.
   Section B's map begins there, North the robot's heading, the edge behind closed. Placed on the tile
   as a run's first part, `BEntry` drives nothing, as before.
 
 ## Consequences
 
 - A run from START can reach Section B's parts. In the host world, from every corner and opening of
-  the entry, and with the board's end 110, 125 or 195 mm from the tile's centre, the robot follows
+  the entry, and with the board's end 100, 110, 125 or 195 mm from the tile's centre, the robot follows
   the bends, climbs, ends on the floor and stops 6-8 mm from the centre, within 1 deg of square,
   then explores, finds the finish and proves the path.
-- Every value is a stand-in until measured on the robot: marker B's sizes (marker A's), the two
-  floor lengths, and whether the ramp's top reads as air. A dark seam over 12 mm long on the board
-  and followed by white would end the line early.
+- The floor lengths are stand-ins until measured on the robot. A dark stretch on the board over 12 mm
+  long and followed by white, or over 60 mm long (an array lifted at a crest), would end the line
+  early.
+- The end needs the robot near square to the tile. In the host world, with the line meeting the tile
+  12 deg off, most runs miss the floor or the marker, and some stay in `Line` against a wall.
 - A missed marker ends the run where it could have gone on from a guessed centre: a map begun off
   the centre puts every step after it off as well.
 - The heading of Section B's map is the line's last heading: the line must run square into the

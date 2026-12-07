@@ -48,6 +48,15 @@ static LineView allBlack()
 
 constexpr uint16_t DT = 10;
 
+// A tick with the floor class read from the view alone (no air).
+static LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const MotionFeedback &fb,
+                                 const LineView &lv, int16_t incline, uint16_t dtMs,
+                                 MotionTarget &out)
+{
+    const uint16_t raw[IR_CHANNEL_COUNT] = {};
+    return lineFollowStep(lf, p, fb, lv, classifyFloor(lv, raw, 0, 0), incline, dtMs, out);
+}
+
 static void test_a_line_to_the_left_steers_left_by_kp_times_the_error()
 {
     LineFollow lf;

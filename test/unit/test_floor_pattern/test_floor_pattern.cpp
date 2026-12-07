@@ -428,14 +428,11 @@ static void test_the_finish_tile_meets_the_rule_a_rule_length_into_its_white()
 // between them is far longer than a glitch.
 static void test_a_marker_is_never_the_finish()
 {
-    const Seg segs[] = {{B, 50},
-                        {W, MARKER_B_FRAME_MAX_MM},
-                        {B, MARKER_B_BOX_MM},
-                        {W, MARKER_B_FRAME_MAX_MM},
-                        {B, 50}};
+    const Seg segs[] = {
+        {B, 50}, {W, MARKER_FRAME_MAX_MM}, {B, MARKER_BOX_MM}, {W, MARKER_FRAME_MAX_MM}, {B, 50}};
     const WhiteResult r = whiteRun(segs, 5);
     TEST_ASSERT_TRUE(r.reachedAtMm < 0.0f);
-    TEST_ASSERT_FLOAT_WITHIN(1.0f, MARKER_B_FRAME_MAX_MM, r.longestMm);
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, MARKER_FRAME_MAX_MM, r.longestMm);
 }
 
 // A dark speck shorter than the glitch is bridged; a break as long as it ends the run.
