@@ -63,7 +63,10 @@ floor class (0 black, 1 white, 2 air, 3 mixed), the line error, the eight raw IR
 and Section B's `looks` (edges looked at for the proof) and `proved` (the path's length in tiles, 0
 until proved). Moves and turns are those of the explorer of the part running, so Section B's in its
 parts. Integers only. A phase change also prints
-`run: phase N fault F moves M turns T part P looks L proved R`. Each section's map is printed once, as
-`map A side 7 pos P heading H cells <hex> visited <hex>` (each cell's byte, low nibble the walls N E S W
-and high nibble the edges looked at, row by row from the map's north): Section A's when its proof has ended,
-Section B's when the run has stopped in it, so a run's map can be checked against the maze afterwards.
+`run: phase N fault F moves M turns T part P looks L proved R`.
+
+So that a run's map can be checked against the maze afterwards, each section's map is printed once, as
+`map A side 7 pos P heading H cells <hex> visited <hex>`: a byte per cell (low nibble the walls N E S W,
+high nibble the edges looked at), row by row from the map's north, then a bit per visited cell, lowest
+bit first. Section A's is printed when the run goes past its proof or stops in Section A, only in a run
+that began there; Section B's when the run stops in it (map `B`, side 17).

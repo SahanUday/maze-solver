@@ -301,11 +301,10 @@ static void test_a_marker_off_the_tile_centre_is_still_stopped_on()
     const world::Point shifts[] = {
         {20.0f, 20.0f}, {20.0f, -20.0f}, {-20.0f, 20.0f}, {-20.0f, -20.0f}};
     float worstMm = 0.0f;
-    // The marker is told about 15 mm short of its centre (the far frame under the array), and the
-    // robot cannot stop in less than its braking distance: 20 mm, and what braking needs past the
-    // 20 mm it can stop in.
+    // The robot brakes when the marker is told and cannot stop in less than its braking distance:
+    // within 20 mm, or within that distance where it is longer.
     const float brakeMm = SEARCH_SPEED_MM_S * SEARCH_SPEED_MM_S / (2.0f * ACCEL_MM_S2);
-    const float toleranceMm = 20.0f + (brakeMm > 20.0f ? brakeMm - 20.0f : 0.0f);
+    const float toleranceMm = fmaxf(20.0f, brakeMm);
     for (const world::Point &at : shifts) {
         for (int i = 0; i < N; ++i) {
             for (int j = 0; j < N; ++j) {
@@ -675,6 +674,17 @@ static void test_it_holds_still_once_done()
     TEST_ASSERT_TRUE(last.enable); // holds the wheels
     TEST_ASSERT_FLOAT_WITHIN(3.0f, 0.0f, static_cast<float>(w.plant.x - x0));
     TEST_ASSERT_FLOAT_WITHIN(3.0f, 0.0f, static_cast<float>(w.plant.y - y0));
+
+    // Picked up and turned by hand, while turning and after: not driven back.
+    Perception pc = w.sense();
+    pc.motion.headingDeg += 90.0f;
+    for (const float yawRateDps : {180.0f, 0.0f}) {
+        pc.motion.yawRateDps = yawRateDps;
+        last = missionStep(ms, p, pc);
+        TEST_ASSERT_TRUE(last.enable);
+        TEST_ASSERT_EQUAL_INT(0, last.left);
+        TEST_ASSERT_EQUAL_INT(0, last.right);
+    }
 }
 
 // ---- Edge cases ----------------------------------------------------------------------------
@@ -722,10 +732,8 @@ static void test_dropped_readings_and_stray_echoes_cost_time_not_the_finish()
             world::photoMaze(w);
             w.faults.dropout = 0.30f;
             w.faults.strayNear = 0.05f;
-            // At this much noise about two runs in a hundred fail (600 streams, 2026-11-30: 12,
-            // mostly a turn or a step that cannot go on after false echoes cut a step short);
-            // these six noise streams are not among them (chosen again at 200 mm/s: the speed
-            // moves where each noise reading lands).
+            // At this much noise about four runs in a hundred fail (600 streams, 2026-12-07: 24, a
+            // turn or a step that cannot go on); these six noise streams are not among them.
             w.seed(BASE_SEED + static_cast<uint32_t>(i * 7 + j));
             w.start(i, j, (i + j) & 3);
             MissionManager ms;

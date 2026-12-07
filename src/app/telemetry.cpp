@@ -27,9 +27,19 @@ uint16_t exploreTurns(const MissionManager &m)
     return inSectionB(m) ? m.exploreB.turns : m.explore.turns;
 }
 
-// A map as the robot holds it: "map A pos P heading H" and then each cell's byte in hex (low nibble
-// walls N E S W, high nibble checked), row by row from the map's north, and the visited bits. Once
-// per section, while the robot stands or the moment a part ends.
+void printHex(const uint8_t *bytes, uint16_t count)
+{
+    for (uint16_t i = 0; i < count; ++i) {
+        if (bytes[i] < 16) {
+            Serial.print('0');
+        }
+        Serial.print(bytes[i], HEX);
+    }
+}
+
+// A map as the robot holds it: "map A side S pos P heading H cells <hex> visited <hex>". A cell is
+// one byte (low nibble the walls N E S W, high nibble the edges looked at), row by row from the
+// map's north; cell i is visited if bit i % 8 of visited byte i / 8 is set.
 template <uint8_t N> void printMap(char section, const maze::ExplorerT<N> &e)
 {
     using E = maze::ExplorerT<N>;
@@ -42,21 +52,9 @@ template <uint8_t N> void printMap(char section, const maze::ExplorerT<N> &e)
     Serial.print(F(" heading "));
     Serial.print(static_cast<uint8_t>(e.heading));
     Serial.print(F(" cells "));
-    for (uint16_t i = 0; i < E::kCells; ++i) {
-        const uint8_t c = e.cell[i];
-        if (c < 16) {
-            Serial.print('0');
-        }
-        Serial.print(c, HEX);
-    }
+    printHex(e.cell, E::kCells);
     Serial.print(F(" visited "));
-    for (uint16_t i = 0; i < sizeof e.visited; ++i) {
-        const uint8_t v = e.visited[i];
-        if (v < 16) {
-            Serial.print('0');
-        }
-        Serial.print(v, HEX);
-    }
+    printHex(e.visited, sizeof e.visited);
     Serial.println();
 }
 
@@ -165,16 +163,17 @@ void logPhaseChange(const RunLoop &run)
     Serial.println(run.mission.sectionB.proved);
 }
 
-// Section A's map once its proof has ended (the part after AProve has begun, or the run stopped
-// there), Section B's once the run has stopped in it.
+// Section A's map once the run has gone past its proof or stopped in Section A, if the run began
+// there; Section B's once the run has stopped in it.
 void logMaps(const RunLoop &run)
 {
     static bool printedA = false;
     static bool printedB = false;
     const MissionManager &m = run.mission;
     const bool stopped = m.phase == MissionPhase::Done || m.phase == MissionPhase::Fault;
-    if (!printedA && (static_cast<uint8_t>(m.part) > static_cast<uint8_t>(Part::AProve) ||
-                      (stopped && !inSectionB(m)))) {
+    const bool pastProof = static_cast<uint8_t>(m.part) > static_cast<uint8_t>(Part::AProve);
+    if (!printedA && run.params.parts.first == Part::AExplore &&
+        (pastProof || (stopped && !inSectionB(m)))) {
         printedA = true;
         printMap('A', m.explore.map);
     }

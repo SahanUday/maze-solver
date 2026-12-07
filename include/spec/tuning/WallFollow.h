@@ -54,8 +54,8 @@ constexpr uint16_t WALL_PAIR_TOL_MM = 30;
 // rest: a still robot beside a wall reads the same value for as long as it stands.
 constexpr float SIDE_FROZEN_MM = 60.0f;
 constexpr uint16_t FRONT_STOP_MM = 126; // front reading when stopped at a cell centre
-// Braking from SEARCH_SPEED_MM_S at ACCEL_MM_S2 takes v^2 / 2a = 22 mm; at 150 mm/s a sensor
-// updates every 60 ms (9 mm), so 30 mm holds about 3 echoes.
+// Braking from SEARCH_SPEED_MM_S at ACCEL_MM_S2 takes v^2 / 2a = 40 mm; at 200 mm/s a sensor
+// updates every 60 ms (12 mm), so 30 mm holds 2 or 3 echoes.
 constexpr uint16_t WALL_SAMPLE_LEAD_MM = 50;   // walls are sampled this far before the centre
 constexpr uint16_t WALL_SAMPLE_WINDOW_MM = 30; // ...over this much travel
 static_assert(WALL_SAMPLE_LEAD_MM >= SEARCH_SPEED_MM_S * SEARCH_SPEED_MM_S / (2.0f * ACCEL_MM_S2),
@@ -79,7 +79,7 @@ constexpr float FRONT_FROZEN_MM = 60.0f;
 // ends or begins is a tile boundary (sense/WallEdge.h). Side readings below EDGE_WALL_MAX_MM are
 // the tile's own wall (~126 centred); above EDGE_OPEN_MIN_MM, open (the next wall over, ~380+);
 // between, the beam is half on a wall's end and says nothing. EDGE_CONFIRM readings of the new kind
-// in a row make an edge (a side refreshes every 60 ms, ~9 mm at the search speed).
+// in a row make an edge (a side refreshes every 60 ms, ~12 mm at the search speed).
 constexpr uint16_t EDGE_WALL_MAX_MM = 200;
 constexpr uint16_t EDGE_OPEN_MIN_MM = 290;
 constexpr uint8_t EDGE_CONFIRM = 2;
