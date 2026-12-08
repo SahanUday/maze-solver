@@ -41,13 +41,9 @@ constexpr float KEPT_WALL_KP = 0.3f;
 // ---- Corners as arcs, in the fast run ---------------------------------- [HOST MODEL] --
 // A corner taken as a circular arc through its tile, without stopping, instead of a stop, a pivot
 // and a start (ArcParams, motion/MotionPrimitives.h). Only in the fast run, which drives a map it
-// trusts. The host model's best setting that the motors can plausibly reach: 60 Section B mazes, 57
-// clean, 35.8 s on average against 71.4 s (59 clean) for stop and pivot. The arc's outer wheel runs
-// at speed * (1 + half the track / radius) = 323 mm/s, about the ceiling worked out from the
-// feedforward constants (319 left, 389 right); a faster arc (250 mm/s, 462 mm/s outer) was quicker
-// still in the host and is not for the robot. The robot has not run any of it, and the yaw
-// feedforward in an arc is derived, not measured (1.71 per deg/s, the pivot's is 1.3): set these
-// from the first run on the robot, and turn the arcs off here if it will not keep to them.
+// trusts. The arc's outer wheel runs at speed * (1 + half the track / radius) = 323 mm/s. The
+// robot has not run any of it, and the yaw feedforward in an arc is derived, not measured: set
+// these from the first run on the robot, and turn the arcs off here if it will not keep to them.
 // docs/architecture/decisions/0039-corners-as-arcs-in-the-fast-run.md
 constexpr bool KEPT_FAST_ARCS = true;
 constexpr float KEPT_FAST_ARC_SPEED_MM_S = 175.0f; // through the corner; never above the cruise
@@ -57,14 +53,13 @@ static_assert(KEPT_FAST_ARC_SPEED_MM_S <= KEPT_FAST_SPEED_MM_S,
               "an arc is taken no faster than the straights");
 
 // ---- The line, in the fast run ---------------------------------------- [HOST MODEL] --
-// On the line the speed is the feedforward's alone (nothing corrects it), and on the robot a
-// setting of 130 gave 120-215 mm/s (tuning/LineFollow.h): too loose to raise on purpose. In the
-// fast run the distance loop holds it, and the speed may drop in a bend: the straight speed, and
-// the share of it kept at KEPT_FAST_LINE_SLOWDOWN_ERR_MM of line error. Left at the line's own 130
-// with no slowdown until the robot has logged what it does on the line held; the line was lost at
-// 170 (177-215 mm/s) at the first 90-degree bend. Raise the speed from that log, with a slowdown to
-// the 130.
-constexpr bool KEPT_FAST_LINE_HOLD_SPEED = true;
+// The fast run's own line values: the speed, whether the distance loop holds it, and a slowdown in
+// bends (the share of the speed kept at KEPT_FAST_LINE_SLOWDOWN_ERR_MM of line error). The hold is
+// off: by feedforward alone the robot runs the line faster than it is set to (217-221 mm/s from
+// 130, 2026-12-08), so holding 130 would slow it. Turn it on together with a speed from a robot
+// log.
+// docs/architecture/decisions/0040-hold-the-line-speed-in-the-fast-run.md
+constexpr bool KEPT_FAST_LINE_HOLD_SPEED = false;
 constexpr float KEPT_FAST_LINE_SPEED_MM_S = LINE_SPEED_MM_S;
 constexpr uint8_t KEPT_FAST_LINE_SLOWDOWN_PCT = 100; // % of the speed kept at the error below
 constexpr float KEPT_FAST_LINE_SLOWDOWN_ERR_MM = LINE_SLOWDOWN_ERR_MM;

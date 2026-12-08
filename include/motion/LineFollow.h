@@ -35,9 +35,6 @@ struct LineParams {
     // alone.
     bool holdSpeed = false;
     float holdLagMm = 30.0f;
-    // The speed on the floor after the line (OnFloor): 0 = speedMmS. The drive onto the entry tile
-    // is read at this speed whatever the line is run at.
-    float floorSpeedMmS = 0.0f;
     float searchRateDps = 0.0f;  // spin rate while the line is lost; 0 = straight on
     float searchSpeedMmS = 0.0f; // forward speed while it searches; 0 = stop and turn on the spot
     uint16_t lostTimeoutMs = 0;  // searched this long without finding it: Lost; 0 = for ever
@@ -243,11 +240,8 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
 
         case LineFollow::Mode::OnFloor:
             // Off the board: roll on along the last heading; the mission takes over.
-            {
-                const float onFloor = p.floorSpeedMmS > 0.0f ? p.floorSpeedMmS : p.speedMmS;
-                lf.refSpeedMmS =
-                    profileStep(lf.refSpeedMmS, 1e9f, onFloor, p.accelMmS2, onFloor, dtS);
-            }
+            lf.refSpeedMmS =
+                profileStep(lf.refSpeedMmS, 1e9f, p.speedMmS, p.accelMmS2, p.speedMmS, dtS);
             out.speedRefMmS = lf.refSpeedMmS;
             out.headingRefDeg = headingWrapDeg(lf.holdHeadingDeg);
             return LineStatus::OnFloor;

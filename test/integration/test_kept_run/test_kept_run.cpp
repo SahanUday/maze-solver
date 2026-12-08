@@ -281,8 +281,9 @@ static void test_the_safe_run_corrects_a_missing_wall_and_the_fast_run_then_driv
         MissionManager trusting = bad;
         World w0 = arenaB(seed, corner, opening);
         const Outcome of = run(w0, trusting, keptSectionB(true), RUN_TICKS);
-        // Held by the wall it stops: a step against it too often, or an arc whose heading does not
-        // go round.
+        // Held by the wall it stops: a step against it too often, or, where the wall lies across an
+        // arc's way out and the front sensor never faces it, an arc whose heading does not go
+        // round.
         TEST_ASSERT_TRUE(of.fault == MissionFault::TooManyStops ||
                          of.fault == MissionFault::StuckStep);
         TEST_ASSERT_EQUAL_MEMORY(bad.exploreB.map.cell, trusting.exploreB.map.cell,
@@ -463,10 +464,7 @@ static void test_a_kept_run_resolves_its_parts_and_needs_what_the_exploring_kept
     TEST_ASSERT_FALSE(keptRunAdopt(ms, m, noWay));
 }
 
-// The fast run with its corners taken as arcs, on a faster straight: it reaches the finish on the
-// same kept maps, without touching a wall, and in well under the time the stop-and-pivot run takes.
-// Arcs are the host world's evidence only (ADR 0039): no tyre scrub, no battery sag.
-// The fast run as it was before arcs: 250 mm/s, every corner a stop and a pivot.
+// The fast run without its arcs: 250 mm/s, every corner a stop and a pivot.
 static MissionParams keptSectionBPivots()
 {
     MissionParams p = keptSectionB(true);
@@ -474,18 +472,6 @@ static MissionParams keptSectionBPivots()
     p.step.arc.on = false;
     p.step.sampleLeadMm = WALL_SAMPLE_LEAD_MM;
     keptLeadFit(p);
-    return p;
-}
-
-static MissionParams keptSectionBArcs(float cruiseMmS, float arcMmS, float radiusMm, uint8_t chain)
-{
-    MissionParams p = keptSectionB(true);
-    p.step.cruiseMmS = cruiseMmS;
-    keptLeadFit(p);
-    p.step.arc.on = true;
-    p.step.arc.speedMmS = arcMmS;
-    p.step.arc.radiusMm = radiusMm;
-    p.step.arc.chainMax = chain;
     return p;
 }
 
@@ -503,11 +489,9 @@ static void test_the_fast_run_defaults_to_arcs_and_the_safe_run_has_none()
     TEST_ASSERT_GREATER_THAN_FLOAT(fast.step.cruiseMmS * fast.step.cruiseMmS /
                                        (2.0f * fast.step.plan.accelMmS2),
                                    fast.step.sampleLeadMm);
-    // The line's speed is held by the distance loop in the fast run only; the drive onto the entry
-    // tile is read at the line's own speed whatever the fast run's line speed.
-    TEST_ASSERT_TRUE(fast.line.holdSpeed);
+    // The line's speed is set by feedforward alone, as in the other runs (KeptRun.h).
+    TEST_ASSERT_FALSE(fast.line.holdSpeed);
     TEST_ASSERT_EQUAL_FLOAT(KEPT_FAST_LINE_SPEED_MM_S, fast.line.speedMmS);
-    TEST_ASSERT_EQUAL_FLOAT(LINE_SPEED_MM_S, fast.line.floorSpeedMmS);
     MissionParams safe = missionParams();
     keptParamsSet(safe, false);
     TEST_ASSERT_FALSE(safe.line.holdSpeed);
@@ -516,10 +500,14 @@ static void test_the_fast_run_defaults_to_arcs_and_the_safe_run_has_none()
     TEST_ASSERT_EQUAL_FLOAT(KEPT_SAFE_SPEED_MM_S, safe.step.cruiseMmS);
 }
 
+// The fast run as it is set: it reaches the finish on the kept maps without touching a wall, in
+// well under the time the stop-and-pivot run takes. The host world's evidence only (ADR 0039): no
+// tyre scrub, no battery sag. A shorter chain limit takes fewer corners as arcs.
 static void test_the_fast_run_takes_its_corners_as_arcs_and_finishes_sooner()
 {
     int ran = 0;
-    for (const uint32_t seed : {1u, 3u, 4u, 5u, 6u}) {
+    // 31: its route turns at corners where the way of fewest tiles does not.
+    for (const uint32_t seed : {1u, 3u, 4u, 5u, 31u}) {
         MissionManager ex;
         const int corner = static_cast<int>(seed % 4);
         const int opening = static_cast<int>(seed & 1);
@@ -528,19 +516,21 @@ static void test_the_fast_run_takes_its_corners_as_arcs_and_finishes_sooner()
         }
         ++ran;
         uint32_t pivotTicks = 0;
-        for (const bool arcs : {false, true}) {
+        uint16_t asSet = 0;
+        for (const uint8_t chain :
+             {uint8_t{0}, KEPT_FAST_ARC_CHAIN_MAX, uint8_t{1}}) { // 0: no arcs
             World w = arenaB(seed, corner, opening);
             int fi = 0;
             int fj = 0;
             TEST_ASSERT_TRUE(findFinish(w, fi, fj));
             MissionManager ms;
             keptB(ms, ex);
-            const MissionParams p =
-                arcs ? keptSectionBArcs(350.0f, 250.0f, 100.0f, 8) : keptSectionBPivots();
+            MissionParams p = chain == 0 ? keptSectionBPivots() : keptSectionB(true);
+            p.step.arc.chainMax = chain;
             const Outcome o = run(w, ms, p, RUN_TICKS);
             char msg[80];
-            snprintf(msg, sizeof msg, "seed %u %s fault %d", static_cast<unsigned>(seed),
-                     arcs ? "arcs" : "pivots", static_cast<int>(o.fault));
+            snprintf(msg, sizeof msg, "seed %u chain %u fault %d", static_cast<unsigned>(seed),
+                     static_cast<unsigned>(chain), static_cast<int>(o.fault));
             TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionPhase::Done),
                                       static_cast<int>(o.phase), msg);
             TEST_ASSERT_EQUAL_MESSAGE(fi, w.cellI(), msg);
@@ -548,10 +538,13 @@ static void test_the_fast_run_takes_its_corners_as_arcs_and_finishes_sooner()
             TEST_ASSERT_TRUE_MESSAGE(w.offsetFromTileMm(fi, fj) < 40.0f, msg);
             TEST_ASSERT_EQUAL_MESSAGE(0, w.plant.contactMs, msg);
             TEST_ASSERT_TRUE_MESSAGE(w.metrics.minNoseMm > model::NOSE_MM - 1.0f, msg);
-            if (!arcs) {
+            if (chain == 0) {
                 pivotTicks = o.ticks;
                 TEST_ASSERT_EQUAL_MESSAGE(0, ms.exploreB.arcs, "arcs are off unless asked for");
+            } else if (chain == 1) {
+                TEST_ASSERT_LESS_THAN_UINT16_MESSAGE(asSet, ms.exploreB.arcs, msg);
             } else {
+                asSet = ms.exploreB.arcs;
                 TEST_ASSERT_GREATER_THAN_MESSAGE(0, ms.exploreB.arcs, msg);
                 TEST_ASSERT_TRUE_MESSAGE(o.ticks * 10 < pivotTicks * 7,
                                          msg); // 30% sooner or better

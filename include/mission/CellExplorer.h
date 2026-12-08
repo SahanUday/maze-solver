@@ -3,7 +3,8 @@
 //  the planner picks, drive it. No hardware, no Arduino.h - testable under env:native.
 //
 //    Sense -> Turn -> Sense -> Step -> ... (Step rolls on through a centre when the tile ahead is
-//    the next one; BackOut reverses where the way on is straight back)
+//    the next one; BackOut reverses where the way on is straight back; on a frozen map
+//    Step -> Arc -> Step takes a corner without stopping)
 //
 //  Sense stands still and reads the cell's three walls; the planner (lib/maze) picks the next
 //  tile; Turn faces it; Step drives it, reading the walls of the tile ahead on the way. Where the
@@ -353,27 +354,23 @@ inline bool driveStep(CellExplorerT<N> &ce, const CellExplorerParams &p, bool st
 // corner is taken without stopping where the arc is on and the speed allows.
 template <uint8_t N> inline bool arcsOn(const CellExplorerT<N> &ce, const CellExplorerParams &p)
 {
-    return p.step.arc.on && ce.targetMode && ce.mapFrozen && !ce.stopHere;
+    return p.step.arc.on && ce.quickest && ce.mapFrozen && !ce.stopHere;
 }
 
-// Whether the route turns a quarter at the tile after the one ahead along `heading`, and which way:
-// +1 left, -1 right; 0 straight on, a half turn, or the target is that tile.
-template <uint8_t N>
-inline int8_t cornerAfter(CellExplorerT<N> &ce, const CellExplorerParams &p, maze::Dir heading)
+// Whether the planned route turns a quarter at the tile after the one ahead along `heading`, and
+// which way: +1 left, -1 right; 0 straight on, a half turn, or the target is that tile.
+template <uint8_t N> inline int8_t cornerAfter(const CellExplorerT<N> &ce, maze::Dir heading)
 {
     typename maze::ExplorerT<N>::Index ahead = 0;
-    if (!maze::ExplorerT<N>::neighbour(ce.map.pos, heading, ahead) || ahead == ce.target) {
-        return 0;
-    }
     maze::Dir next = heading;
-    // The way the drive itself goes on from there: the planned route if it follows one.
-    if (ce.quickest ? !maze::explorerRouteStepFrom(ce.map, ce.route, ahead, next)
-                    : !maze::explorerRoute(ce.map, ahead, ce.target, next, p.keepOutOfStart)) {
+    if (!maze::ExplorerT<N>::neighbour(ce.map.pos, heading, ahead) || ahead == ce.target ||
+        !maze::explorerRouteStepFrom(ce.map, ce.route, ahead, next)) {
         return 0;
     }
-    const uint8_t quarters =
-        static_cast<uint8_t>(static_cast<uint8_t>(next) + 4u - static_cast<uint8_t>(heading)) & 3u;
-    return quarters == 1 ? -1 : (quarters == 3 ? 1 : 0);
+    if (next == maze::turnLeft(heading)) {
+        return 1;
+    }
+    return next == maze::turnRight(heading) ? -1 : 0;
 }
 
 // Begin the arc, at `entryMm` on the odometer, from the reference the move in left running
@@ -389,6 +386,16 @@ inline void beginArc(CellExplorerT<N> &ce, const CellExplorerParams &p, float en
     ce.arcTo = left ? maze::turnLeft(ce.map.heading) : maze::turnRight(ce.map.heading);
     ce.arcPending = false;
     ce.phase = ExplorePhase::Arc;
+}
+
+// What every move to the tile ahead starts with.
+template <uint8_t N> inline void resetMove(CellExplorerT<N> &ce)
+{
+    ce.entered = false;
+    ce.advanced = 0;
+    ce.decided = false;
+    ce.resumeNext = false;
+    ce.crept = false;
 }
 
 // The arc has gone round: the map is in the corner tile facing out of it, and the next move starts
@@ -409,13 +416,9 @@ inline bool finishArc(CellExplorerT<N> &ce, const CellExplorerParams &p, const M
     }
     ce.steppedIn = false;
     ce.reversed = 0;
-    ce.entered = false;
-    ce.advanced = 0;
-    ce.decided = false;
-    ce.resumeNext = false;
-    ce.crept = false;
+    resetMove(ce);
     const float radius = stepCellArcRadius(ce.step, p.step);
-    ce.arcTurn = ce.arcChain < p.step.arc.chainMax ? cornerAfter(ce, p, ce.map.heading) : 0;
+    ce.arcTurn = ce.arcChain < p.step.arc.chainMax ? cornerAfter(ce, ce.map.heading) : 0;
     const bool toArc = ce.arcTurn != 0;
     // Corner after corner with no straight between: the next arc begins where this one ended.
     if (toArc && stepCellPitch(ce.step, p.step) - 2.0f * radius < 1.0f) {
@@ -499,7 +502,7 @@ inline bool planNext(CellExplorerT<N> &ce, const CellExplorerParams &p, const Mo
         }
         ce.frontTries = 0;
         ce.arcChain = 0; // standing still: no arcs behind
-        ce.arcTurn = arcsOn(ce, p) ? cornerAfter(ce, p, ce.map.heading) : 0;
+        ce.arcTurn = arcsOn(ce, p) ? cornerAfter(ce, ce.map.heading) : 0;
         ce.arcPending = ce.arcTurn != 0;
         if (ce.arcPending) {
             stepCellBeginToArc(ce.step, p.step, fb, gridHeading(ce.h0, ce.map.heading));
@@ -507,11 +510,7 @@ inline bool planNext(CellExplorerT<N> &ce, const CellExplorerParams &p, const Mo
             stepCellBegin(ce.step, p.step, fb, gridHeading(ce.h0, ce.map.heading));
         }
         ce.step.openAhead = ce.targetMode || openOnApproach || maze::explorerAheadVisited(ce.map);
-        ce.entered = false;
-        ce.advanced = 0;
-        ce.decided = false;
-        ce.resumeNext = false;
-        ce.crept = false;
+        resetMove(ce);
         ce.phase = ExplorePhase::Step;
         return false;
     }
@@ -561,7 +560,7 @@ template <uint8_t N> inline bool onWallsReady(CellExplorerT<N> &ce, const CellEx
                        : maze::explorerPlan(ce.map, next, p.keepOutOfStart) && ce.frontHeard);
     if (straightOn && next == ce.map.heading) {
         ce.arcChain = 0; // a full tile straight on
-        ce.arcTurn = arcsOn(ce, p) ? cornerAfter(ce, p, ce.map.heading) : 0;
+        ce.arcTurn = arcsOn(ce, p) ? cornerAfter(ce, ce.map.heading) : 0;
         if (ce.arcTurn != 0 &&
             stepCellCanBrakeToArc(ce.step, p.step,
                                   ce.step.straight.targetMm - ce.step.straight.refMm +

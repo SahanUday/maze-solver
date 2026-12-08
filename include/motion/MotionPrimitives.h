@@ -1,11 +1,12 @@
 // ============================================================================
-//  motion/MotionPrimitives.h  --  Straight and Turn moves. No hardware, no Arduino.h -
+//  motion/MotionPrimitives.h  --  Straight, Turn and Arc moves. No hardware, no Arduino.h -
 //  testable under env:native.
 //
 //  begin, then step once per tick: step writes the MotionTarget for MotionControl and
 //  returns a MoveStatus. Never touches the motors.
 //    Straight   a distance along a held heading
 //    Turn       an in-place pivot to an absolute heading
+//    Arc        a corner as a circular arc, without stopping
 //  docs/architecture/modules/motion_primitives.md
 // ============================================================================
 
@@ -283,12 +284,10 @@ struct Arc {
     float radiusMm = 1.0f;
     float startHeadingDeg = 0.0f; // the heading it begins on (the grid's, not the measured one)
     float sweepDeg = 0.0f;        // signed, CCW positive: +90 a left, -90 a right
-    bool fresh = false;
     ProgressWatch watch;
 };
 
 constexpr float ARC_RAD_TO_DEG = 57.29578f;
-constexpr float ARC_HALF_PI = 1.5707964f;
 // An arc whose measured heading is this far from its reference is not going round: a robot held by
 // a wall turns its wheels on and the odometer says the arc is round. In the host (an ideal gyro)
 // the largest error in an arc of 57 clean fast runs was 8 degrees; the robot's is not measured.
@@ -309,7 +308,6 @@ inline void arcBegin(Arc &a, float entryMm, float refMm, float refSpeedMmS, floa
     a.refSpeedMmS = refSpeedMmS;
     a.speedMmS = speedMmS;
     a.startHeadingDeg = startHeadingDeg;
-    a.fresh = false;
     progressBegin(a.watch, a.targetMm - entryMm);
 }
 
@@ -339,8 +337,7 @@ inline MoveStatus arcStep(Arc &a, const PlanParams &plan, const MotionFeedback &
         (over || done <= 0.0f) ? 0.0f : sweepSign * a.refSpeedMmS / a.radiusMm * ARC_RAD_TO_DEG;
     out.pivot = false;
     out.rolling = true;
-    out.newMove = a.fresh;
-    a.fresh = false;
+    out.newMove = false; // the reference carries on from the move into the arc
 
     // The odometer counts wheels turning, and a robot held by a wall turns them on: its heading,
     // from the gyro, is what says the arc is going round.

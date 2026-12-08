@@ -397,9 +397,8 @@ static void test_a_held_reference_starts_again_from_the_robot_after_a_search()
     TEST_ASSERT_FLOAT_WITHIN(5.0f, 400.0f, t.distRefMm);
 }
 
-// With a slowdown the speed falls with the line error to the share given at the error given, and
-// the floor after the line is read at its own speed, not the line's.
-static void test_a_bend_slows_the_line_and_the_floor_has_its_own_speed()
+// With a slowdown the speed falls with the line error to the share given at the error given.
+static void test_a_bend_slows_the_line()
 {
     LineParams p = params();
     p.accelMmS2 = 1e6f;
@@ -414,23 +413,6 @@ static void test_a_bend_slows_the_line_and_the_floor_has_its_own_speed()
     TEST_ASSERT_FLOAT_WITHIN(1.0f, 200.0f, t.speedRefMmS);
     lineFollowStep(lf, p, fb, onLine(20.0f), 0, DT, t);
     TEST_ASSERT_FLOAT_WITHIN(1.0f, 100.0f, t.speedRefMmS);
-
-    p.floorBlackMm = 12.0f;
-    p.floorLongMm = 60.0f;
-    p.floorSpeedMmS = 130.0f;
-    LineFollow lo;
-    lineFollowBegin(lo, fb, true);
-    lineFollowStep(lo, p, fb, onLine(0.0f), 0, DT, t);
-    for (int i = 0; i < 400 && t.speedRefMmS > 0.0f; ++i) {
-        fb.distMm += 2.0f;
-        lineFollowStep(lo, p, fb, allBlack(), 0, DT, t);
-        if (lo.mode == LineFollow::Mode::OnFloor) {
-            break;
-        }
-    }
-    TEST_ASSERT_EQUAL(static_cast<int>(LineFollow::Mode::OnFloor), static_cast<int>(lo.mode));
-    lineFollowStep(lo, p, fb, allBlack(), 0, DT, t);
-    TEST_ASSERT_FLOAT_WITHIN(1.0f, 130.0f, t.speedRefMmS);
 }
 
 int main()
@@ -455,7 +437,7 @@ int main()
     RUN_TEST(test_the_reference_position_is_the_odometer_unless_the_speed_is_held);
     RUN_TEST(test_a_held_speed_goes_on_at_the_reference_speed_while_the_robot_keeps_up);
     RUN_TEST(test_a_held_reference_starts_again_from_the_robot_after_a_search);
-    RUN_TEST(test_a_bend_slows_the_line_and_the_floor_has_its_own_speed);
+    RUN_TEST(test_a_bend_slows_the_line);
     RUN_TEST(test_with_no_floor_rule_black_is_never_the_end);
     return UNITY_END();
 }

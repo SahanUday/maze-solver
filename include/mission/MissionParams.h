@@ -98,7 +98,6 @@ inline MissionParams missionParams()
     l.steerMaxDeg = LINE_STEER_MAX_DEG;
     l.speedMmS = LINE_SPEED_MM_S;
     l.accelMmS2 = LINE_ACCEL_MM_S2;
-    l.floorSpeedMmS = LINE_SPEED_MM_S;
     l.slowdownErrMm = LINE_SLOWDOWN_ERR_MM;
     l.slowdownPct = LINE_SLOWDOWN_PCT;
     l.searchRateDps = LINE_SEARCH_RATE_DPS;

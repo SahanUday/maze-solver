@@ -3,11 +3,18 @@
 //  world, for settings of its straights and of its corners taken as arcs. A PC program: it is not
 //  part of the firmware or of `pio test`.
 //
-//    U=.pio/libdeps/native_san/Unity/src      (any copy of Unity: `pio test -e native` fetches one)
-//    g++ -std=gnu++17 -O2 -I include -I lib/maze -I $U -o /tmp/arc_sweep
-//    tools/arc_sweep/arc_sweep.cpp $U/unity.c /tmp/arc_sweep                  the built-in grid, 12
-//    mazes /tmp/arc_sweep 20 grid          the grid on 20 mazes /tmp/arc_sweep 12 one 1 300 600 250
-//    0 1      one setting: arcs cruise accel arcSpeed radius chain
+//  Build and run (any copy of Unity does; `pio test -e native` fetches one):
+//
+//    U=.pio/libdeps/native/Unity/src; F=tools/arc_sweep/arc_sweep.cpp
+//    g++ -std=gnu++17 -O2 -Iinclude -Ilib/maze -I$U $F $U/unity.c -o /tmp/arc_sweep
+//
+//    /tmp/arc_sweep                      the built-in grid of settings, 12 mazes
+//    /tmp/arc_sweep 20 grid              the grid on 20 mazes
+//    /tmp/arc_sweep 12 one 1 350 600 175 100 8
+//                                        one setting: arcs cruise accel arcSpeed radius chain
+//    /tmp/arc_sweep 30 course            the whole course, on 30 pairs of mazes
+//
+//  ARC_FIRST=n starts the mazes at seed n (default 1; not for `course`).
 //
 //  Each maze is explored once, at the explore's settings, the way the first trial leaves it; then
 //  every setting drives that map as the fast run does, from the entry tile to the finish tile. A
@@ -41,7 +48,7 @@ struct Setting {
     float arcSpeed = 250.0f;
     float radius = 0.0f;
     int chain = 1;
-    bool lineHold = true; // the distance loop holds the line speed (the fast run's default)
+    bool lineHold = KEPT_FAST_LINE_HOLD_SPEED; // the distance loop holds the line speed
 };
 
 struct Maze {
@@ -63,27 +70,7 @@ struct Outcome {
 extern "C" void setUp(void) {}
 extern "C" void tearDown(void) {}
 
-// What the robot's pose was at the start and the end of each arc, against the corner tile's
-// centreline (mm, deg): along (distance short of / past the centre), lateral, and heading.
-struct Spread {
-    int n = 0;
-    float sum = 0.0f;
-    float sumAbs = 0.0f;
-    float maxAbs = 0.0f;
-    void add(float v)
-    {
-        ++n;
-        sum += v;
-        sumAbs += v < 0.0f ? -v : v;
-        maxAbs = (v < 0.0f ? -v : v) > maxAbs ? (v < 0.0f ? -v : v) : maxAbs;
-    }
-};
-static Spread g_inAlong, g_inLat, g_inHead, g_outAlong, g_outLat, g_outHead;
-static bool g_stats = false;
-static int g_trace = 0; // ARC_TRACE=n: print the explorer every n ticks (the first maze's runs)
-
 static uint32_t *g_partTicks = nullptr; // ticks spent in each Part, when set
-static bool g_contactShown = false;
 static MissionManager g_explored[MAX_MAZES];
 static MissionManager g_kept;
 static Maze g_mazes[MAX_MAZES];
@@ -102,37 +89,9 @@ static void arena(World &w, const Maze &m)
     world::startOnEntryTile(w);
 }
 
-// The corner tile of the arc the robot is at the start of (the one `reach` mm ahead along its
-// heading) or has just left (`reach` behind): the pose against that tile's centre and axes.
-static void notePose(const World &w, float reach, Spread &along, Spread &lat, Spread &head)
-{
-    const float yaw = static_cast<float>(w.plant.yawDeg);
-    const float c = cosf(yaw * 0.01745329f);
-    const float sn = sinf(yaw * 0.01745329f);
-    const float px = static_cast<float>(w.plant.x) + reach * c;
-    const float py = static_cast<float>(w.plant.y) + reach * sn;
-    const int i = w.arena.colOf(px);
-    const int j = w.arena.rowOf(py);
-    const float dx = w.arena.cx(i) - static_cast<float>(w.plant.x);
-    const float dy = w.arena.cy(j) - static_cast<float>(w.plant.y);
-    float nearest = yaw / 90.0f;
-    nearest =
-        static_cast<float>(static_cast<int>(nearest + (nearest >= 0.0f ? 0.5f : -0.5f))) * 90.0f;
-    // along: how far the centre is ahead of the axle; lateral: left of the heading is positive.
-    if (g_trace) {
-        printf("  pose reach %d: along %d lateral %d heading %d tile (%d,%d)\n",
-               static_cast<int>(reach), static_cast<int>(dx * c + dy * sn),
-               static_cast<int>(-dx * sn + dy * c), static_cast<int>(yaw - nearest), i, j);
-    }
-    along.add(dx * c + dy * sn);
-    lat.add(-dx * sn + dy * c);
-    head.add(yaw - nearest);
-}
-
 static Outcome run(World &w, MissionManager &ms, const MissionParams &p, uint32_t maxTicks)
 {
     Outcome o;
-    ExplorePhase was = ExplorePhase::Sense;
     for (; o.ticks < maxTicks; ++o.ticks) {
         if (g_partTicks != nullptr) {
             ++g_partTicks[static_cast<int>(ms.part)];
@@ -143,45 +102,6 @@ static Outcome run(World &w, MissionManager &ms, const MissionParams &p, uint32_
             headingSet(w.heading, w.heading.deg - fix);
         }
         w.drive(cmd);
-        if (g_stats && &ms == &g_kept) {
-            const ExplorePhase now = ms.exploreB.phase;
-            if (now == ExplorePhase::Arc && was != ExplorePhase::Arc) {
-                notePose(w, 0.5f * 260.0f, g_inAlong, g_inLat, g_inHead);
-            }
-            if (was == ExplorePhase::Arc && now != ExplorePhase::Arc) {
-                notePose(w, -0.5f * 260.0f, g_outAlong, g_outLat, g_outHead);
-            }
-            was = now;
-        }
-        if (g_trace && w.plant.contactMs > 0 && !g_contactShown) {
-            g_contactShown = true;
-            const CellExplorerB &ce = ms.exploreB;
-            printf("CONTACT tile (%d,%d) centre (%d,%d) pending %d turn %d\n", w.cellI(), w.cellJ(),
-                   static_cast<int>(w.arena.cx(w.cellI())), static_cast<int>(w.arena.cy(w.cellJ())),
-                   ce.arcPending ? 1 : 0, static_cast<int>(ce.arcTurn));
-            printf("CONTACT t %u phase %d pos %d heading %d x %d y %d yaw %d point %d arcs %d\n",
-                   static_cast<unsigned>(o.ticks), static_cast<int>(ce.phase),
-                   static_cast<int>(ce.map.pos), static_cast<int>(ce.map.heading),
-                   static_cast<int>(w.plant.x), static_cast<int>(w.plant.y),
-                   static_cast<int>(w.plant.yawDeg), w.plant.contactPoint, ce.arcs);
-        }
-        if (g_trace && o.ticks % static_cast<uint32_t>(g_trace) == 0) {
-            const CellExplorerB &ce = ms.exploreB;
-            printf("t %5u ph %d pos %3d hd %d | x %5d y %5d yaw %4d v %4d %4d | pend %d chain %d | "
-                   "arc ref %d tgt %d hdgRef %d sweep %d start %d | st tgt %d ref %d anchor %d %d "
-                   "wall %d front %d edges %d\n",
-                   static_cast<unsigned>(o.ticks), static_cast<int>(ce.phase),
-                   static_cast<int>(ce.map.pos), static_cast<int>(ce.map.heading),
-                   static_cast<int>(w.plant.x), static_cast<int>(w.plant.y),
-                   static_cast<int>(w.plant.yawDeg), static_cast<int>(w.plant.v[0]),
-                   static_cast<int>(w.plant.v[1]), ce.arcPending ? 1 : 0, ce.arcChain,
-                   static_cast<int>(ce.arc.refMm), static_cast<int>(ce.arc.targetMm),
-                   static_cast<int>(ce.arc.startHeadingDeg), static_cast<int>(ce.arc.sweepDeg),
-                   static_cast<int>(ce.arc.startMm), static_cast<int>(ce.step.straight.targetMm),
-                   static_cast<int>(ce.step.straight.refMm), static_cast<int>(ce.step.anchorMm),
-                   ce.step.haveAnchor ? 1 : 0, static_cast<int>(ce.step.wallMm),
-                   static_cast<int>(ce.step.lastFrontMm), static_cast<int>(ce.step.boundaries));
-        }
         if (ms.phase == MissionPhase::Done || ms.phase == MissionPhase::Fault) {
             break;
         }
@@ -212,16 +132,7 @@ static MissionParams fastParams(const Setting &s)
     p.step.plan.accelMmS2 = s.accel;
     p.step.sampleLeadMm = WALL_SAMPLE_LEAD_MM;
     keptLeadFit(p);
-    if (getenv("ARC_LEAD")) { // a lead set by hand, to see what the braking-distance lead costs
-        p.step.sampleLeadMm = static_cast<float>(atoi(getenv("ARC_LEAD")));
-    }
     p.line.holdSpeed = s.lineHold;
-    if (getenv("ARC_LINE_SPEED")) { // the line's straight speed, and the share kept in a bend
-        p.line.speedMmS = static_cast<float>(atoi(getenv("ARC_LINE_SPEED")));
-    }
-    if (getenv("ARC_LINE_SLOW_PCT")) {
-        p.line.slowdownPct = static_cast<uint8_t>(atoi(getenv("ARC_LINE_SLOW_PCT")));
-    }
     p.step.arc.on = s.arcs;
     p.step.arc.speedMmS = s.arcSpeed;
     p.step.arc.radiusMm = s.radius;
@@ -244,14 +155,7 @@ static Outcome fastRun(const MissionManager &explored, const Maze &m, const Sett
     ms.sectionB.finish = explored.sectionB.finish;
     ms.sectionB.finishKnown = true;
     ms.sectionB.proved = explored.sectionB.proved;
-    const char *tr = getenv("ARC_TRACE");
-    g_trace = tr != nullptr && m.seed == static_cast<uint32_t>(
-                                             atoi(getenv("ARC_SEED") ? getenv("ARC_SEED") : "1"))
-                  ? atoi(tr)
-                  : 0;
     Outcome o = run(w, ms, fastParams(s), RUN_TICKS);
-    g_trace = 0;
-    g_contactShown = false;
     const bool onFinish = w.cellI() == fi && w.cellJ() == fj && w.offsetFromTileMm(fi, fj) < 40.0f;
     o.touched = w.plant.contactMs > 0 || w.metrics.minNoseMm < model::NOSE_MM - 1.0f;
     o.finished = o.finished && onFinish;
@@ -383,6 +287,9 @@ static Course courseRun(const MissionManager &exA, const MissionManager &exB, co
         MissionManager &ms = g_kept;
         begin(ms);
         ms.explore.map = exA.explore.map;
+        ms.explore.map.pos = StoreMapA::kStart;
+        ms.explore.map.heading = maze::Dir::North;
+        ms.exploreB.map = exB.exploreB.map; // a kept run needs both maps
         StoredMarker marker;
         marker.known = true;
         marker.tile = exA.marker.tile;
@@ -390,6 +297,7 @@ static Course courseRun(const MissionManager &exA, const MissionManager &exB, co
         marker.exit = static_cast<uint8_t>(exA.marker.exitDir);
         StoredRun r;
         r.finishKnown = true;
+        r.finish = exB.sectionB.finish;
         if (!keptRunAdopt(ms, marker, r)) {
             return c;
         }
@@ -462,22 +370,20 @@ static int courseMain(int want)
     }
     printf("%d courses explored (%d skipped: the exploring did not finish)\n", n, skipped);
 
-    Setting before; // the fast run as it was: 250 mm/s, every corner a stop and a pivot
-    before.lineHold = false;
-    Setting arcs; // arcs and the faster straights, the line on its feedforward alone
+    const Setting pivots; // 250 mm/s, every corner a stop and a pivot
+    Setting arcs;         // arcs and the faster straights, as the fast run is set
     arcs.arcs = true;
     arcs.cruise = 350.0f;
     arcs.accel = 600.0f;
     arcs.arcSpeed = 175.0f;
     arcs.radius = 100.0f;
     arcs.chain = 8;
-    arcs.lineHold = false;
-    Setting now = arcs; // and the line's speed held by the distance loop
-    now.lineHold = true;
-    const Setting *settings[3] = {&before, &arcs, &now};
-    const char *names[3] = {"fast run before (250 mm/s, stop and pivot, line open loop)",
+    Setting held = arcs; // and the line's speed held by the distance loop
+    held.lineHold = true;
+    const Setting *settings[3] = {&pivots, &arcs, &held};
+    const char *names[3] = {"250 mm/s, stop and pivot, line open loop",
                             "arcs (350 straights, 175 arcs, r 100), line open loop",
-                            "arcs, and the line speed held (the fast run's default)"};
+                            "arcs, and the line speed held"};
     for (int k = 0; k < 3; ++k) {
         long a = 0, aLine = 0, bLine = 0, bEntry = 0, b = 0, total = 0, worst = 0;
         int ok = 0, touched = 0, arcs = 0, pivots = 0;
@@ -538,7 +444,6 @@ int main(int argc, char **argv)
         settings = addGrid();
     }
 
-    g_stats = getenv("ARC_STATS") != nullptr;
     int mazes = 0;
     const uint32_t first =
         getenv("ARC_FIRST") ? static_cast<uint32_t>(atoi(getenv("ARC_FIRST"))) : 1;
@@ -566,20 +471,6 @@ int main(int argc, char **argv)
             }
         }
         report(g_settings[k], mazes, res);
-    }
-    if (g_stats) {
-        const struct {
-            const char *name;
-            const Spread *sp;
-        } rows[] = {{"entry along", &g_inAlong},  {"entry lateral", &g_inLat},
-                    {"entry heading", &g_inHead}, {"exit  along", &g_outAlong},
-                    {"exit  lateral", &g_outLat}, {"exit  heading", &g_outHead}};
-        for (const auto &r : rows) {
-            const int n = r.sp->n;
-            printf("%-14s n %3d mean %4d mm  mean|.| %4d  max|.| %4d\n", r.name, n,
-                   n ? static_cast<int>(r.sp->sum / n) : 0,
-                   n ? static_cast<int>(r.sp->sumAbs / n) : 0, static_cast<int>(r.sp->maxAbs));
-        }
     }
     return 0;
 }
