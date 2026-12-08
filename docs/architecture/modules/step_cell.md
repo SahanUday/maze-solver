@@ -97,7 +97,11 @@ A measured error over `snapMaxDeg` is not taken as the gyro's.
 short of a corner tile's centre at the arc's speed (`arcApproach`), or runs the leg out of an arc. On an
 arc approach the wall ahead moves the end either way from the first steady echo (a stop acts only once it is
 within braking distance), and a side edge seen before the walls are sampled retargets to the entry rather
-than the centre.
+than the centre. Only the corner tile's own wall places the entry (`arcWallAhead`, which the explorer
+clears where the kept map has that corner open ahead: the wall seen is then a tile or more beyond it), and
+only within half a tile of the planned entry in all (`plannedMm`): the smoothed wall position, creeping out to
+a farther wall, would otherwise pass a bound on each step and carry the arc a tile on, as it did on the
+robot on 2026-12-08.
 `stepCellCanBrakeToArc` says whether a corner found late can still be rolled into.
 
 ### Reversing

@@ -373,6 +373,19 @@ template <uint8_t N> inline int8_t cornerAfter(const CellExplorerT<N> &ce, maze:
     return next == maze::turnRight(heading) ? -1 : 0;
 }
 
+// Whether the map lets the front wall place the entry of an arc at the tile ahead: that corner tile
+// has a wall straight on, or the edge is not known. An edge checked and open (a junction) does
+// not: the wall the sensor sees is beyond the corner.
+template <uint8_t N> inline bool cornerWallAhead(const CellExplorerT<N> &ce)
+{
+    typename maze::ExplorerT<N>::Index ahead = 0;
+    if (!maze::ExplorerT<N>::neighbour(ce.map.pos, ce.map.heading, ahead)) {
+        return true;
+    }
+    const uint8_t c = ce.map.cell[ahead];
+    return (c & maze::wallBit(ce.map.heading)) != 0 || (c & maze::checkedBit(ce.map.heading)) == 0;
+}
+
 // Begin the arc, at `entryMm` on the odometer, from the reference the move in left running
 // (`refMm`, `refSpeedMmS`).
 template <uint8_t N>
@@ -427,6 +440,7 @@ inline bool finishArc(CellExplorerT<N> &ce, const CellExplorerParams &p, const M
     }
     stepCellBeginAfterArc(ce.step, p.step, fb, ce.arc.targetMm, ce.arc.refMm, ce.arc.refSpeedMmS,
                           gridHeading(ce.h0, ce.map.heading), radius, toArc);
+    ce.step.arcWallAhead = !toArc || cornerWallAhead(ce);
     ce.step.openAhead = true;
     ce.arcPending = toArc;
     ce.phase = ExplorePhase::Step;
@@ -506,6 +520,7 @@ inline bool planNext(CellExplorerT<N> &ce, const CellExplorerParams &p, const Mo
         ce.arcPending = ce.arcTurn != 0;
         if (ce.arcPending) {
             stepCellBeginToArc(ce.step, p.step, fb, gridHeading(ce.h0, ce.map.heading));
+            ce.step.arcWallAhead = cornerWallAhead(ce);
         } else {
             stepCellBegin(ce.step, p.step, fb, gridHeading(ce.h0, ce.map.heading));
         }
@@ -567,6 +582,7 @@ template <uint8_t N> inline bool onWallsReady(CellExplorerT<N> &ce, const CellEx
                                       stepCellPitch(ce.step, p.step) -
                                       stepCellArcRadius(ce.step, p.step))) {
             stepCellContinueToArc(ce.step, p.step); // the next tile is straight on, then an arc
+            ce.step.arcWallAhead = cornerWallAhead(ce);
             ce.arcPending = true;
         } else {
             ce.arcTurn = 0;

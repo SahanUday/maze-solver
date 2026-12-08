@@ -33,6 +33,9 @@ no battery sag and no measured yaw feedforward, and its motors reach any speed t
   braking distance: odometry alone left the entry 20-40 mm out on long straights, and an error in the
   entry is the same error sideways at the exit. A side edge seen before the walls are sampled retargets the
   entry too; at the fast run's 110 mm lead none is, the corner tile's boundary coming after the sampling.
+  Only where the kept map has a wall straight on in the corner tile, and only within half a tile of the
+  planned entry in all: at a corner open ahead the wall seen is a tile beyond, and on the robot the
+  smoothed wall position crept out to it a step at a time and the arc came a tile late.
 - **Rolling yaw feedforward** (`FEEDFORWARD_PWM_PER_DPS_ROLLING`, from the wheel feedforward and half the
   track, 1.71 against the pivot's 1.3), used when `MotionTarget::rolling` is set, by arcs only. With the
   pivot's gain the heading lagged and 4 of 6 mazes ended in a wall; with it, 11 of 12 were clean before the

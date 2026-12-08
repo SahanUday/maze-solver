@@ -130,6 +130,10 @@ struct StepCell {
     // centre) and arrives at the arc's speed, not at rest. A wall ahead, or a side edge seen before
     // the walls are sampled, moves the entry.
     bool arcApproach = false;
+    // The corner tile of that arc has a wall straight on: the wall the front sensor sees is the
+    // corner's own, and places the entry. False when the corner is open ahead (a junction): the
+    // wall seen is a tile or more beyond it, and would put the arc that much late.
+    bool arcWallAhead = true;
 };
 
 // The tile size the step plans with: the learned one, or the expected one before any.
@@ -181,6 +185,7 @@ inline void begin(StepCell &sc, const StepCellParams &p, const MotionFeedback &f
     sideEdgeReset(sc.edges[1]);
     sc.haveBoundary = false;
     sc.arcApproach = false;
+    sc.arcWallAhead = true;
 }
 
 } // namespace step_detail
@@ -431,8 +436,12 @@ inline bool frontLogic(StepCell &sc, const StepCellParams &p, const MotionFeedba
     const float shift = sc.anchorMm - shortOf - sc.straight.targetMm;
     if (inside && sc.arcApproach) {
         // The arc's entry is where the wall says, either way: its tile is not to be stopped short
-        // of.
-        if (shift > -believed && shift < believed) {
+        // of. Only the corner's own wall says it, and only within half a tile of the planned entry
+        // in all: measured against the target, a smoothed anchor creeping out to a farther wall
+        // (seen past an open corner) passes the bound a step at a time and carries the arc a tile
+        // on.
+        const float fromPlan = sc.anchorMm - shortOf - sc.plannedMm;
+        if (sc.arcWallAhead && fromPlan > -believed && fromPlan < believed) {
             straightRetarget(sc.straight, sc.anchorMm - shortOf, vEnd, p.plan.accelMmS2);
         }
     } else if (inside && shift < 0.0f) {
