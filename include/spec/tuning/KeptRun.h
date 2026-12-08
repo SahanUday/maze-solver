@@ -40,9 +40,9 @@ constexpr float KEPT_FAST_SAMPLE_LEAD_MAX_MM = 110.0f;
 constexpr float KEPT_WALL_KP = 0.3f;
 
 // ---- Fast run: the wheels' feedforward --------------------------- [MEASURED] --
-// The fast run's maze moves (not the line, which keeps the explore's controller) drive with these in
-// place of tuning/Motion.h's. On the robot, 2026-12-08, battery full, closed-loop straights in the
-// maze held at speed (bench `s`), the duty each wheel ran on:
+// The fast run's maze moves (not the line, which keeps the explore's controller) drive with these
+// in place of tuning/Motion.h's. On the robot, 2026-12-08, battery full, closed-loop straights in
+// the maze held at speed (bench `s`), the duty each wheel ran on:
 //     speed mm/s   147  244  340  447
 //     left duty    169  243  324  409    = 51 + 0.80 x speed
 //     right duty   192  244  342  419    2-6% above the left from 250 up, 14% at 147
@@ -70,8 +70,10 @@ constexpr float KEPT_FAST_FF_PWM_PER_DPS_ROLLING =
 // docs/architecture/decisions/0039-corners-as-arcs-in-the-fast-run.md
 constexpr bool KEPT_FAST_ARCS = true;
 constexpr float KEPT_FAST_ARC_SPEED_MM_S = 175.0f; // through the corner; never above the cruise
-constexpr float KEPT_FAST_ARC_RADIUS_MM = 100.0f;  // 0 = half the tile pitch
-constexpr uint8_t KEPT_FAST_ARC_CHAIN_MAX = 8;     // corners in a row taken as arcs
+// 130 mm, half the tile: the robot's 186 mm leave about 30 mm each side in the corridor at any
+// radius, and the larger one turns slower for the same speed (run on the robot, 2026-12-08).
+constexpr float KEPT_FAST_ARC_RADIUS_MM = 130.0f; // 0 = half the tile pitch
+constexpr uint8_t KEPT_FAST_ARC_CHAIN_MAX = 8;    // corners in a row taken as arcs
 static_assert(KEPT_FAST_ARC_SPEED_MM_S <= KEPT_FAST_SPEED_MM_S,
               "an arc is taken no faster than the straights");
 

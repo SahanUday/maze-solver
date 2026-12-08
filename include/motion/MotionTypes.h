@@ -12,8 +12,9 @@ struct MotionTarget {
     float speedRefMmS = 0.0f;
     float headingRefDeg = 0.0f;
     float yawRateRefDps = 0.0f;
-    bool pivot = false;   // turning in place: heading integral is kiTurn, else kiHold
-    bool newMove = false; // first tick of a move: the controller starts from zero integrals
+    bool pivot = false;      // turning in place: heading integral is kiTurn, else kiHold
+    bool newMove = false;    // first tick of a move: the controller starts from zero integrals
+    bool unwindTurn = false; // drop the heading integral once the error changes side
     bool rolling = false; // the yaw rate is a turn made while rolling (an arc): its own feedforward
 };
 

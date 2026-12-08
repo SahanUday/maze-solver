@@ -857,6 +857,13 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                 ce.fault = MissionFault::StuckStep;
                 return ExploreStatus::Fault;
             }
+            // The robot runs ahead of its profile (on the robot, 2026-12-08, by 15-25 mm at the end
+            // of a straight): into the arc where the robot reaches its entry, not where the profile
+            // does, or the arc starts late, with its heading already behind, and swings wide.
+            if (st == MoveStatus::Running && ce.arcPending &&
+                fb.distMm >= ce.step.straight.targetMm) {
+                st = MoveStatus::Done;
+            }
             if (st == MoveStatus::Done && ce.arcPending) {
                 // At the arc's entry, rolling: carry on into it. A move cut short (a wall inside
                 // the stop distance) is no entry: it stopped, and the stop is handled below.

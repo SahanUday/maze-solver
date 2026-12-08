@@ -338,6 +338,8 @@ inline MoveStatus arcStep(Arc &a, const PlanParams &plan, const MotionFeedback &
     out.pivot = false;
     out.rolling = true;
     out.newMove = false; // the reference carries on from the move into the arc
+    // A heading integral built while the arc catches up holds it turning past its reference.
+    out.unwindTurn = true;
 
     // The odometer counts wheels turning, and a robot held by a wall turns them on: its heading,
     // from the gyro, is what says the arc is going round.

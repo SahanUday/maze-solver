@@ -40,8 +40,8 @@ no battery sag and no measured yaw feedforward, and its motors reach any speed t
 - **Straight speed, acceleration, arc speed and radius are settings** (`KEPT_FAST_ARC_*`,
   `KEPT_FAST_SPEED_MM_S`, `KEPT_FAST_ACCEL_MM_S2`; `keptLeadFit` after changing them) and are swept by
   `tools/arc_sweep/` on kept Section B maps in the host world.
-- **The fast run's defaults are arcs on**: 350 mm/s straights at 600 mm/s^2, arcs at 175 mm/s on a 100 mm
-  radius, up to 8 in a row (`KEPT_FAST_*`). The quicker 250 mm/s arc (462 mm/s at the outer wheel, against
+- **The fast run's defaults are arcs on**: 350 mm/s straights at 600 mm/s^2, arcs at 175 mm/s on a 130 mm
+  radius (100 mm in the host sweep below; half the tile on the robot), up to 8 in a row (`KEPT_FAST_*`). The quicker 250 mm/s arc (462 mm/s at the outer wheel, against
   323) is left for after the robot's first arcs.
   The safe run and the exploring run have no arcs. If the robot will not keep to them, turn them off with
   `KEPT_FAST_ARCS` and the fast run is the stop-and-pivot run again.
@@ -79,7 +79,10 @@ default is clean in 59 of 60, mean 35.9 s.
   the heading rule ends the run. A stop for one ahead was tried and taken back out: on the robot a stray
   echo off a wall's end, nearer than the corner, is common at an arc's exit, and would stop a run whose map
   is right.
-- The `MotionTarget` and `MotionControlParams` each grow a field; `CellExplorer` grows an `Arc`
+- **An arc starts where the robot reaches its entry**, not where its profile does: on the robot the wheels
+  ran 15-25 mm ahead of the profile at the end of a straight, and the arc began late. Its heading integral
+  is dropped once the error changes side (`MotionTarget::unwindTurn`, as a pivot's is).
+- The `MotionTarget` grows two fields and `MotionControlParams` one; `CellExplorer` grows an `Arc`
   (two explorers per mission).
 - Nothing about the exploring runs or the safe run changes (arcs need a frozen map).
 
