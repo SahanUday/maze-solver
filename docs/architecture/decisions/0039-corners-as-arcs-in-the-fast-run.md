@@ -33,8 +33,6 @@ no battery sag and no measured yaw feedforward, and its motors reach any speed t
   braking distance: odometry alone left the entry 20-40 mm out on long straights, and an error in the
   entry is the same error sideways at the exit. A side edge seen before the walls are sampled retargets the
   entry too; at the fast run's 110 mm lead none is, the corner tile's boundary coming after the sampling.
-- **A wall the map does not have, ahead on an arc approach, stops the move**: half a tile or more short of
-  the arc's tile and within a stop's distance, the move ends on the centre before it and takes no arc.
 - **Rolling yaw feedforward** (`FEEDFORWARD_PWM_PER_DPS_ROLLING`, from the wheel feedforward and half the
   track, 1.71 against the pivot's 1.3), used when `MotionTarget::rolling` is set, by arcs only. With the
   pivot's gain the heading lagged and 4 of 6 mazes ended in a wall; with it, 11 of 12 were clean before the
@@ -77,10 +75,10 @@ default is clean in 59 of 60, mean 35.9 s.
   behind its reference is `Stuck`. A straight does not have the same check yet: its odometer also runs on
   while the wheels turn against a wall, so a fast run held in a straight can reach the finish tile by
   odometry. Known limit; the next change.
-- Known limit: the stop for a wall the map lacks does not cover two cases, and the robot touches the wall
-  before the heading rule ends the run. One is a wall across the arc's way out, which the front sensor never
-  faces. The other is a wall ahead of an arc that follows another with no full tile between: the approach
-  is too short to stop in (in the host every such case touched).
+- Known limit: an arc approach does not stop for a wall the kept map lacks; the robot touches it before
+  the heading rule ends the run. A stop for one ahead was tried and taken back out: on the robot a stray
+  echo off a wall's end, nearer than the corner, is common at an arc's exit, and would stop a run whose map
+  is right.
 - The `MotionTarget` and `MotionControlParams` each grow a field; `CellExplorer` grows an `Arc`
   (two explorers per mission).
 - Nothing about the exploring runs or the safe run changes (arcs need a frozen map).

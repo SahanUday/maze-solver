@@ -128,7 +128,7 @@ struct StepCell {
     uint16_t boundaries = 0; // since the explorer began
     // The move ends at the entry of an arc (a corner tile's centreline, `arc.radiusMm` before its
     // centre) and arrives at the arc's speed, not at rest. A wall ahead, or a side edge seen before
-    // the walls are sampled, moves the entry. A wall nearer than that tile stops the move instead.
+    // the walls are sampled, moves the entry.
     bool arcApproach = false;
 };
 
@@ -429,16 +429,7 @@ inline bool frontLogic(StepCell &sc, const StepCellParams &p, const MotionFeedba
         sc.haveAnchor = true;
     }
     const float shift = sc.anchorMm - shortOf - sc.straight.targetMm;
-    // A wall half a tile or more short of the arc's tile is one the map does not have: once it is
-    // within a stop's distance, the move stops on the centre before it and takes no arc.
-    const float stopMm = p.plan.accelMmS2 > 0.0f ? v * v / (2.0f * p.plan.accelMmS2) : 0.0f;
-    if (sc.arcApproach && shift <= -believed &&
-        sc.anchorMm <= fb.distMm + stopMm + v * p.echoMs * 0.001f) {
-        sc.blocked = true;
-        sc.arcApproach = false;
-        sc.plannedMm = sc.anchorMm; // a centre again: the cells are counted from it
-        straightRetarget(sc.straight, sc.anchorMm, 0.0f, p.plan.accelMmS2);
-    } else if (inside && sc.arcApproach) {
+    if (inside && sc.arcApproach) {
         // The arc's entry is where the wall says, either way: its tile is not to be stopped short
         // of.
         if (shift > -believed && shift < believed) {

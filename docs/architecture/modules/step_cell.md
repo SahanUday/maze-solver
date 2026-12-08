@@ -97,8 +97,7 @@ A measured error over `snapMaxDeg` is not taken as the gyro's.
 short of a corner tile's centre at the arc's speed (`arcApproach`), or runs the leg out of an arc. On an
 arc approach the wall ahead moves the end either way from the first steady echo (a stop acts only once it is
 within braking distance), and a side edge seen before the walls are sampled retargets to the entry rather
-than the centre. A wall half a tile or more short of the arc's tile is one the map does not have: within a
-stop's distance of it the move stops on the centre before it, `blocked`, and takes no arc.
+than the centre.
 `stepCellCanBrakeToArc` says whether a corner found late can still be rolled into.
 
 ### Reversing

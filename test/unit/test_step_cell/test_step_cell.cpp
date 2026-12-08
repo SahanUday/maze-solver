@@ -879,24 +879,6 @@ static void test_a_side_edge_moves_the_entry_of_an_arc()
     TEST_ASSERT_EQUAL_FLOAT(175.0f, r.sc.straight.vEndMmS);
 }
 
-// A wall across the mouth of the corner tile, where the map has none: the move stops on the centre
-// before it, on the way there from the tile before.
-static void test_a_wall_before_an_arc_stops_the_move_on_the_centre_before_it()
-{
-    Rig r;
-    r.p.arc = ArcParams{true, 175.0f, 100.0f, 8};
-    r.world.wallX = 250.0f + 125.0f;
-    r.begin();
-    for (int i = 0; i < 600 && !r.sc.wallsReady; ++i) {
-        r.tick();
-    }
-    stepCellContinueToArc(r.sc, r.p);
-    TEST_ASSERT_FLOAT_WITHIN(3.0f, 250.0f, runToStop(r));
-    TEST_ASSERT_TRUE(r.sc.blocked);
-    TEST_ASSERT_FALSE(r.sc.arcApproach);
-    TEST_ASSERT_EQUAL(1, stepCellCells(r.sc, r.p, r.sim.feedback()));
-}
-
 // Through three tiles of 270 mm the boundaries move each centre and teach the tile size, and the
 // cells are still counted three.
 static void test_boundaries_along_a_run_teach_the_tile_size()
@@ -939,7 +921,6 @@ int main()
 {
     UNITY_BEGIN();
     RUN_TEST(test_a_side_edge_moves_the_entry_of_an_arc);
-    RUN_TEST(test_a_wall_before_an_arc_stops_the_move_on_the_centre_before_it);
     RUN_TEST(test_a_reverse_is_as_long_as_the_tiles_driven);
     RUN_TEST(test_a_reverse_centres_between_the_walls_in_view);
     RUN_TEST(test_a_long_reverse_learns_the_heading_error);
