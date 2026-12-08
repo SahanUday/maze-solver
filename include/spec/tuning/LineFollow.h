@@ -19,17 +19,34 @@
 // worse (overshoot to +24 mm, the edge of the array), because a lower gain is less damped. Adding
 // D settles it: KP 0.3 + KD 0.15 reached zero in 90-140 mm and held +-5 mm (sd 2.5-3.3 mm) from
 // either side.
-constexpr float KP_LINE = 0.3f;
-constexpr float KD_LINE = 0.15f;
-constexpr float LINE_STEER_MAX_DEG = 15.0f;   // clamp on the heading offset the line may command
-constexpr uint8_t LINE_SLOWDOWN_PCT = 100;    // speed kept at the largest line error (0..100)
-constexpr float LINE_SLOWDOWN_ERR_MM = 20.0f; // line error at which that slowdown is reached
-// On the line the speed is set by feedforward alone (there is no distance error to push on), and
-// it comes out about 20% over the setting on the floor: 130 gave 120-215 mm/s, 170 gave 177-215.
-// 130 with no slowdown took 90-degree bends and an arc; 170 lost the line at the first 90-degree
-// bend. Below ~100 mm/s the wheels do not start. (PR #28, 2026-10-15)
-constexpr float LINE_SPEED_MM_S = 130.0f;  // cruise speed on the line
-constexpr float LINE_ACCEL_MM_S2 = 400.0f; // its acceleration
+// Raised to 0.9 / 0.3 on the competition arena (2026-12-08): with 0.3 / 0.15 the line was 12-16 mm
+// off the array's middle on average, and at speed the robot ran wide of the arc before the ramp.
+// docs/architecture/decisions/0041-run-the-line-at-450-mm-s-with-the-speed-held.md
+constexpr float KP_LINE = 0.9f;
+constexpr float KD_LINE = 0.3f;
+constexpr float LINE_STEER_MAX_DEG = 25.0f;    // clamp on the heading offset the line may command
+constexpr uint8_t LINE_SLOWDOWN_PCT = 43;      // speed kept at the largest line error (0..100)
+constexpr float LINE_SLOWDOWN_ERR_MM = 28.0f;  // line error at which that slowdown is reached
+constexpr float LINE_SLOWDOWN_FROM_MM = 20.0f; // full speed up to this error
+constexpr float LINE_CORNER_ERR_MM = 22.0f;    // a sharp corner from here
+// The speed is held on the odometer (LINE_HOLD_SPEED): by feedforward alone it came out at
+// 217-221 mm/s on average for a setting of 130 (2026-12-08). 450 carries the robot over the bump at
+// the foot of the ramp, where the front caster lifts the drive wheels off the floor: it stuck at
+// 200, 230 and 275 mm/s. Four runs of four at 450 reached Section B. Below ~100 mm/s the wheels do
+// not start.
+constexpr float LINE_SPEED_MM_S = 450.0f;  // cruise speed on the line
+constexpr float LINE_ACCEL_MM_S2 = 500.0f; // its acceleration
+// Off Section A's marker tile and on to the line (mission/MarkerExit.h): slow, whatever the line's
+// own speed; the follower builds up from here.
+constexpr float LINE_APPROACH_SPEED_MM_S = 130.0f;
+constexpr bool LINE_HOLD_SPEED = true;
+constexpr float LINE_HOLD_LAG_MM = 20.0f; // most the distance reference leads or trails
+// Over the bump at the foot of the ramp (<<TBD CALIBRATION>>, by trial on the robot): extra duty
+// out of 799 for a robot asked to roll that is held below LINE_STUCK_SPEED_MM_S.
+constexpr float LINE_STUCK_SPEED_MM_S = 50.0f;
+constexpr uint16_t LINE_STUCK_MS = 100;
+constexpr float LINE_BOOST_MAX_DUTY = 200.0f;
+constexpr float LINE_BOOST_DUTY_PER_S = 600.0f;
 // A lost line is searched for by turning toward the side it was last seen on, in place at
 // LINE_SEARCH_SPEED_MM_S 0 (recovered the robot at the 90-degree bends of the flat test track),
 // and given up after LINE_LOST_TIMEOUT_MS: the motors are cut (`LineLost`). LINE_END_LOST_MM > 0
@@ -58,9 +75,22 @@ static_assert(LINE_FLOOR_BLACK_MM < LINE_FLOOR_LONG_MM, "the long black must be 
 // marker B's box centre when the floor pattern tells it (mission/BridgeEntry.h): no distance from
 // the board's end is assumed. The marker lies on the tile the board ends on, so it must be told
 // before a tile and a half of floor has passed under the array; past that the run ends in
-// NoMarker rather than mapping Section B from a guessed centre.
-constexpr float ENTRY_SPEED_MM_S = LINE_SPEED_MM_S;
+// NoMarker, unless the side walls have given the stop (below).
+constexpr float ENTRY_SPEED_MM_S = 130.0f;
 constexpr float ENTRY_MARKER_WITHIN_MM = 1.5f * TILE_PITCH_MM;
 // With no marker told, a wall ahead ends the drive at this front reading: nearer than a centre's,
 // so a marker laid a little past the centre is still told first.
 constexpr float ENTRY_FRONT_STOP_MM = FRONT_STOP_MM - 20.0f;
+// Centring on the way in: once the array has met white (marker B's frame) and a side wall is
+// heard, the held heading is turned toward the middle by this many degrees per mm off it, up to the
+// limit.
+constexpr float ENTRY_WALL_KP = 0.6f;
+constexpr float ENTRY_STEER_MAX_DEG = 10.0f;
+// The side walls as the entry's second witness (<<TBD CALIBRATION>>): with no marker told, the
+// robot stops this far past where both were first heard (half a tile, plus the 50 mm the side
+// sensors sit ahead of the axle), less the distance it covered while they were still unheard. On
+// the robot 190 mm flat stopped 65 mm past the centre arriving at ~560 mm/s, and 155 mm there
+// stopped on it (2026-12-08).
+constexpr float ENTRY_WALLS_TO_CENTRE_MM = 180.0f;
+constexpr float ENTRY_WALLS_LAG_S = 0.045f;
+constexpr float ENTRY_WALLS_ARM_MM = 500.0f;

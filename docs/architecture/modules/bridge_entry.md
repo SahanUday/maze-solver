@@ -1,29 +1,35 @@
 # bridge_entry
 
-From the line's end onto Section B's entry tile: drive straight on along the line's last heading and
-stop on marker B's centre. Pure logic in `include/mission/BridgeEntry.h`, checked on the
+From the line's end onto Section B's entry tile: drive on square to the maze, centring on the side walls,
+and stop on marker B's centre, or where the side walls put it
+([0042](../decisions/0042-end-the-line-and-the-entry-by-the-side-walls.md)). Pure logic in `include/mission/BridgeEntry.h`, checked on the
 robot, with no host test. The mission manager runs it as the part `BEntry` when `Line` hands
 over ([mission_manager](mission_manager.md), [0037](../decisions/0037-end-the-line-on-section-b-floor.md)).
 
 ## Interface
 
-- `BridgeEntryParams` - `speedMmS`, `markerWithinMm` and `frontStopMm`. Values: `ENTRY_SPEED_MM_S`,
-  `ENTRY_MARKER_WITHIN_MM` (a tile and a half) and `ENTRY_FRONT_STOP_MM` (`spec/tuning/LineFollow.h`).
+- `BridgeEntryParams` - `speedMmS`, `markerWithinMm`, `frontStopMm`, `wallKp`, `steerMaxDeg`,
+  `wallsToCentreMm` (0 = the marker alone), `wallsLagS` and `wallsArmMm`. Values: the `ENTRY_*` constants in
+  `spec/tuning/LineFollow.h`.
   The marker has no parameters of its own: it is marker A's design and is told with
   `MissionParams::pattern`.
 - `bridgeEntryWatch(be, pattern, perception)` - one tick of the watch for the marker; true once told.
   The manager runs it through `Line` (not while the follower pivots in a search) and `bridgeEntryStep`
   runs it after.
+- `bridgeEntryWalls(be, params, perception)` - one tick of the watch for both side walls; true once they
+  have lasted 60 mm. The manager runs it through `Line` and ends the line on it when no line is in view.
+- `bridgeEntrySquare(lineDeg, mazeDeg)` - the maze direction nearest the line's last heading.
 - `bridgeEntryBegin(be, params, fb, floorFromMm, headingDeg)` - `floorFromMm` is the axle's odometer
-  when the array met the floor (`LineFollow::floorFromMm`), `headingDeg` the line's last heading. It
-  keeps what the watch has seen.
-- `bridgeEntryStep(be, params, pattern, plan, perception, dtMs, target)` - `Running`, `Done` (stopped on the
-  marker's centre), `NoMarker` (the manager's fault of that name) or `Stuck` (no progress, the
+  when the array met the floor (`LineFollow::floorFromMm`), `headingDeg` the heading to drive in on. It
+  keeps what the watches have seen.
+- `bridgeEntryStep(be, params, pattern, wall, plan, perception, dtMs, target)` - `Running`, `Done` (stopped on the
+  marker's centre, or where the walls put it), `NoMarker` (the manager's fault of that name) or `Stuck` (no progress, the
   manager's `StuckStep`). `markerSeen` and `markerCentreMm` say whether and where the marker was told.
 
 ## How it works
 
-A `Straight` (`motion/MotionPrimitives.h`) drives on along the line's last heading. The floor pattern
+A `Straight` (`motion/MotionPrimitives.h`) drives on along the squared heading (35 degrees or more from
+every maze direction: the line's own). The floor pattern
 that tells marker A (`floorPatternStep`) reads the array's path (`arrayPosMm`), air taken for black
 (`airAsBlack`: Section B's floor reads as high as air). It is watched from the line on, so a frame
 crossed before the hand-over is not lost: where the board ends close to the frame, the end is told
@@ -32,12 +38,22 @@ short of the box's middle; the straight's end is moved onto that middle (`straig
 nearer than braking allows), and the robot stops there. No distance from the board's end to the
 centre is assumed.
 
+**Walls.** With no marker told, the straight's end is moved to `ENTRY_WALLS_TO_CENTRE_MM` past where both
+side walls were first heard, less `ENTRY_WALLS_LAG_S` of travel at the speed then; a marker told later
+takes over. Walls are not looked for in the first `ENTRY_WALLS_ARM_MM` of the line.
+
+**Centring.** The line may lead in off the tile's middle. From the first white under the array after
+the line's end, or once the walls are sure (marker B's frame, where the tile's side walls are beside the robot) the held heading is
+turned toward the middle: `ENTRY_WALL_KP` degrees per mm of `wallCenterError` ([wall_sense](wall_sense.md)),
+at most `ENTRY_STEER_MAX_DEG`, from both side walls or from the one there is. Section B's map takes
+the squared heading as North, not the angle the robot stops at.
+
 Until the marker is told, a wall ahead brings the straight's end nearer, never farther: to where the
 front reads `ENTRY_FRONT_STOP_MM`, 20 mm past a tile's centre.
 
 The straight's first end is a give-up line: the array `markerWithinMm` past the board's end. The
 marker lies on the tile the board ends on, so it is told well before; a drive that reaches the line
-without it, or stops at a wall ahead, ends in `NoMarker`, and Section B's map is not begun from a guessed centre.
+without marker or side walls, or stops at a wall ahead without them, ends in `NoMarker`, and Section B's map is not begun from a guessed centre.
 
 ## Status
 
@@ -47,3 +63,11 @@ board's end. The watch from the line on and the stop short of a wall have not ru
 Host-tested on a world shaped like the team's arena (photos, 2026-12-04): from every corner and
 opening, and with the board's end 100, 110, 125 or 195 mm from the centre, the robot stops on the
 marker; without the marker it ends in `NoMarker` without touching a wall.
+The centring is host-tested only: with the line leading in 25 mm off the middle either way, the robot
+stops within 18 mm of the centre without touching a wall. Over 200 host entries with it 30 mm left, 189
+reached the marker, against 69 without; 35 mm left, 35 against none. On the robot (2026-12-08, without
+centring) the line led in about 25 mm left, and two safe runs caught the left wall and ended in
+`NoMarker`.
+Later on 2026-12-08, with a flat 155 mm wall stop and the line at 450 mm/s, four runs of four ended in
+Section B with the side readings 123-142 mm (about 126 is centred). The speed-corrected wall stop has not run
+on the robot, nor has the squaring after a whole Section A.
