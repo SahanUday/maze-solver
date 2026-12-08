@@ -59,6 +59,12 @@ clean run, `0` pivots meaning every corner an arc:
 | 350 | 600 | 200 | 130 | 8 | 330 mm/s | 57/60 | 33.1 s |
 | 250 | 600 | 250 | 130 | 1 | 413 mm/s | 55/60 | 48.5 s |
 
+Re-run on the same 60 mazes after merging main's quickest-route drive (#115), with the heading rule below
+(`ARC_STUCK_HEADING_DEG`): stop and pivot 59/60 and 71.4 s; the default (350, 175, 100, 8) 57/60 and 35.8 s.
+The three mazes that touch a wall (seeds 8, 33, 49) end an arc about 30 mm off the tile's centre and rub the
+corridor beyond it. The earlier build of this change gives 56/60 in the same tool, so the table above is
+from a configuration that was not reproduced afterwards; treat its clean counts as 56-59 of 60.
+
 - The gain is the stops: the best settings take roughly 60 % off the host time. A corner costs about
   2-2.5 s as a stop and pivot at 250 mm/s.
 - Deeper chains are quicker (no pivot at all) but touch a wall in one or two mazes in 60. `chainMax` 1 leaves
@@ -66,6 +72,10 @@ clean run, `0` pivots meaning every corner an arc:
 - The outer wheel of a 250 mm/s arc of 100 mm radius must reach 462 mm/s. The robot's duty ceilings,
   worked out from the feedforward constants and not measured, are about 319 mm/s on left turns and 389 on
   right: the settings with an outer wheel near 330 mm/s are the ones to try first on the robot.
+- A robot held by a wall (a wall the kept map lacks) must not carry on: an arc whose gyro heading is 30 degrees
+  behind its reference is `Stuck`. A straight does not have the same check yet: its odometer also runs on
+  while the wheels turn against a wall, so a fast run held in a straight can reach the finish tile by
+  odometry. Known limit; the next change.
 - The `MotionTarget` and `MotionControlParams` each grow a field; `CellExplorer` grows an `Arc`
   (two explorers per mission).
 - Nothing about the exploring runs or the safe run changes (arcs need a frozen map).

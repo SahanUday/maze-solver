@@ -940,6 +940,9 @@ static uint32_t followRoute(Explorer e, const TimedRoute &route, int goal, const
     for (int steps = 0; e.pos != goal && steps < Explorer::kCells; ++steps) {
         Dir d = Dir::North;
         TEST_ASSERT_TRUE_MESSAGE(explorerRouteNext(e, route, d), "the route stops short");
+        Dir from = Dir::North; // the step from the robot's own tile is the next one
+        TEST_ASSERT_TRUE(explorerRouteStepFrom(e, route, e.pos, from));
+        TEST_ASSERT_EQUAL(static_cast<int>(d), static_cast<int>(from));
         if (d != e.heading) {
             const int quarter = (static_cast<int>(d) - static_cast<int>(e.heading)) & 3;
             cost += (run > 0 ? model.straight[run] : 0) + model.turn[quarter == 2 ? 2 : 1];

@@ -289,8 +289,9 @@ struct Arc {
 
 constexpr float ARC_RAD_TO_DEG = 57.29578f;
 constexpr float ARC_HALF_PI = 1.5707964f;
-// An arc whose measured heading is this far from its reference is not going round: a robot held by a
-// wall (the arcs of a clean run end within about 10 degrees, where the odometer has gone round).
+// An arc whose measured heading is this far from its reference is not going round: a robot held by
+// a wall turns its wheels on and the odometer says the arc is round. In the host (an ideal gyro)
+// the largest error in an arc of 57 clean fast runs was 8 degrees; the robot's is not measured.
 constexpr float ARC_STUCK_HEADING_DEG = 30.0f;
 
 // Begin an arc from a reference already running (the straight that came to its entry): `refMm`
@@ -341,8 +342,8 @@ inline MoveStatus arcStep(Arc &a, const PlanParams &plan, const MotionFeedback &
     out.newMove = a.fresh;
     a.fresh = false;
 
-    // The odometer counts wheels turning, and a robot held by a wall turns them on: its heading, from
-    // the gyro, is what says the arc is going round.
+    // The odometer counts wheels turning, and a robot held by a wall turns them on: its heading,
+    // from the gyro, is what says the arc is going round.
     if (absf(headingWrapDeg(out.headingRefDeg - fb.headingDeg)) > ARC_STUCK_HEADING_DEG) {
         return MoveStatus::Stuck;
     }

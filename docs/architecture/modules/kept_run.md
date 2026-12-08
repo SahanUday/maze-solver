@@ -45,7 +45,9 @@ look at, the run ends in `TargetUnreachable`.
 
 The fast run takes its corners as arcs (`KEPT_FAST_ARCS`, on by default), at 350 mm/s on the straights and
 `KEPT_FAST_ARC_*` through the corners ([0039](../decisions/0039-corners-as-arcs-in-the-fast-run.md)); not yet run
-on the robot. `tools/arc_sweep/` times the fast run on kept Section B maps in the host world over those settings.
+on the robot. The fast run's wall sampling lead may reach the braking distance (`KEPT_FAST_SAMPLE_LEAD_MAX_MM`,
+110 mm; the safe run's stays at `KEPT_SAMPLE_LEAD_MAX_MM`, 55 mm, because it writes what it reads).
+`tools/arc_sweep/` times the fast run on kept Section B maps in the host world over those settings.
 
 The fast run holds its speed on the line (`KEPT_FAST_LINE_*`, [0040](../decisions/0040-hold-the-line-speed-in-the-fast-run.md)),
 at the line's own 130 mm/s with no bend slowdown until the robot has logged it.

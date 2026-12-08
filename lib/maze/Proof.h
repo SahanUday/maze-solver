@@ -434,13 +434,12 @@ inline bool explorerRouteStepFrom(const ExplorerT<N> &e, const TimedRoute &route
                                   typename ExplorerT<N>::Index tile, Dir &step)
 {
     bool found = false;
-    detail::walkRoute<N>(e, route.win, route.state,
-                         [&](typename ExplorerT<N>::Index prev, Dir d) {
-                             if (prev == tile) {
-                                 found = true;
-                                 step = d;
-                             }
-                         });
+    detail::walkRoute<N>(e, route.win, route.state, [&](typename ExplorerT<N>::Index prev, Dir d) {
+        if (prev == tile) {
+            found = true;
+            step = d;
+        }
+    });
     return found;
 }
 

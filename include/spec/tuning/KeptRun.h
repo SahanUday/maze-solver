@@ -11,9 +11,9 @@
 
 // ---- The safe and the fast run ------------------------------ <<TBD CALIBRATION>> --
 // The safe run is held at the speed the robot has been shown to keep; the two runs are two sets of
-// constants so that the fast run can be raised alone. The fast run's map is frozen, so what it reads
-// on the way writes nothing (ADR 0038); in the host model its 60 Section B mazes ran clean at
-// 350 mm/s with arcs (ADR 0039). Neither it nor a higher speed has been run on the robot.
+// constants so that the fast run can be raised alone. The fast run's map is frozen, so what it
+// reads on the way writes nothing (ADR 0038); in the host model 57 of its 60 Section B mazes ran
+// clean at 350 mm/s with arcs (ADR 0039). Neither it nor a higher speed has been run on the robot.
 constexpr float KEPT_SAFE_SPEED_MM_S = 250.0f;
 constexpr float KEPT_SAFE_ACCEL_MM_S2 = 600.0f;
 constexpr float KEPT_SAFE_TURN_RATE_DPS = 150.0f;
@@ -27,7 +27,8 @@ constexpr float KEPT_FAST_TURN_RATE_DPS = 150.0f;
 // are not there into the map, and the safe run finished fewer mazes than with a short one.
 constexpr float KEPT_SAMPLE_LEAD_MAX_MM = 55.0f;
 // The fast run's limit: its map is frozen, so a wall read that is not there changes nothing but the
-// stop, and a lead as long as the braking distance lets it roll on through a centre or brake in time.
+// stop, and a lead as long as the braking distance lets it roll on through a centre or brake in
+// time.
 constexpr float KEPT_FAST_SAMPLE_LEAD_MAX_MM = 110.0f;
 
 // Wall centring gain of the two runs (KP_WALL: 0.1 for the explore). On a Section B entry that
@@ -40,9 +41,9 @@ constexpr float KEPT_WALL_KP = 0.3f;
 // ---- Corners as arcs, in the fast run ---------------------------------- [HOST MODEL] --
 // A corner taken as a circular arc through its tile, without stopping, instead of a stop, a pivot
 // and a start (ArcParams, motion/MotionPrimitives.h). Only in the fast run, which drives a map it
-// trusts. The host model's best setting that the motors can plausibly reach: 60 Section B mazes, 59
-// clean, 35.9 s on average against 73.4 s for stop and pivot. The arc's outer wheel runs at
-// speed * (1 + half the track / radius) = 323 mm/s, about the ceiling worked out from the
+// trusts. The host model's best setting that the motors can plausibly reach: 60 Section B mazes, 57
+// clean, 35.8 s on average against 71.4 s (59 clean) for stop and pivot. The arc's outer wheel runs
+// at speed * (1 + half the track / radius) = 323 mm/s, about the ceiling worked out from the
 // feedforward constants (319 left, 389 right); a faster arc (250 mm/s, 462 mm/s outer) was quicker
 // still in the host and is not for the robot. The robot has not run any of it, and the yaw
 // feedforward in an arc is derived, not measured (1.71 per deg/s, the pivot's is 1.3): set these

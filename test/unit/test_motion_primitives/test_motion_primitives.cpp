@@ -725,8 +725,8 @@ static void test_straight_begin_from_keeps_the_reference_it_was_given()
     TEST_ASSERT_FALSE(t.newMove);
 }
 
-// A robot held by a wall turns its wheels (the odometer runs on) and not itself: the arc is stuck once
-// the gyro's heading is far behind the arc's.
+// A robot held by a wall turns its wheels (the odometer runs on) and not itself: the arc is stuck
+// once the gyro's heading is far behind the arc's.
 static void test_arc_with_the_wheels_turning_and_the_robot_held_is_stuck()
 {
     Rig r;

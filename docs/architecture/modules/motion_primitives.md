@@ -37,7 +37,9 @@ hand [motion_control](motion_control.md) the reference, not the measurement.
   sweeps with the distance the *odometer* has driven since `entryMm`, and the yaw rate is speed / radius
   while it is inside the arc, so a robot behind its reference at the entry holds its heading until it
   arrives, then turns on the path. `Done` when the odometer is round; `out.rolling` is set, so the
-  controller uses the rolling yaw feedforward. [0039](../decisions/0039-corners-as-arcs-in-the-fast-run.md).
+  controller uses the rolling yaw feedforward. It is also `Stuck` when the gyro heading is more than
+  `ARC_STUCK_HEADING_DEG` (30) from the arc's reference: a robot held by a wall turns its wheels and the odometer
+  says the arc is round. In the host the largest error on a clean arc was 8 degrees. [0039](../decisions/0039-corners-as-arcs-in-the-fast-run.md).
 - **Stuck:** there is no time limit per move. A move is `Stuck` when its error has set no new low
   (by `progressMin`) for `patienceMs`. Time within one `progressMin` of the tolerance is not
   counted and does not reset the count, so an oscillation that sweeps through the target still
