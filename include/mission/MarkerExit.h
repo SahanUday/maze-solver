@@ -70,7 +70,7 @@ struct MarkerExitParams {
     PatternParams pattern;
     // After the marker: drive on at approachSpeedMmS through the gap, hand over to the follower at
     // the first line past it, give up if there is none within noLineMm of the marker's centre.
-    float approachSpeedMmS = LINE_SPEED_MM_S;
+    float approachSpeedMmS = LINE_APPROACH_SPEED_MM_S;
     float noLineMm = APPROACH_NO_LINE_MM;
     float handoverMinMm = BRIDGE_HANDOVER_MIN_MM;
     // The gap may not read as air on this robot (it read 915-1010 on the real course, below the

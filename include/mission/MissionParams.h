@@ -101,10 +101,18 @@ inline MissionParams missionParams()
     l.accelMmS2 = LINE_ACCEL_MM_S2;
     l.slowdownErrMm = LINE_SLOWDOWN_ERR_MM;
     l.slowdownPct = LINE_SLOWDOWN_PCT;
+    l.slowdownFromMm = LINE_SLOWDOWN_FROM_MM;
+    l.cornerErrMm = LINE_CORNER_ERR_MM;
     l.searchRateDps = LINE_SEARCH_RATE_DPS;
     l.searchSpeedMmS = LINE_SEARCH_SPEED_MM_S;
     l.lostTimeoutMs = LINE_LOST_TIMEOUT_MS;
     l.endLostMm = LINE_END_LOST_MM;
+    l.holdSpeed = LINE_HOLD_SPEED;
+    l.holdLagMm = LINE_HOLD_LAG_MM;
+    l.stuckSpeedMmS = LINE_STUCK_SPEED_MM_S;
+    l.stuckMs = LINE_STUCK_MS;
+    l.boostMaxDuty = LINE_BOOST_MAX_DUTY;
+    l.boostDutyPerS = LINE_BOOST_DUTY_PER_S;
     l.rampInclineCounts = RAMP_INCLINE_COUNTS;
     l.floorBlackMm = LINE_FLOOR_BLACK_MM;
     l.floorLongMm = LINE_FLOOR_LONG_MM;
@@ -114,6 +122,11 @@ inline MissionParams missionParams()
     e.speedMmS = ENTRY_SPEED_MM_S;
     e.markerWithinMm = ENTRY_MARKER_WITHIN_MM;
     e.frontStopMm = ENTRY_FRONT_STOP_MM;
+    e.wallKp = ENTRY_WALL_KP;
+    e.steerMaxDeg = ENTRY_STEER_MAX_DEG;
+    e.wallsToCentreMm = ENTRY_WALLS_TO_CENTRE_MM;
+    e.wallsLagS = ENTRY_WALLS_LAG_S;
+    e.wallsArmMm = ENTRY_WALLS_ARM_MM;
     return p;
 }
 
@@ -142,7 +155,6 @@ inline void keptParamsSet(MissionParams &p, bool fast)
     p.step.arc.speedMmS = KEPT_FAST_ARC_SPEED_MM_S;
     p.step.arc.radiusMm = KEPT_FAST_ARC_RADIUS_MM;
     p.step.arc.chainMax = KEPT_FAST_ARC_CHAIN_MAX;
-    p.line.holdSpeed = fast && KEPT_FAST_LINE_HOLD_SPEED;
     if (fast) {
         p.step.plan.turnAccelDps2 = KEPT_FAST_TURN_ACCEL_DPS2;
         // The maze moves drive on the wheels as measured; the line keeps lineControl.
@@ -150,6 +162,8 @@ inline void keptParamsSet(MissionParams &p, bool fast)
         p.control.ffPwmFriction = KEPT_FAST_FF_FRICTION_DUTY;
         p.control.ffScaleR = KEPT_FAST_FF_RIGHT_SCALE;
         p.control.ffPwmPerDpsRolling = KEPT_FAST_FF_PWM_PER_DPS_ROLLING;
+        // The line: the safe run keeps the explore's settings; the fast run has its own to raise.
+        p.line.holdSpeed = KEPT_FAST_LINE_HOLD_SPEED;
         p.line.speedMmS = KEPT_FAST_LINE_SPEED_MM_S;
         p.line.slowdownPct = KEPT_FAST_LINE_SLOWDOWN_PCT;
         p.line.slowdownErrMm = KEPT_FAST_LINE_SLOWDOWN_ERR_MM;

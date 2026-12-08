@@ -82,7 +82,8 @@ No run ends on time: the manager is given no clock, and the officials time the t
 - **Line:** `lineFollowStep`, fed the floor class; marker B is watched for meanwhile
   (`bridgeEntryWatch`). A lost line is searched for and then `LineLost` cuts
   the motors. Where the board ends onto Section B's floor (`OnFloor`) it hands over to `BEntry` without
-  stopping; with `LINE_END_LOST_MM` above zero a line over on white floor ends it once stopped.
+  stopping; both side walls off the line do the same
+  ([0042](../decisions/0042-end-the-line-and-the-entry-by-the-side-walls.md)). With `LINE_END_LOST_MM` above zero a line over on white floor ends it once stopped.
 
 - **BEntry, BExplore, BProve:** [section_b](section_b.md). After `Line`, `BEntry` drives on to
   marker B's centre on the entry tile ([bridge_entry](bridge_entry.md); `entering`, the phase `Approach`), then begins

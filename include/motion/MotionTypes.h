@@ -12,10 +12,12 @@ struct MotionTarget {
     float speedRefMmS = 0.0f;
     float headingRefDeg = 0.0f;
     float yawRateRefDps = 0.0f;
-    bool pivot = false;      // turning in place: heading integral is kiTurn, else kiHold
-    bool newMove = false;    // first tick of a move: the controller starts from zero integrals
-    bool unwindTurn = false; // drop the heading integral once the error changes side
-    bool rolling = false;    // an arc: turning while rolling
+    bool pivot = false;       // turning in place: heading integral is kiTurn, else kiHold
+    bool newMove = false;     // first tick of a move: the controller starts from zero integrals
+    bool unwindTurn = false;  // drop the heading integral once the error changes side
+    bool rolling = false;     // an arc: turning while rolling
+    float boostDuty = 0.0f;   // extra forward duty for a robot held up (LineFollow.h)
+    bool forwardOnly = false; // steering may not slow a wheel below half the drive
 };
 
 // What the robot is doing: odometer and gyro.

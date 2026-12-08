@@ -70,10 +70,12 @@ constexpr uint8_t KEPT_FAST_ARC_CHAIN_MAX = 8;    // corners in a row taken as a
 static_assert(KEPT_FAST_ARC_SPEED_MM_S <= KEPT_FAST_SPEED_MM_S,
               "an arc is taken no faster than the straights");
 
-// ---- The line, in the fast run ---------------------------------------- [HOST MODEL] --
-// Hold off: by feedforward alone the robot already runs the line faster than set (217-221 mm/s
-// from 130, 2026-12-08). Turn it on with a speed taken from a robot log (ADR 0040).
-constexpr bool KEPT_FAST_LINE_HOLD_SPEED = false;
+// ---- The line, in the fast run ---------------------------------------------------- [TUNED] --
+// The fast run's own copy of the line's settings, to be raised alone. They are the line's own
+// (tuning/LineFollow.h): the speed held, 450 mm/s, slowing only in a sharp bend, as run on the
+// robot on 2026-12-08. The fast run itself has not been run.
+// docs/architecture/decisions/0041-run-the-line-at-450-mm-s-with-the-speed-held.md
+constexpr bool KEPT_FAST_LINE_HOLD_SPEED = LINE_HOLD_SPEED;
 constexpr float KEPT_FAST_LINE_SPEED_MM_S = LINE_SPEED_MM_S;
-constexpr uint8_t KEPT_FAST_LINE_SLOWDOWN_PCT = 100; // % of the speed kept at the error below
+constexpr uint8_t KEPT_FAST_LINE_SLOWDOWN_PCT = LINE_SLOWDOWN_PCT; // kept at the error below
 constexpr float KEPT_FAST_LINE_SLOWDOWN_ERR_MM = LINE_SLOWDOWN_ERR_MM;

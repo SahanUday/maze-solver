@@ -260,7 +260,7 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
                 // Off the board: on to the tile's centre along the line's last heading, and the map
                 // begins there (runBEntry).
                 bridgeEntryBegin(ms.entry, p.entry, fb, ms.line.floorFromMm,
-                                 ms.line.holdHeadingDeg);
+                                 bridgeEntrySquare(ms.line.holdHeadingDeg, ms.explore.h0));
                 ms.entering = true;
             } else {
                 // Placed on the entry tile, the bridge's opening behind it.
@@ -491,6 +491,13 @@ inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perc
     if (ls != LineStatus::Searching) { // as marker A: a length along the path, not a pivot's sweep
         bridgeEntryWatch(ms.entry, p.pattern, pc);
     }
+    // The IR array may miss the board's end: both side walls, off the line, are Section B too.
+    const bool walls = bridgeEntryWalls(ms.entry, p.entry, pc);
+    if (walls && !pc.line.onLine && ls != LineStatus::OnFloor) {
+        ms.line.mode = LineFollow::Mode::OnFloor;
+        ms.line.floorFromMm = ms.entry.wallsFromMm;
+        return PartStatus::HandOver;
+    }
     switch (ls) {
         case LineStatus::Lost:
             ms.fault = MissionFault::LineLost;
@@ -514,13 +521,18 @@ inline PartStatus runBEntry(MissionManager &ms, const MissionParams &p, const Pe
     if (!ms.entering) {
         return PartStatus::Done;
     }
-    switch (bridgeEntryStep(ms.entry, p.entry, p.pattern, p.step.plan, pc, p.dtMs, target)) {
+    switch (bridgeEntryStep(ms.entry, p.entry, p.pattern, p.step.wall, p.step.plan, pc, p.dtMs,
+                            target)) {
         case EntryStatus::Running:
             return PartStatus::Running;
-        case EntryStatus::Done:
+        case EntryStatus::Done: {
             ms.entering = false;
-            sectionBEnter(ms.sectionB, ms.exploreB, pc.motion, true);
+            // Map North is the way the robot drove in, not how far centring has it turned here.
+            MotionFeedback square = pc.motion;
+            square.headingDeg = ms.entry.drive.headingRefDeg;
+            sectionBEnter(ms.sectionB, ms.exploreB, square, true);
             return PartStatus::Done;
+        }
         case EntryStatus::NoMarker:
             ms.fault = MissionFault::NoMarker;
             return PartStatus::Fault;
