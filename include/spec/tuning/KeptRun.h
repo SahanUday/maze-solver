@@ -7,6 +7,8 @@
 
 #include <stdint.h>
 
+#include "spec/tuning/LineFollow.h"
+
 // ---- The safe and the fast run ------------------------------ <<TBD CALIBRATION>> --
 // The safe run is held at the speed the robot has been shown to keep; the two runs are two sets of
 // constants so that the fast run can be raised alone. The fast run's map is frozen, so what it reads
@@ -52,3 +54,16 @@ constexpr float KEPT_FAST_ARC_RADIUS_MM = 100.0f;  // 0 = half the tile pitch
 constexpr uint8_t KEPT_FAST_ARC_CHAIN_MAX = 8;     // corners in a row taken as arcs
 static_assert(KEPT_FAST_ARC_SPEED_MM_S <= KEPT_FAST_SPEED_MM_S,
               "an arc is taken no faster than the straights");
+
+// ---- The line, in the fast run ---------------------------------------- [HOST MODEL] --
+// On the line the speed is the feedforward's alone (nothing corrects it), and on the robot a
+// setting of 130 gave 120-215 mm/s (tuning/LineFollow.h): too loose to raise on purpose. In the
+// fast run the distance loop holds it, and the speed may drop in a bend: the straight speed, and
+// the share of it kept at KEPT_FAST_LINE_SLOWDOWN_ERR_MM of line error. Left at the line's own 130
+// with no slowdown until the robot has logged what it does on the line held; the line was lost at
+// 170 (177-215 mm/s) at the first 90-degree bend. Raise the speed from that log, with a slowdown to
+// the 130.
+constexpr bool KEPT_FAST_LINE_HOLD_SPEED = true;
+constexpr float KEPT_FAST_LINE_SPEED_MM_S = LINE_SPEED_MM_S;
+constexpr uint8_t KEPT_FAST_LINE_SLOWDOWN_PCT = 100; // % of the speed kept at the error below
+constexpr float KEPT_FAST_LINE_SLOWDOWN_ERR_MM = LINE_SLOWDOWN_ERR_MM;

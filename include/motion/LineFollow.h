@@ -28,6 +28,16 @@ struct LineParams {
     float accelMmS2 = 0.0f;
     float slowdownErrMm = 0.0f; // error at which the speed has dropped to slowdownPct; 0 = never
     uint8_t slowdownPct = 100;
+    // Hold the speed with the distance loop: the follower's reference position advances at the
+    // reference speed, instead of being the odometer, so a speed that the feedforward alone does
+    // not give is made up (a ramp, a floor that grips differently). The reference stays within
+    // `holdLagMm` of the robot so a stuck robot is not pushed ever harder. false = feedforward
+    // alone.
+    bool holdSpeed = false;
+    float holdLagMm = 30.0f;
+    // The speed on the floor after the line (OnFloor): 0 = speedMmS. The drive onto the entry tile
+    // is read at this speed whatever the line is run at.
+    float floorSpeedMmS = 0.0f;
     float searchRateDps = 0.0f;  // spin rate while the line is lost; 0 = straight on
     float searchSpeedMmS = 0.0f; // forward speed while it searches; 0 = stop and turn on the spot
     uint16_t lostTimeoutMs = 0;  // searched this long without finding it: Lost; 0 = for ever
@@ -61,6 +71,7 @@ struct LineFollow {
     enum class Mode : uint8_t { Follow, Search, Ended, Lost, OnFloor };
     Mode mode = Mode::Follow;
     float refSpeedMmS = 0.0f;
+    float refDistMm = 0.0f;      // the reference position of a held speed (LineParams::holdSpeed)
     float holdHeadingDeg = 0.0f; // last heading with the line in view
     float filtErrMm = 0.0f;
     bool haveErr = false;
@@ -88,6 +99,7 @@ inline void lineFollowBegin(LineFollow &lf, const MotionFeedback &fb, bool alrea
 {
     lf = LineFollow{};
     lf.refSpeedMmS = fb.speedMmS;
+    lf.refDistMm = fb.distMm;
     lf.holdHeadingDeg = fb.headingDeg;
     lf.lastDistMm = fb.distMm;
     lf.sawLine = alreadyOnLine;
@@ -160,6 +172,9 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
 
     out = MotionTarget{};
     out.distRefMm = fb.distMm; // speed-controlled: no position to chase
+    if (lf.mode != LineFollow::Mode::Follow) {
+        lf.refDistMm = fb.distMm; // a held speed starts again from the robot
+    }
     out.newMove = lf.fresh;
     lf.fresh = false;
 
@@ -190,6 +205,13 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
             }
             lf.refSpeedMmS = profileStep(lf.refSpeedMmS, 1e9f, speed, p.accelMmS2, speed, dtS);
             out.speedRefMmS = lf.refSpeedMmS;
+            if (p.holdSpeed) {
+                float lead = lf.refDistMm + lf.refSpeedMmS * dtS - fb.distMm;
+                lead =
+                    lead > p.holdLagMm ? p.holdLagMm : (lead < -p.holdLagMm ? -p.holdLagMm : lead);
+                lf.refDistMm = fb.distMm + lead;
+                out.distRefMm = lf.refDistMm;
+            }
             out.headingRefDeg =
                 headingWrapDeg((lv.onLine ? fb.headingDeg : lf.holdHeadingDeg) + trim);
             return LineStatus::Following;
@@ -221,8 +243,11 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
 
         case LineFollow::Mode::OnFloor:
             // Off the board: roll on along the last heading; the mission takes over.
-            lf.refSpeedMmS =
-                profileStep(lf.refSpeedMmS, 1e9f, p.speedMmS, p.accelMmS2, p.speedMmS, dtS);
+            {
+                const float onFloor = p.floorSpeedMmS > 0.0f ? p.floorSpeedMmS : p.speedMmS;
+                lf.refSpeedMmS =
+                    profileStep(lf.refSpeedMmS, 1e9f, onFloor, p.accelMmS2, onFloor, dtS);
+            }
             out.speedRefMmS = lf.refSpeedMmS;
             out.headingRefDeg = headingWrapDeg(lf.holdHeadingDeg);
             return LineStatus::OnFloor;

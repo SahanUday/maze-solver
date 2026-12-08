@@ -336,6 +336,103 @@ static void test_with_no_floor_rule_black_is_never_the_end()
         static_cast<int>(over(lf, params(), fb, allBlack(), FloorClass::Black, 300.0f)));
 }
 
+// The follower's reference position is the odometer (a speed with nothing to correct it) unless the
+// speed is held: then it advances at the reference speed, so a robot that falls behind is pushed.
+static void test_the_reference_position_is_the_odometer_unless_the_speed_is_held()
+{
+    LineFollow lf;
+    MotionFeedback fb;
+    fb.distMm = 500.0f;
+    lineFollowBegin(lf, fb, true);
+    MotionTarget t;
+    lineFollowStep(lf, params(), fb, onLine(0.0f), 0, DT, t);
+    TEST_ASSERT_EQUAL_FLOAT(500.0f, t.distRefMm);
+
+    LineParams held = params();
+    held.holdSpeed = true;
+    held.accelMmS2 = 1e6f; // the reference speed is the setting at once
+    LineFollow lh;
+    lineFollowBegin(lh, fb, true);
+    lineFollowStep(lh, held, fb, onLine(0.0f), 0, DT, t);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 500.0f + 130.0f * 0.01f, t.distRefMm);
+    // The robot standing still: the reference runs ahead and stops at the lag.
+    for (int i = 0; i < 100; ++i) {
+        lineFollowStep(lh, held, fb, onLine(0.0f), 0, DT, t);
+    }
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 500.0f + held.holdLagMm, t.distRefMm);
+}
+
+// A robot that keeps up is pushed by its lag only: the reference stays one tick ahead.
+static void test_a_held_speed_goes_on_at_the_reference_speed_while_the_robot_keeps_up()
+{
+    LineParams held = params();
+    held.holdSpeed = true;
+    held.accelMmS2 = 1e6f;
+    LineFollow lf;
+    MotionFeedback fb;
+    lineFollowBegin(lf, fb, true);
+    MotionTarget t;
+    for (int i = 0; i < 200; ++i) {
+        lineFollowStep(lf, held, fb, onLine(0.0f), 0, DT, t);
+        fb.distMm += 130.0f * 0.01f; // exactly on the reference
+    }
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, 1.3f, t.distRefMm - fb.distMm + 1.3f);
+}
+
+// Searching drops the held reference: it begins again from the robot when the line is back.
+static void test_a_held_reference_starts_again_from_the_robot_after_a_search()
+{
+    LineParams held = params();
+    held.holdSpeed = true;
+    LineFollow lf;
+    MotionFeedback fb;
+    lineFollowBegin(lf, fb, true);
+    MotionTarget t;
+    for (int i = 0; i < 20; ++i) {
+        lineFollowStep(lf, held, fb, onLine(0.0f), 0, DT, t);
+    }
+    fb.distMm = 400.0f;
+    lineFollowStep(lf, held, fb, allWhite(), 0, DT, t); // lost: a search
+    lineFollowStep(lf, held, fb, onLine(0.0f), 0, DT, t);
+    TEST_ASSERT_FLOAT_WITHIN(5.0f, 400.0f, t.distRefMm);
+}
+
+// With a slowdown the speed falls with the line error to the share given at the error given, and
+// the floor after the line is read at its own speed, not the line's.
+static void test_a_bend_slows_the_line_and_the_floor_has_its_own_speed()
+{
+    LineParams p = params();
+    p.accelMmS2 = 1e6f;
+    p.speedMmS = 200.0f;
+    p.slowdownErrMm = 20.0f;
+    p.slowdownPct = 50;
+    LineFollow lf;
+    MotionFeedback fb;
+    lineFollowBegin(lf, fb, true);
+    MotionTarget t;
+    lineFollowStep(lf, p, fb, onLine(0.0f), 0, DT, t);
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, 200.0f, t.speedRefMmS);
+    lineFollowStep(lf, p, fb, onLine(20.0f), 0, DT, t);
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, 100.0f, t.speedRefMmS);
+
+    p.floorBlackMm = 12.0f;
+    p.floorLongMm = 60.0f;
+    p.floorSpeedMmS = 130.0f;
+    LineFollow lo;
+    lineFollowBegin(lo, fb, true);
+    lineFollowStep(lo, p, fb, onLine(0.0f), 0, DT, t);
+    for (int i = 0; i < 400 && t.speedRefMmS > 0.0f; ++i) {
+        fb.distMm += 2.0f;
+        lineFollowStep(lo, p, fb, allBlack(), 0, DT, t);
+        if (lo.mode == LineFollow::Mode::OnFloor) {
+            break;
+        }
+    }
+    TEST_ASSERT_EQUAL(static_cast<int>(LineFollow::Mode::OnFloor), static_cast<int>(lo.mode));
+    lineFollowStep(lo, p, fb, allBlack(), 0, DT, t);
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, 130.0f, t.speedRefMmS);
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -355,6 +452,10 @@ int main()
     RUN_TEST(test_black_the_line_comes_back_after_is_not_the_end);
     RUN_TEST(test_floor_that_reads_as_air_is_the_floor);
     RUN_TEST(test_the_end_is_told_nose_up_at_the_top_of_the_ramp);
+    RUN_TEST(test_the_reference_position_is_the_odometer_unless_the_speed_is_held);
+    RUN_TEST(test_a_held_speed_goes_on_at_the_reference_speed_while_the_robot_keeps_up);
+    RUN_TEST(test_a_held_reference_starts_again_from_the_robot_after_a_search);
+    RUN_TEST(test_a_bend_slows_the_line_and_the_floor_has_its_own_speed);
     RUN_TEST(test_with_no_floor_rule_black_is_never_the_end);
     return UNITY_END();
 }

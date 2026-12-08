@@ -98,6 +98,7 @@ inline MissionParams missionParams()
     l.steerMaxDeg = LINE_STEER_MAX_DEG;
     l.speedMmS = LINE_SPEED_MM_S;
     l.accelMmS2 = LINE_ACCEL_MM_S2;
+    l.floorSpeedMmS = LINE_SPEED_MM_S;
     l.slowdownErrMm = LINE_SLOWDOWN_ERR_MM;
     l.slowdownPct = LINE_SLOWDOWN_PCT;
     l.searchRateDps = LINE_SEARCH_RATE_DPS;
@@ -144,5 +145,12 @@ inline void keptParamsSet(MissionParams &p, bool fast)
     p.step.arc.speedMmS = KEPT_FAST_ARC_SPEED_MM_S;
     p.step.arc.radiusMm = KEPT_FAST_ARC_RADIUS_MM;
     p.step.arc.chainMax = KEPT_FAST_ARC_CHAIN_MAX;
+    // The line: the speed held by the distance loop, and slowed in a bend (fast run only).
+    p.line.holdSpeed = fast && KEPT_FAST_LINE_HOLD_SPEED;
+    if (fast) {
+        p.line.speedMmS = KEPT_FAST_LINE_SPEED_MM_S;
+        p.line.slowdownPct = KEPT_FAST_LINE_SLOWDOWN_PCT;
+        p.line.slowdownErrMm = KEPT_FAST_LINE_SLOWDOWN_ERR_MM;
+    }
     keptLeadFit(p);
 }

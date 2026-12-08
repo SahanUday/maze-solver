@@ -41,6 +41,7 @@ struct Setting {
     float arcSpeed = 250.0f;
     float radius = 0.0f;
     int chain = 1;
+    bool lineHold = true; // the distance loop holds the line speed (the fast run's default)
 };
 
 struct Maze {
@@ -227,6 +228,13 @@ static MissionParams fastParams(const Setting &s)
     keptLeadFit(p);
     if (getenv("ARC_LEAD")) { // a lead set by hand, to see what the braking-distance lead costs
         p.step.sampleLeadMm = static_cast<float>(atoi(getenv("ARC_LEAD")));
+    }
+    p.line.holdSpeed = s.lineHold;
+    if (getenv("ARC_LINE_SPEED")) { // the line's straight speed, and the share kept in a bend
+        p.line.speedMmS = static_cast<float>(atoi(getenv("ARC_LINE_SPEED")));
+    }
+    if (getenv("ARC_LINE_SLOW_PCT")) {
+        p.line.slowdownPct = static_cast<uint8_t>(atoi(getenv("ARC_LINE_SLOW_PCT")));
     }
     p.step.arc.on = s.arcs;
     p.step.arc.speedMmS = s.arcSpeed;
@@ -469,17 +477,22 @@ static int courseMain(int want)
     printf("%d courses explored (%d skipped: the exploring did not finish)\n", n, skipped);
 
     Setting before; // the fast run as it was: 250 mm/s, every corner a stop and a pivot
-    Setting now;
-    now.arcs = true;
-    now.cruise = 350.0f;
-    now.accel = 600.0f;
-    now.arcSpeed = 175.0f;
-    now.radius = 100.0f;
-    now.chain = 8;
-    const Setting *settings[2] = {&before, &now};
-    const char *names[2] = {"fast run before (250 mm/s, stop and pivot)",
-                            "fast run now (350 straights, 175 arcs, r 100)"};
-    for (int k = 0; k < 2; ++k) {
+    before.lineHold = false;
+    Setting arcs; // arcs and the faster straights, the line on its feedforward alone
+    arcs.arcs = true;
+    arcs.cruise = 350.0f;
+    arcs.accel = 600.0f;
+    arcs.arcSpeed = 175.0f;
+    arcs.radius = 100.0f;
+    arcs.chain = 8;
+    arcs.lineHold = false;
+    Setting now = arcs; // and the line's speed held by the distance loop
+    now.lineHold = true;
+    const Setting *settings[3] = {&before, &arcs, &now};
+    const char *names[3] = {"fast run before (250 mm/s, stop and pivot, line open loop)",
+                            "arcs (350 straights, 175 arcs, r 100), line open loop",
+                            "arcs, and the line speed held (the fast run's default)"};
+    for (int k = 0; k < 3; ++k) {
         long a = 0, aLine = 0, bLine = 0, bEntry = 0, b = 0, total = 0, worst = 0;
         int ok = 0, touched = 0, arcs = 0, pivots = 0;
         for (int i = 0; i < n; ++i) {

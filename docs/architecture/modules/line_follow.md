@@ -17,6 +17,11 @@ ends onto Section B's floor ([bridge_entry](bridge_entry.md)).
 
 ## How it works
 
+With `LineParams::holdSpeed` (the fast run, [0040](../decisions/0040-hold-the-line-speed-in-the-fast-run.md)) the
+reference position advances at the reference speed, within `holdLagMm` of the robot, and the distance loop holds
+the speed; it starts again from the robot after a search. `floorSpeedMmS` is the speed on the floor after the
+line (0 = the line's).
+
 The follower is speed-controlled (`distRefMm` is the current odometer): the line error, filtered,
 becomes a heading offset from the CURRENT heading (`KP_LINE`, `KD_LINE` on the error rate, clamped
 to `LINE_STEER_MAX_DEG`), so bends are followed. With proportional gain alone this behaves like an

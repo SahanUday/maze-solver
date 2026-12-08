@@ -500,8 +500,15 @@ static void test_the_fast_run_defaults_to_arcs_and_the_safe_run_has_none()
     TEST_ASSERT_GREATER_THAN_FLOAT(fast.step.cruiseMmS * fast.step.cruiseMmS /
                                        (2.0f * fast.step.plan.accelMmS2),
                                    fast.step.sampleLeadMm);
+    // The line's speed is held by the distance loop in the fast run only; the drive onto the entry
+    // tile is read at the line's own speed whatever the fast run's line speed.
+    TEST_ASSERT_TRUE(fast.line.holdSpeed);
+    TEST_ASSERT_EQUAL_FLOAT(KEPT_FAST_LINE_SPEED_MM_S, fast.line.speedMmS);
+    TEST_ASSERT_EQUAL_FLOAT(LINE_SPEED_MM_S, fast.line.floorSpeedMmS);
     MissionParams safe = missionParams();
     keptParamsSet(safe, false);
+    TEST_ASSERT_FALSE(safe.line.holdSpeed);
+    TEST_ASSERT_EQUAL_FLOAT(LINE_SPEED_MM_S, safe.line.speedMmS);
     TEST_ASSERT_FALSE(safe.step.arc.on);
     TEST_ASSERT_EQUAL_FLOAT(KEPT_SAFE_SPEED_MM_S, safe.step.cruiseMmS);
 }
