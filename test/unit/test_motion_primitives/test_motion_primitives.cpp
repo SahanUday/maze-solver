@@ -647,11 +647,13 @@ static void test_arc_heading_follows_the_odometer_not_the_reference()
     TEST_ASSERT_EQUAL_FLOAT(30.0f, t.headingRefDeg);
     TEST_ASSERT_EQUAL_FLOAT(0.0f, t.yawRateRefDps);
     fb.distMm = 1000.0f + 0.5f * length;
+    fb.headingDeg = 75.0f; // the gyro agrees: the robot is going round
     arcStep(a, r.plan, fb, DT_MS, t);
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 75.0f, t.headingRefDeg);
     TEST_ASSERT_TRUE(t.rolling);
     TEST_ASSERT_FALSE(t.pivot);
     fb.distMm = 1000.0f + length;
+    fb.headingDeg = 120.0f;
     TEST_ASSERT_EQUAL(static_cast<int>(MoveStatus::Done),
                       static_cast<int>(arcStep(a, r.plan, fb, DT_MS, t)));
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 120.0f, t.headingRefDeg);
@@ -723,6 +725,23 @@ static void test_straight_begin_from_keeps_the_reference_it_was_given()
     TEST_ASSERT_FALSE(t.newMove);
 }
 
+// A robot held by a wall turns its wheels (the odometer runs on) and not itself: the arc is stuck once
+// the gyro's heading is far behind the arc's.
+static void test_arc_with_the_wheels_turning_and_the_robot_held_is_stuck()
+{
+    Rig r;
+    Arc a;
+    arcBegin(a, 1000.0f, 1000.0f, 200.0f, 200.0f, 100.0f, 0.0f, 90.0f);
+    MotionFeedback fb; // the heading stays at 0
+    MoveStatus st = MoveStatus::Running;
+    for (int i = 0; i < 200 && st == MoveStatus::Running; ++i) {
+        fb.distMm = 1000.0f + 0.8f * static_cast<float>(i); // wheels turning at 80 mm/s
+        MotionTarget t;
+        st = arcStep(a, r.plan, fb, DT_MS, t);
+    }
+    TEST_ASSERT_EQUAL(static_cast<int>(MoveStatus::Stuck), static_cast<int>(st));
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -769,6 +788,7 @@ int main()
     RUN_TEST(test_arc_yaw_rate_is_speed_over_radius_and_keeps_its_sign);
     RUN_TEST(test_arc_quarter_circle_turns_the_robot_a_right_angle);
     RUN_TEST(test_arc_that_cannot_move_is_stuck);
+    RUN_TEST(test_arc_with_the_wheels_turning_and_the_robot_held_is_stuck);
     RUN_TEST(test_straight_begin_from_keeps_the_reference_it_was_given);
     return UNITY_END();
 }

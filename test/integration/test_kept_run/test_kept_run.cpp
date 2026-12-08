@@ -281,7 +281,8 @@ static void test_the_safe_run_corrects_a_missing_wall_and_the_fast_run_then_driv
         MissionManager trusting = bad;
         World w0 = arenaB(seed, corner, opening);
         const Outcome of = run(w0, trusting, keptSectionB(true), RUN_TICKS);
-        TEST_ASSERT_EQUAL(static_cast<int>(MissionFault::TooManyStops), static_cast<int>(of.fault));
+        // Held by the wall it stops: a step against it too often, or an arc whose heading does not go round.
+        TEST_ASSERT_TRUE(of.fault == MissionFault::TooManyStops || of.fault == MissionFault::StuckStep);
         TEST_ASSERT_EQUAL_MEMORY(bad.exploreB.map.cell, trusting.exploreB.map.cell,
                                  sizeof bad.exploreB.map.cell);
 

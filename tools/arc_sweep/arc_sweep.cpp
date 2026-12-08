@@ -191,20 +191,6 @@ static Outcome run(World &w, MissionManager &ms, const MissionParams &p, uint32_
     return o;
 }
 
-static bool findFinish(const World &w, int &fi, int &fj)
-{
-    for (int j = 0; j < N; ++j) {
-        for (int i = 0; i < N; ++i) {
-            if (w.floor.surfaceAt(w.arena.cx(i), w.arena.cy(j)) == world::Surface::Finish) {
-                fi = i;
-                fj = j;
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
 // Section B explored and proved, as the exploring trial leaves it.
 static bool exploreB(MissionManager &ms, const Maze &m)
 {
