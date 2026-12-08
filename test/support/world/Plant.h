@@ -31,6 +31,9 @@ struct Plant {
     float sticking = 1.0f;
     double sustain = model::KEEP_ROLLING_DUTY;
     double sustainRight = 1.0;
+    // Duty per mm/s above `sustain`, left wheel; the right wheel's is this / rightGain.
+    double dutyPerMmS = model::WHEEL_DUTY_PER_MM_S;
+    double rightGain = model::RIGHT_WHEEL_GAIN;
     ClearanceCache clearance;
     // Whether walls stop the outline (off: only the nose stops at a wall ahead, as before).
     bool outline = true;
@@ -101,8 +104,7 @@ struct Plant {
                                       : 0;
         const double duty[2] = {cmd.enable ? static_cast<double>(cmd.left) : 0.0,
                                 cmd.enable ? static_cast<double>(cmd.right) : 0.0};
-        const double kL = model::WHEEL_DUTY_PER_MM_S;
-        const double k[2] = {kL, kL / model::RIGHT_WHEEL_GAIN};
+        const double k[2] = {dutyPerMmS, dutyPerMmS / rightGain};
         const double start[2] = {MOTOR_MIN_PWM_L * sticking, MOTOR_MIN_PWM_R * sticking};
         for (int ms = 0; ms < CONTROL_LOOP_PERIOD_MS; ++ms) {
             for (int w = 0; w < 2; ++w) {

@@ -7,6 +7,7 @@
 
 #include <stdint.h>
 
+#include "spec/measurements/Robot.h"
 #include "spec/tuning/LineFollow.h"
 
 // ---- The safe and the fast run ------------------------------ <<TBD CALIBRATION>> --
@@ -37,6 +38,28 @@ constexpr float KEPT_FAST_SAMPLE_LEAD_MAX_MM = 110.0f;
 // and none. The robot's own entry (2026-12-07, safe run) ran 30 mm off centre for three tiles, the
 // left tyre at the wall. Not yet tried on the robot at this gain.
 constexpr float KEPT_WALL_KP = 0.3f;
+
+// ---- Fast run: the wheels' feedforward --------------------------- [MEASURED] --
+// The fast run's maze moves (not the line, which keeps the explore's controller) drive with these in
+// place of tuning/Motion.h's. On the robot, 2026-12-08, battery full, closed-loop straights in the
+// maze held at speed (bench `s`), the duty each wheel ran on:
+//     speed mm/s   147  244  340  447
+//     left duty    169  243  324  409    = 51 + 0.80 x speed
+//     right duty   192  244  342  419    2-6% above the left from 250 up, 14% at 147
+// Motion.h's 60 + 1.15 x speed (right x1.2) is 40% above that at these speeds: a straight overshot
+// its speed by 75 mm/s and ran 20-25 mm ahead of its profile, so each arc began 11-14 deg late in
+// heading and overshot its end by 6-9 deg. Set a little above the fit: a battery running down needs
+// more duty for the same speed, and the feedback takes up the rest.
+constexpr float KEPT_FAST_FF_PWM_PER_MM_S = 0.85f;
+constexpr float KEPT_FAST_FF_FRICTION_DUTY = 55.0f;
+// The right wheel's extra is more an offset than a gain: 1.05 fits 250-350 mm/s, runs ~10% short
+// at 150 and ~3% over at 450.
+constexpr float KEPT_FAST_FF_RIGHT_SCALE = 1.05f;
+// An arc's yaw feedforward, derived from the wheels' as Motion.h derives its own (1.27 per deg/s).
+// [ROBOT, ESTIMATE] The arcs of 2026-12-08 at 1.71 needed ~1.4 per deg/s, worked back through a
+// heading error and integral that were not settled: the arc test (bench `a`) is the measure.
+constexpr float KEPT_FAST_FF_PWM_PER_DPS_ROLLING =
+    KEPT_FAST_FF_PWM_PER_MM_S * 0.01745329f * (static_cast<float>(TRACK_WIDTH_MM) / 2.0f);
 
 // ---- Corners as arcs, in the fast run ---------------------------------- [HOST MODEL] --
 // A corner taken as a circular arc through its tile, without stopping, instead of a stop, a pivot

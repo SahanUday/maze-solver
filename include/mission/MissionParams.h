@@ -42,7 +42,8 @@ struct MissionParams : CellExplorerParams, MarkerExitParams {
     // finish aborts the attempt), so a look that lies only behind it is not made and the path may
     // end unproved.
     bool proveKeepsOutOfStart = SECTION_A_PROVE_KEEPS_OUT_OF_START;
-    MotionControlParams control;
+    MotionControlParams control;     // every move but the line's
+    MotionControlParams lineControl; // the line, and from its end onto Section B's entry tile
     LineParams line;
     BridgeEntryParams entry; // from the line's end onto Section B's entry tile
 };
@@ -82,6 +83,7 @@ inline MissionParams missionParams()
     c.stallTimeMs = STALL_TIME_MS;
     c.stallMinSpeedMmS = STALL_MIN_SPEED_MM_S;
     c.stallMinYawDps = STALL_MIN_YAW_DPS;
+    p.lineControl = c;
 
     p.pattern.frameMinMm = MARKER_FRAME_MIN_MM;
     p.pattern.frameMaxMm = MARKER_FRAME_MAX_MM;
@@ -144,6 +146,13 @@ inline void keptParamsSet(MissionParams &p, bool fast)
     p.step.arc.speedMmS = KEPT_FAST_ARC_SPEED_MM_S;
     p.step.arc.radiusMm = KEPT_FAST_ARC_RADIUS_MM;
     p.step.arc.chainMax = KEPT_FAST_ARC_CHAIN_MAX;
+    // The fast run's maze moves drive on the wheels as measured; the line keeps lineControl.
+    if (fast) {
+        p.control.ffPwmPerMmS = KEPT_FAST_FF_PWM_PER_MM_S;
+        p.control.ffPwmFriction = KEPT_FAST_FF_FRICTION_DUTY;
+        p.control.ffScaleR = KEPT_FAST_FF_RIGHT_SCALE;
+        p.control.ffPwmPerDpsRolling = KEPT_FAST_FF_PWM_PER_DPS_ROLLING;
+    }
     // The line: the speed held by the distance loop, and slowed in a bend (fast run only).
     p.line.holdSpeed = fast && KEPT_FAST_LINE_HOLD_SPEED;
     if (fast) {

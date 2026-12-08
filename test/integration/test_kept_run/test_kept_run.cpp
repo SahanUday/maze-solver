@@ -43,8 +43,14 @@ struct Outcome {
     uint32_t ticks = 0;
 };
 
+// The fast run's feedforward is the robot's wheels as measured (spec/tuning/KeptRun.h); the model's
+// default wheels were never measured and need a third more duty, so the fast run drives the
+// measured ones. The other runs keep the model they were written against.
 static Outcome run(World &w, MissionManager &ms, const MissionParams &p, uint32_t maxTicks)
 {
+    if (p.kept == KeptMode::Fast) {
+        world::measuredWheels(w);
+    }
     Outcome o;
     for (; o.ticks < maxTicks; ++o.ticks) {
         const DriveCommand cmd = missionStep(ms, p, w.sense());

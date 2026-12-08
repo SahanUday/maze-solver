@@ -18,6 +18,15 @@ enum class Gap : uint8_t {
           // (photos, 2026-12-04)
 };
 
+// The wheels as measured on the robot (model/Chassis.h), in place of the default model's.
+inline void measuredWheels(World &w)
+{
+    w.plant.sustain = model::MEASURED_KEEP_ROLLING_DUTY;
+    w.plant.sustainRight = model::MEASURED_KEEP_ROLLING_RIGHT;
+    w.plant.dutyPerMmS = model::MEASURED_DUTY_PER_MM_S;
+    w.plant.rightGain = model::MEASURED_RIGHT_WHEEL_GAIN;
+}
+
 // ---- Section A ---------------------------------------------------------------------------------
 // Past marker A's tile the line runs straight to this far from the tile's centre, then bends left
 // along a bar.

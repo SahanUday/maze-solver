@@ -42,6 +42,13 @@ constexpr double KEEP_ROLLING_DUTY = 110.0;
 constexpr float WHEEL_DUTY_PER_MM_S = 1.15f;
 constexpr double RIGHT_WHEEL_GAIN = 0.8; // the right wheel is weaker
 constexpr double WHEEL_LAG_S = 0.02;     // time constant of a speed step
+// The wheels as the robot ran them on the maze floor, 2026-12-08, battery full (spec/tuning/
+// KeptRun.h): left 51 + 0.80 x speed, right 80 + 0.76 x speed. world::measuredWheels() sets them;
+// the default stays the model above, which every test was written against.
+constexpr double MEASURED_KEEP_ROLLING_DUTY = 51.0;
+constexpr double MEASURED_KEEP_ROLLING_RIGHT = 80.0 / 51.0;
+constexpr double MEASURED_DUTY_PER_MM_S = 0.80;
+constexpr double MEASURED_RIGHT_WHEEL_GAIN = 0.80 / 0.76;
 
 // ---- Odometer ---------------------------------------------- <<TBD HARDWARE>> --
 // True mm per count over the spec's. Tape-measure 2 m against the counts (#54).

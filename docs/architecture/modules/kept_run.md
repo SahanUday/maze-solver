@@ -49,6 +49,11 @@ on the robot. The fast run's wall sampling lead may reach the braking distance (
 110 mm; the safe run's stays at `KEPT_SAMPLE_LEAD_MAX_MM`, 55 mm, because it writes what it reads).
 `tools/arc_sweep/` times the fast run on kept Section B maps in the host world over those settings.
 
+The fast run's maze moves drive on the wheels' feedforward as measured on the robot (`KEPT_FAST_FF_*`,
+51 + 0.80 duty per mm/s on the left, the right a little above), set into `MissionParams::control`; the
+line, and the drive from its end onto Section B's entry tile, keep the explore's (`MissionParams::
+lineControl`). In the host tests the fast run drives the measured wheels (`world::measuredWheels`).
+
 The fast run has its own line values (`KEPT_FAST_LINE_*`). The speed hold among them is off, so its line
 is the other runs' ([0040](../decisions/0040-hold-the-line-speed-in-the-fast-run.md)).
 

@@ -699,7 +699,10 @@ inline DriveCommand tick(MissionManager &ms, const MissionParams &p, const Perce
             return cmd;
     }
 
-    const MotionOutput out = motionControlStep(ms.control, p.control, target, fb, p.dtMs);
+    // The line and the way from its end onto the entry tile keep their own controller.
+    const bool onLine = ms.part == Part::Line || (ms.part == Part::BEntry && ms.entering);
+    const MotionOutput out =
+        motionControlStep(ms.control, onLine ? p.lineControl : p.control, target, fb, p.dtMs);
     if (ms.control.stalled) {
         const MissionFault f = target.pivot ? explorerTurnStall(ms, p, fb) : MissionFault::Stall;
         if (f == MissionFault::None) {
