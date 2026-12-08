@@ -18,9 +18,15 @@
 constexpr float KEPT_SAFE_SPEED_MM_S = 250.0f;
 constexpr float KEPT_SAFE_ACCEL_MM_S2 = 600.0f;
 constexpr float KEPT_SAFE_TURN_RATE_DPS = 150.0f;
-constexpr float KEPT_FAST_SPEED_MM_S = 350.0f; // the straights; the arc below is slower
-constexpr float KEPT_FAST_ACCEL_MM_S2 = 600.0f;
-constexpr float KEPT_FAST_TURN_RATE_DPS = 150.0f;
+// The fast run raised from what ran clean on the robot on 2026-12-08 (350 mm/s, 600 mm/s2, pivots
+// at 150 deg/s and 600 deg/s2, arcs at 175 mm/s), not yet run at these. The speed is the most the
+// robot can stop from within the fast run's wall lead below at this deceleration (101 mm); 1000
+// mm/s2 is a tenth of g, well inside the tyres' grip. The pivot's ramp is its own here: every other
+// run keeps TURN_ACCEL_DPS2. Back to the old values if a run will not keep to these.
+constexpr float KEPT_FAST_SPEED_MM_S = 450.0f; // the straights; the arc below is slower
+constexpr float KEPT_FAST_ACCEL_MM_S2 = 1000.0f;
+constexpr float KEPT_FAST_TURN_RATE_DPS = 220.0f;
+constexpr float KEPT_FAST_TURN_ACCEL_DPS2 = 900.0f;
 
 // The farthest before a tile's centre that the walls ahead are decided. At 250 mm/s and 600 mm/s2
 // the robot brakes in 52 mm, past the explore's 50 mm lead. Higher up the lead stops here: in the
@@ -31,6 +37,9 @@ constexpr float KEPT_SAMPLE_LEAD_MAX_MM = 55.0f;
 // stop, and a lead as long as the braking distance lets it roll on through a centre or brake in
 // time.
 constexpr float KEPT_FAST_SAMPLE_LEAD_MAX_MM = 110.0f;
+static_assert(KEPT_FAST_SPEED_MM_S * KEPT_FAST_SPEED_MM_S / (2.0f * KEPT_FAST_ACCEL_MM_S2) + 2.0f <=
+                  KEPT_FAST_SAMPLE_LEAD_MAX_MM,
+              "the fast run must be able to stop on a centre from where its walls are read");
 
 // Wall centring gain of the two runs (KP_WALL: 0.1 for the explore). On a Section B entry that
 // begins 12 mm off and 4 degrees across the corridor the host model's robot rubbed a wall in 6 of
@@ -69,7 +78,10 @@ constexpr float KEPT_FAST_FF_PWM_PER_DPS_ROLLING =
 // these from the first run on the robot, and turn the arcs off here if it will not keep to them.
 // docs/architecture/decisions/0039-corners-as-arcs-in-the-fast-run.md
 constexpr bool KEPT_FAST_ARCS = true;
-constexpr float KEPT_FAST_ARC_SPEED_MM_S = 175.0f; // through the corner; never above the cruise
+// Through the corner; never above the cruise. 175 mm/s ran clean on the robot (2026-12-08); 225 at
+// the 130 mm radius turns at 99 deg/s, the rate of the bench's 175 mm/s arcs at 100 mm (8.5 deg
+// off at the end), the outer wheel at 372 mm/s. Not yet run.
+constexpr float KEPT_FAST_ARC_SPEED_MM_S = 225.0f;
 // 130 mm, half the tile: the robot's 186 mm leave about 30 mm each side in the corridor at any
 // radius, and the larger one turns slower for the same speed (run on the robot, 2026-12-08).
 constexpr float KEPT_FAST_ARC_RADIUS_MM = 130.0f; // 0 = half the tile pitch

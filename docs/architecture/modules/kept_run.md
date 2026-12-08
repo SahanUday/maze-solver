@@ -43,9 +43,10 @@ wall on the map is wrong: once per drive, every wall is forgotten (`explorerForg
 course closes (Section A's way out, the way back onto the bridge), and it looks again. With nothing left to
 look at, the run ends in `TargetUnreachable`.
 
-The fast run takes its corners as arcs (`KEPT_FAST_ARCS`, on by default), at 350 mm/s on the straights and
-`KEPT_FAST_ARC_*` through the corners ([0039](../decisions/0039-corners-as-arcs-in-the-fast-run.md)); not yet run
-on the robot. The fast run's wall sampling lead may reach the braking distance (`KEPT_FAST_SAMPLE_LEAD_MAX_MM`,
+The fast run takes its corners as arcs (`KEPT_FAST_ARCS`, on by default), at 450 mm/s and 1000 mm/s^2 on the
+straights and `KEPT_FAST_ARC_*` (225 mm/s, 130 mm radius) through the corners, with pivots at 220 deg/s
+([0039](../decisions/0039-corners-as-arcs-in-the-fast-run.md)). It ran clean on the robot at 350 mm/s, 600
+mm/s^2, 175 mm/s arcs and 150 deg/s pivots (2026-12-08); the raised values are not yet run. The fast run's wall sampling lead may reach the braking distance (`KEPT_FAST_SAMPLE_LEAD_MAX_MM`,
 110 mm; the safe run's stays at `KEPT_SAMPLE_LEAD_MAX_MM`, 55 mm, because it writes what it reads).
 `tools/arc_sweep/` times the fast run on kept Section B maps in the host world over those settings.
 
