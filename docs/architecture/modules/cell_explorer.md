@@ -107,7 +107,10 @@ With `step.arc.on` and a frozen map (a kept drive, by the quickest route), `corn
 route one tile past the next centre. A corner there is taken as an arc: the move rolls to its entry
 (`arcPending`), `ExplorePhase::Arc` runs the quarter circle, and `finishArc` advances the map one tile, faces
 the new direction and begins the leg out, or the next arc (`chainMax`). A move that a wall cuts short takes no
-arc. The corner tile's walls are not read; the map is not written in any case
+arc. The turn into the target tile is never an arc: the robot stops on the corner's centre, pivots and drives
+the last tile with the side walls centring it, since from the marker's tile it goes straight on over the gap
+from where it stands. `cornerWallAhead` tells the step whether the corner tile has a wall straight on to
+place the entry by. The corner tile's walls are not read; the map is not written in any case
 ([0039](../decisions/0039-corners-as-arcs-in-the-fast-run.md)).
 
 ### Rules that keep the map true

@@ -358,13 +358,18 @@ template <uint8_t N> inline bool arcsOn(const CellExplorerT<N> &ce, const CellEx
 }
 
 // Whether the planned route turns a quarter at the tile after the one ahead along `heading`, and
-// which way: +1 left, -1 right; 0 straight on, a half turn, or the target is that tile.
+// which way: +1 left, -1 right; 0 straight on, a half turn, or the target is that tile or the one
+// the turn leads into. The turn into the target is taken from rest: an arc leaves the robot half a
+// tile from the target's centre, too little for the side walls to centre it, and the marker's tile
+// sends it straight on over the gap from where it stands.
 template <uint8_t N> inline int8_t cornerAfter(const CellExplorerT<N> &ce, maze::Dir heading)
 {
     typename maze::ExplorerT<N>::Index ahead = 0;
+    typename maze::ExplorerT<N>::Index into = 0;
     maze::Dir next = heading;
     if (!maze::ExplorerT<N>::neighbour(ce.map.pos, heading, ahead) || ahead == ce.target ||
-        !maze::explorerRouteStepFrom(ce.map, ce.route, ahead, next)) {
+        !maze::explorerRouteStepFrom(ce.map, ce.route, ahead, next) ||
+        (maze::ExplorerT<N>::neighbour(ahead, next, into) && into == ce.target)) {
         return 0;
     }
     if (next == maze::turnLeft(heading)) {
