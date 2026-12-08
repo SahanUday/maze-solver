@@ -1,14 +1,14 @@
 # 0039: The fast run takes its corners as arcs
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-07
 
 ## Context
 
 [0038](0038-the-safe-run-verifies-and-the-fast-run-trusts.md) gives the fast run the kept map and no
 exploring. What is left to spend time on is how it drives the route. In the host world the stop-and-pivot
-fast run (250 mm/s, 600 mm/s^2) takes about 70 s over Section B (mean 69.3 s over 30 mazes, 73.4 s over
-60 more): about 18 corners per run, each a brake to rest, a stand, a pivot, a settle and a start from rest.
+fast run (250 mm/s, 600 mm/s^2) takes about 71 s over Section B (mean of 60 mazes): about 19 corners per
+run, each a brake to rest, a stand, a pivot, a settle and a start from rest.
 
 A corner can instead be a quarter circle through its tile that the robot rolls through without stopping.
 This needs a map that is trusted (so the corner is known a tile ahead) and a wall layout the arc fits in,
@@ -27,11 +27,14 @@ no battery sag and no measured yaw feedforward, and its motors reach any speed t
 - **The explorer looks one tile ahead** (`cornerAfter`, using the same route lookahead as the roll-through)
   and, when the next centre is straight on and the one after is a corner, rolls through to the arc's entry
   instead of the centre. `chainMax` limits arcs in a row; the next corner after that is a stop and pivot.
-  Arcs need `p.step.arc.on`, a frozen map and a target; the run falls back to stop-and-pivot when the corner is
-  found too late to brake to the arc speed.
+  Arcs need `p.step.arc.on` and a frozen map, which only a kept drive has; the run falls back to
+  stop-and-pivot when the corner is found too late to brake to the arc speed.
 - **The wall ahead places the entry** (`frontLogic`), from the first steady echo, not only once it is within
   braking distance: odometry alone left the entry 20-40 mm out on long straights, and an error in the
-  entry is the same error sideways at the exit. Side edges retarget the entry too.
+  entry is the same error sideways at the exit. A side edge seen before the walls are sampled retargets the
+  entry too; at the fast run's 110 mm lead none is, the corner tile's boundary coming after the sampling.
+- **A wall the map does not have, ahead on an arc approach, stops the move**: half a tile or more short of
+  the arc's tile and within a stop's distance, the move ends on the centre before it and takes no arc.
 - **Rolling yaw feedforward** (`FEEDFORWARD_PWM_PER_DPS_ROLLING`, from the wheel feedforward and half the
   track, 1.71 against the pivot's 1.3), used when `MotionTarget::rolling` is set, by arcs only. With the
   pivot's gain the heading lagged and 4 of 6 mazes ended in a wall; with it, 11 of 12 were clean before the
@@ -40,42 +43,44 @@ no battery sag and no measured yaw feedforward, and its motors reach any speed t
   `KEPT_FAST_SPEED_MM_S`, `KEPT_FAST_ACCEL_MM_S2`; `keptLeadFit` after changing them) and are swept by
   `tools/arc_sweep/` on kept Section B maps in the host world.
 - **The fast run's defaults are arcs on**: 350 mm/s straights at 600 mm/s^2, arcs at 175 mm/s on a 100 mm
-  radius, up to 8 in a row (`KEPT_FAST_*`). That is the setting whose outer wheel (323 mm/s) stays near
-  the ceiling worked out for the motors; the quicker 250 mm/s arc (462 mm/s outer) is not the default.
+  radius, up to 8 in a row (`KEPT_FAST_*`). The quicker 250 mm/s arc (462 mm/s at the outer wheel, against
+  323) is left for after the robot's first arcs.
   The safe run and the exploring run have no arcs. If the robot will not keep to them, turn them off with
   `KEPT_FAST_ARCS` and the fast run is the stop-and-pivot run again.
 
 ## Consequences
 
-Measured in the host world, 60 mazes (seeds 500-559, 59 of 60 clean for the baseline), mean finish time of a
-clean run, `0` pivots meaning every corner an arc:
+Measured in the host world with `tools/arc_sweep/`, 60 mazes (seeds 1-62, the two whose exploring did not
+finish left out), mean finish time of a clean run:
 
 | cruise | accel | arc speed | radius | chain | outer wheel | clean | mean |
 |---|---|---|---|---|---|---|---|
-| 250 | 600 | pivots | | | | 59/60 | 73.4 s |
-| 350 | 600 | 250 | 100 | 8 | 462 mm/s | 59/60 | 29.3 s |
-| 400 | 600 | 250 | 100 | 8 | 462 mm/s | 58/60 | 28.5 s |
-| 350 | 600 | 175 | 100 | 8 | 323 mm/s | 59/60 | 35.9 s |
-| 350 | 600 | 200 | 130 | 8 | 330 mm/s | 57/60 | 33.1 s |
-| 250 | 600 | 250 | 130 | 1 | 413 mm/s | 55/60 | 48.5 s |
+| 250 | 600 | pivots | | | | 59/60 | 71.4 s |
+| 350 | 600 | 250 | 100 | 8 | 462 mm/s | 59/60 | 29.2 s |
+| 400 | 600 | 250 | 100 | 8 | 462 mm/s | 58/60 | 28.1 s |
+| 350 | 600 | 175 | 100 | 8 | 323 mm/s | 57/60 | 35.8 s |
+| 350 | 600 | 200 | 130 | 8 | 330 mm/s | 56/60 | 33.8 s |
+| 250 | 600 | 250 | 130 | 1 | 413 mm/s | 59/60 | 47.2 s |
 
-Re-run on the same 60 mazes after merging main's quickest-route drive (#115), with the heading rule below
-(`ARC_STUCK_HEADING_DEG`): stop and pivot 59/60 and 71.4 s; the default (350, 175, 100, 8) 57/60 and 35.8 s.
-The three mazes that touch a wall (seeds 8, 33, 49) end an arc about 30 mm off the tile's centre and rub the
-corridor beyond it. The earlier build of this change gives 56/60 in the same tool, so the table above is
-from a configuration that was not reproduced afterwards; treat its clean counts as 56-59 of 60.
+The default (350, 175, 100, 8) loses three of these mazes (seeds 8, 33, 49): an arc ends about 30 mm off the
+tile's centre, the robot runs into the corridor beyond and the run ends in `StuckStep`. On seeds 500-559 the
+default is clean in 59 of 60, mean 35.9 s.
 
 - The gain is the stops: the best settings take roughly 60 % off the host time. A corner costs about
   2-2.5 s as a stop and pivot at 250 mm/s.
 - Deeper chains are quicker (no pivot at all) but touch a wall in one or two mazes in 60. `chainMax` 1 leaves
   pivots whose lateral error after the arc (up to 20 mm) the wall steering has no room to remove.
-- The outer wheel of a 250 mm/s arc of 100 mm radius must reach 462 mm/s. The robot's duty ceilings,
-  worked out from the feedforward constants and not measured, are about 319 mm/s on left turns and 389 on
-  right: the settings with an outer wheel near 330 mm/s are the ones to try first on the robot.
+- The outer wheel of a 250 mm/s arc of 100 mm radius must reach 462 mm/s. The speed feedforward alone
+  allows about 640 mm/s on the left wheel and 530 on the right before the duty tops out
+  (`MOTOR_PWM_TOP`, `FEEDFORWARD_*`). What the motors really reach under load is not measured.
 - A robot held by a wall (a wall the kept map lacks) must not carry on: an arc whose gyro heading is 30 degrees
   behind its reference is `Stuck`. A straight does not have the same check yet: its odometer also runs on
   while the wheels turn against a wall, so a fast run held in a straight can reach the finish tile by
   odometry. Known limit; the next change.
+- Known limit: the stop for a wall the map lacks does not cover two cases, and the robot touches the wall
+  before the heading rule ends the run. One is a wall across the arc's way out, which the front sensor never
+  faces. The other is a wall ahead of an arc that follows another with no full tile between: the approach
+  is too short to stop in (in the host every such case touched).
 - The `MotionTarget` and `MotionControlParams` each grow a field; `CellExplorer` grows an `Arc`
   (two explorers per mission).
 - Nothing about the exploring runs or the safe run changes (arcs need a frozen map).

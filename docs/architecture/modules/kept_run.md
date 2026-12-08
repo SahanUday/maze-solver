@@ -49,15 +49,15 @@ on the robot. The fast run's wall sampling lead may reach the braking distance (
 110 mm; the safe run's stays at `KEPT_SAMPLE_LEAD_MAX_MM`, 55 mm, because it writes what it reads).
 `tools/arc_sweep/` times the fast run on kept Section B maps in the host world over those settings.
 
-The fast run holds its speed on the line (`KEPT_FAST_LINE_*`, [0040](../decisions/0040-hold-the-line-speed-in-the-fast-run.md)),
-at the line's own 130 mm/s with no bend slowdown until the robot has logged it.
+The fast run has its own line values (`KEPT_FAST_LINE_*`). The speed hold among them is off, so its line
+is the other runs' ([0040](../decisions/0040-hold-the-line-speed-in-the-fast-run.md)).
 
 ## Status
 
 Host: both runs reach the finish in hand-built Section B mazes, from the entry tile and over the line, and in
 the photographed Section A; with a wall missing from the map the safe run finishes, also when it has to look
-for the way, and the fast run writes nothing and ends in `TooManyStops`; a safe run set down turned ends in
-`MapMismatch`. Robot (2026-12-07): the safe run completed the whole course three times and saved one
+for the way, and the fast run writes nothing and ends in `TooManyStops`, or in `StuckStep` where the wall
+lies across an arc's way out; a safe run set down turned ends in `MapMismatch`. Robot (2026-12-07): the safe run completed the whole course three times and saved one
 correction, **driving the way of fewest tiles**; since then the way by estimated time, the looking for a way
 and the wall centring gain are checked on the host only. The fast run at 300 mm/s and 700 mm/s^2 failed in
-Section B (see 0038) and has not run at the speed it is now set to (the safe run's).
+Section B (see 0038) and has not run with its present speeds and arcs.

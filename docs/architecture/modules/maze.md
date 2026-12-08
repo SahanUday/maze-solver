@@ -49,7 +49,8 @@ Decisions: [0009](../decisions/0009-explore-in-a-start-relative-map.md),
   (`Proof.h`) - the cheapest way by the cost model over checked edges from where the map's robot stands, facing
   as it does, keeping out of the start tile as `explorerRoute` does; then its step from the tile the robot is
   on. The way stays in the planner's scratch until the next plan or proof. `explorerRouteNext` is false off the
-  way or with a wall recorded on the rest of it.
+  way or with a wall recorded on the rest of it. `explorerRouteStepFrom(e, route, tile, step)` is the same from
+  any tile of the way, for looking ahead (a corner taken as an arc).
 - `explorerForgetWalls(e)` - every wall back to not looked at, open edges kept
   ([kept_run](kept_run.md)).
 - `explorerRoute(e, from, goal, step, mustAvoidStart)` (`Proof.h`) - the first step of the shortest path
