@@ -37,8 +37,11 @@ constexpr float KEPT_SAFE_TURN_RATE_DPS = 150.0f;
 //   4  650 mm/s straights and 400 mm/s arcs, accelerating at what the robot reaches (1500) and
 //      braking at KEPT_FAST_DECEL_MM_S2. Braking asked at 2000, a left corner came out 16 deg over
 //      and into the wall (2026-12-09); with arcs at 350 it ran clean in 9.56 s. As here, clean
-//      in 8.9 s (arcs averaging 390 mm/s, straights 490; one wall at 96 mm)
-//   5  700 mm/s straights and 450 mm/s arcs: the outer wheel at 772 mm/s; not yet run
+//      in 8.9 s (arcs averaging 390 mm/s, straights 490; one wall at 96 mm); 9.1 s at 12.6 V
+//   5  425 mm/s arcs, accelerating at 1700 (the most the level 4 runs reached). At 700 mm/s and
+//      450 mm/s arcs on a full battery (12.6 V) a left corner came out 15 deg over and the robot
+//      ran into a wall (2026-12-09). As here, clean in 8.7 s (arcs averaging 417 mm/s)
+//   6  450 mm/s arcs with level 5's straights; not yet run
 struct FastLevel {
     float speedMmS;      // straights; stops within the wall lead below
     float accelMmS2;     // along the straights, and out of a corner
@@ -47,9 +50,13 @@ struct FastLevel {
     float turnAccelDps2; // ... and their ramp
 };
 constexpr FastLevel KEPT_FAST_LEVELS[] = {
-    {350.0f, 600.0f, 175.0f, 150.0f, 600.0f},   {450.0f, 1000.0f, 225.0f, 220.0f, 900.0f},
-    {500.0f, 1200.0f, 300.0f, 220.0f, 900.0f},  {600.0f, 1700.0f, 350.0f, 250.0f, 1000.0f},
-    {650.0f, 1500.0f, 400.0f, 280.0f, 1200.0f}, {700.0f, 1500.0f, 450.0f, 300.0f, 1300.0f},
+    {350.0f, 600.0f, 175.0f, 150.0f, 600.0f},   // 0
+    {450.0f, 1000.0f, 225.0f, 220.0f, 900.0f},  // 1
+    {500.0f, 1200.0f, 300.0f, 220.0f, 900.0f},  // 2
+    {600.0f, 1700.0f, 350.0f, 250.0f, 1000.0f}, // 3
+    {650.0f, 1500.0f, 400.0f, 280.0f, 1200.0f}, // 4
+    {650.0f, 1700.0f, 425.0f, 280.0f, 1200.0f}, // 5
+    {650.0f, 1700.0f, 450.0f, 280.0f, 1200.0f}, // 6
 };
 constexpr uint8_t KEPT_FAST_LEVEL = 2;
 static_assert(KEPT_FAST_LEVEL < sizeof(KEPT_FAST_LEVELS) / sizeof(KEPT_FAST_LEVELS[0]),
