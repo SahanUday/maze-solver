@@ -211,7 +211,8 @@ static_assert(KEPT_FAST_ARC_OUTER_MM_S <= KEPT_FAST_WHEEL_MAX_MM_S,
 // Over the strip and the gap to the line (mission/MarkerExit.h), against 130 mm/s in the other
 // runs. 220 is the speed the line itself ran at from a setting of 130 on the arena (217-221 mm/s,
 // 2026-12-08), and the line takes over from the speed the robot has. Not yet run over the gap.
-constexpr float KEPT_FAST_APPROACH_SPEED_MM_S = 220.0f;
+// 220 ran the course clean (full course, 2026-12-09), and so did 300.
+constexpr float KEPT_FAST_APPROACH_SPEED_MM_S = 300.0f;
 
 // ---- The line, in the fast run ---------------------------------------------------- [TUNED] --
 // The fast run's own copy of the line's settings, to be raised alone. They are the line's own

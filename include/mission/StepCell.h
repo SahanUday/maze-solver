@@ -252,9 +252,10 @@ inline bool stepCellCanBrakeToArc(const StepCell &sc, const StepCellParams &p, f
     return needed <= lengthMm;
 }
 
-// A move from rest whose first arc is near goes no faster than the arc: speeding up to brake again
-// within a tile or two saves almost nothing, and the robot came into Section B's first corner,
-// from the entry tile, wide (2026-12-09).
+// A move from rest to an arc in the next tile goes no faster than the arc: speeding up to brake
+// again within a tile and a half saves almost nothing, and the robot came into Section B's first
+// corner, from the entry tile, wide (2026-12-09). Only where the arc is known at the start: capped
+// on the way (a corner two tiles on), the robot braked from 600 to 336 before it (Section A).
 inline void stepCellCapRestLeg(StepCell &sc, const StepCellParams &p)
 {
     const float cap = p.arc.restLegSpeedMmS > 0.0f && p.arc.restLegSpeedMmS < stepCellArcSpeed(p)
@@ -271,7 +272,6 @@ inline void stepCellContinueToArc(StepCell &sc, const StepCellParams &p)
 {
     const float add = stepCellPitch(sc, p) - stepCellArcEntryShortMm(sc, p);
     straightExtend(sc.straight, add, stepCellArcSpeed(p));
-    stepCellCapRestLeg(sc, p);
     sc.plannedMm += add;
     stepCellClearCell(sc);
     sc.arcApproach = true;
