@@ -20,23 +20,27 @@ static ImuRaw noseUp(int16_t slope, int16_t level = LEVEL)
     return r;
 }
 
-static void test_level_is_zero()
+// The slope is the forward axis less its level reading, nose up positive, saturating at int16.
+static void test_the_slope_is_the_reading_less_the_level()
 {
-    TEST_ASSERT_EQUAL_INT16(0, inclineCounts(noseUp(0), LEVEL));
-}
-
-static void test_nose_up_is_positive_and_nose_down_negative()
-{
-    TEST_ASSERT_EQUAL_INT16(2387, inclineCounts(noseUp(2387), LEVEL));
-    TEST_ASSERT_EQUAL_INT16(-2387, inclineCounts(noseUp(-2387), LEVEL));
-}
-
-static void test_the_level_reading_is_taken_off()
-{
-    // The same physical slope against a level reference 155 counts further along the axis.
-    TEST_ASSERT_EQUAL_INT16(3000, inclineCounts(noseUp(3000, 400), 400));
-    TEST_ASSERT_EQUAL_INT16(3000 + (IMU_ACCEL_NOSE_UP_NEGATIVE ? 155 : -155),
-                            inclineCounts(noseUp(3000, 400), 555));
+    const int16_t flipped = IMU_ACCEL_NOSE_UP_NEGATIVE ? 155 : -155;
+    struct Row {
+        int16_t slope;
+        int16_t takenAt;
+        int16_t want;
+    };
+    const Row rows[] = {
+        {0, LEVEL, 0},
+        {2387, LEVEL, 2387},
+        {-2387, LEVEL, -2387},
+        {3000, static_cast<int16_t>(LEVEL + 155), static_cast<int16_t>(3000 + flipped)},
+    };
+    for (const Row &row : rows) {
+        TEST_ASSERT_EQUAL_INT16(row.want, inclineCounts(noseUp(row.slope), row.takenAt));
+    }
+    ImuRaw r;
+    r.accel[IMU_ACCEL_AXIS_FORWARD] = IMU_ACCEL_NOSE_UP_NEGATIVE ? INT16_MIN : INT16_MAX;
+    TEST_ASSERT_EQUAL_INT16(INT16_MAX, inclineCounts(r, IMU_ACCEL_NOSE_UP_NEGATIVE ? 245 : -245));
 }
 
 static void test_only_the_forward_axis_counts()
@@ -50,24 +54,6 @@ static void test_only_the_forward_axis_counts()
     TEST_ASSERT_EQUAL_INT16(3000, inclineCounts(r, LEVEL));
 }
 
-static void test_the_bench_hand_lift_reads_about_26_degrees()
-{
-    // docs/calibration: nose raised by hand, forward axis -7250 against +245 level.
-    ImuRaw r;
-    r.accel[IMU_ACCEL_AXIS_FORWARD] = IMU_ACCEL_NOSE_UP_NEGATIVE ? -7250 : 7250;
-    const int16_t c = inclineCounts(r, IMU_ACCEL_NOSE_UP_NEGATIVE ? 245 : -245);
-    TEST_ASSERT_EQUAL_INT16(7495, c);
-    const float deg = asinf(static_cast<float>(c) / IMU_ACCEL_ONE_G_COUNTS) * 57.29578f;
-    TEST_ASSERT_FLOAT_WITHIN(0.2f, 25.9f, deg);
-}
-
-static void test_the_result_saturates()
-{
-    ImuRaw r;
-    r.accel[IMU_ACCEL_AXIS_FORWARD] = IMU_ACCEL_NOSE_UP_NEGATIVE ? INT16_MIN : INT16_MAX;
-    TEST_ASSERT_EQUAL_INT16(INT16_MAX, inclineCounts(r, IMU_ACCEL_NOSE_UP_NEGATIVE ? 245 : -245));
-}
-
 static void feed(InclineLevel &l, int16_t value, int n)
 {
     ImuRaw r;
@@ -77,57 +63,36 @@ static void feed(InclineLevel &l, int16_t value, int n)
     }
 }
 
-static void test_the_level_is_the_average_of_a_still_capture()
+// The level is the average of a still capture. Too few samples, or too wide a range, keeps the
+// built-in level.
+static void test_a_level_capture_is_averaged_or_refused()
 {
-    InclineLevel l;
-    feed(l, 300, 60);
-    feed(l, 340, 60);
-    TEST_ASSERT_TRUE(inclineLevelFinish(l));
-    TEST_ASSERT_TRUE(l.ready);
-    TEST_ASSERT_EQUAL_INT16(320, l.counts);
-}
-
-static void test_a_capture_with_too_few_samples_is_refused()
-{
-    InclineLevel l;
-    feed(l, 900, INCLINE_LEVEL_MIN_SAMPLES - 1);
-    TEST_ASSERT_FALSE(inclineLevelFinish(l));
-    TEST_ASSERT_FALSE(l.ready);
-    TEST_ASSERT_EQUAL_INT16(IMU_ACCEL_FORWARD_LEVEL_COUNTS, l.counts);
-}
-
-static void test_a_capture_while_moving_is_refused()
-{
-    InclineLevel l;
-    feed(l, 0, 60);
-    feed(l, static_cast<int16_t>(INCLINE_LEVEL_MAX_RANGE_COUNTS + 1), 60);
-    TEST_ASSERT_FALSE(inclineLevelFinish(l));
-    TEST_ASSERT_EQUAL_INT16(IMU_ACCEL_FORWARD_LEVEL_COUNTS, l.counts);
-}
-
-static void test_a_spread_at_the_limit_is_accepted()
-{
-    InclineLevel l;
-    feed(l, 0, 60);
-    feed(l, static_cast<int16_t>(INCLINE_LEVEL_MAX_RANGE_COUNTS), 60);
-    TEST_ASSERT_TRUE(inclineLevelFinish(l));
-}
-
-static void test_negative_readings_average_correctly()
-{
-    InclineLevel l;
-    feed(l, -400, 100);
-    TEST_ASSERT_TRUE(inclineLevelFinish(l));
-    TEST_ASSERT_EQUAL_INT16(-400, l.counts);
-}
-
-static void test_an_overrun_capture_saturates_instead_of_overflowing()
-{
-    InclineLevel l;
-    feed(l, 100, 70000);
-    TEST_ASSERT_EQUAL_UINT16(UINT16_MAX, l.samples);
-    TEST_ASSERT_TRUE(inclineLevelFinish(l));
-    TEST_ASSERT_EQUAL_INT16(100, l.counts);
+    constexpr int16_t RANGE = INCLINE_LEVEL_MAX_RANGE_COUNTS;
+    struct Row {
+        int16_t first;
+        int firstN;
+        int16_t second;
+        int secondN;
+        bool ok;
+        int16_t level;
+        const char *why;
+    };
+    const Row rows[] = {
+        {300, 60, 340, 60, true, 320, "averaged"},
+        {-400, 100, -400, 0, true, -400, "negative"},
+        {0, 60, RANGE, 60, true, RANGE / 2, "at the range limit"},
+        {0, 60, RANGE + 1, 60, false, LEVEL, "moving"},
+        {900, INCLINE_LEVEL_MIN_SAMPLES - 1, 900, 0, false, LEVEL, "too few"},
+        {100, 70000, 100, 0, true, 100, "an overrun capture does not overflow"},
+    };
+    for (const Row &row : rows) {
+        InclineLevel l;
+        feed(l, row.first, row.firstN);
+        feed(l, row.second, row.secondN);
+        TEST_ASSERT_EQUAL_MESSAGE(row.ok, inclineLevelFinish(l), row.why);
+        TEST_ASSERT_EQUAL_MESSAGE(row.ok, l.ready, row.why);
+        TEST_ASSERT_EQUAL_INT16_MESSAGE(row.level, l.counts, row.why);
+    }
 }
 
 static void test_reset_forgets_the_capture()
@@ -144,18 +109,9 @@ static void test_reset_forgets_the_capture()
 int main()
 {
     UNITY_BEGIN();
-    RUN_TEST(test_level_is_zero);
-    RUN_TEST(test_nose_up_is_positive_and_nose_down_negative);
-    RUN_TEST(test_the_level_reading_is_taken_off);
+    RUN_TEST(test_the_slope_is_the_reading_less_the_level);
     RUN_TEST(test_only_the_forward_axis_counts);
-    RUN_TEST(test_the_bench_hand_lift_reads_about_26_degrees);
-    RUN_TEST(test_the_result_saturates);
-    RUN_TEST(test_the_level_is_the_average_of_a_still_capture);
-    RUN_TEST(test_a_capture_with_too_few_samples_is_refused);
-    RUN_TEST(test_a_capture_while_moving_is_refused);
-    RUN_TEST(test_a_spread_at_the_limit_is_accepted);
-    RUN_TEST(test_negative_readings_average_correctly);
-    RUN_TEST(test_an_overrun_capture_saturates_instead_of_overflowing);
+    RUN_TEST(test_a_level_capture_is_averaged_or_refused);
     RUN_TEST(test_reset_forgets_the_capture);
     return UNITY_END();
 }

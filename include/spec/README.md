@@ -2,7 +2,7 @@
 
 Every constant the firmware uses, in one folder per reason a value changes
 ([ADR 0020](../../docs/architecture/decisions/0020-group-the-spec-constants-by-why-they-change.md)).
-The host tests read them from here too; numbers only the simulator needs are in `test/model/`.
+The host tests read them from here too; there is no simulated robot (ADR 0043).
 
 | Folder | Holds | Edit it when |
 |---|---|---|
@@ -39,7 +39,7 @@ One per section heading (two where a section mixes).
 | `[DESIGN]` | datasheet or design choice |
 | `[MEASURED]` | measured on the robot or arena |
 | `[TUNED]` | tuned or chosen while testing on the robot |
-| `[HOST MODEL]` | found in the host simulation, not yet checked on the robot |
+| `[HOST MODEL]` | found in a host simulation since removed (ADR 0043), not yet checked on the robot |
 | `<<TBD HARDWARE>>` | not yet measured; holds a stand-in value |
 | `<<TBD CALIBRATION>>` | not yet tuned; holds a stand-in value |
 

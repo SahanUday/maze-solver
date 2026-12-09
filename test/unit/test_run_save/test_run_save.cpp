@@ -1,9 +1,5 @@
 // ============================================================================
-//  test_run_save.cpp  --  when the run saves its maps (mission/RunSave.h): map A when Section A's
-//  last part ends (and map B made unreadable with it), map B at the first finish and after the
-//  proof, only when armed, into the slot that does not hold the newest good copy, and never before
-//  the caller says the robot stands still (runSaveNow). The mission is set up by hand; the whole
-//  runs are in test/integration/test_section_a and test_section_b.
+//  test_run_save.cpp  --  when the run saves its maps (mission/RunSave.h), and into which slot.
 // ============================================================================
 
 #include <stdio.h>
@@ -51,11 +47,26 @@ static void inSectionA(MissionManager &ms, Part part, bool done)
     ms.proveA.proved = 7;
 }
 
+// A save as at the start of an exploring run: armed, knowing what the EEPROM holds.
+static void arm(RunSave &rs, FakeEeprom &e)
+{
+    runSaveInit(rs, e.port(), storeCheck(e.port()));
+    runSaveArm(rs, true);
+}
+
 // The caller's part: after a tick, if a save is due, make it (the robot is standing still).
 static bool saveIfDue(RunSave &rs, MissionManager &ms)
 {
     runSaveTick(rs, ms);
     return runSaveDue(rs) && runSaveNow(rs, ms);
+}
+
+// One whole run's only save.
+static bool saveInANewRun(FakeEeprom &e, MissionManager &ms)
+{
+    RunSave rs;
+    arm(rs, e);
+    return saveIfDue(rs, ms);
 }
 
 static void test_nothing_is_saved_unarmed_or_with_no_eeprom()
@@ -86,8 +97,7 @@ static void test_the_first_finish_saves_map_b_and_the_finish_only_when_told_to_w
     FakeEeprom e;
     e.busyCalls = 2;
     RunSave rs;
-    runSaveInit(rs, e.port(), storeCheck(e.port()));
-    runSaveArm(rs, true);
+    arm(rs, e);
 
     runSaveTick(rs, ms);
     TEST_ASSERT_TRUE(runSaveDue(rs)); // due on the tick the finish was told ...
@@ -146,8 +156,7 @@ static void test_map_a_is_saved_where_section_a_ends_and_not_before()
         ms.marker.exitKnown = rows[r].exitKnown;
         FakeEeprom e;
         RunSave rs;
-        runSaveInit(rs, e.port(), storeCheck(e.port()));
-        runSaveArm(rs, true);
+        arm(rs, e);
         char msg[24];
         snprintf(msg, sizeof msg, "row %u", r);
         runSaveTick(rs, ms);
@@ -173,9 +182,7 @@ static void test_map_a_is_saved_where_section_a_ends_and_not_before()
     }
 }
 
-// A fresh map A never pairs with an old map B: both slots are made unreadable first, the save of
-// map B that follows starts over, and a power cut at any byte leaves either the old pair or a
-// fresh map A with no map B.
+// A fresh map A never pairs with an old map B, whatever byte the power is cut at.
 static void test_a_fresh_map_a_never_pairs_with_an_old_map_b()
 {
     FakeEeprom base;
@@ -184,8 +191,7 @@ static void test_a_fresh_map_a_never_pairs_with_an_old_map_b()
         MissionManager ms;
         inSectionA(ms, Part::AExit, false);
         RunSave rs;
-        runSaveInit(rs, base.port(), storeCheck(base.port()));
-        runSaveArm(rs, true);
+        arm(rs, base);
         TEST_ASSERT_TRUE(saveIfDue(rs, ms));
         atFinish(ms);
         for (int i = 0; i < 2; ++i) {
@@ -212,8 +218,7 @@ static void test_a_fresh_map_a_never_pairs_with_an_old_map_b()
     FakeEeprom probe = base;
     {
         RunSave rs;
-        runSaveInit(rs, probe.port(), before);
-        runSaveArm(rs, true);
+        arm(rs, probe);
         TEST_ASSERT_TRUE(saveIfDue(rs, ms));
         TEST_ASSERT_EQUAL(-1, rs.goodSlot); // no good copy of map B is held any more
         TEST_ASSERT_EQUAL(-1, storeCheck(probe.port()).mapB);
@@ -227,8 +232,7 @@ static void test_a_fresh_map_a_never_pairs_with_an_old_map_b()
         FakeEeprom e = base;
         e.writesLeft = k;
         RunSave rs;
-        runSaveInit(rs, e.port(), before);
-        runSaveArm(rs, true);
+        arm(rs, e);
         TEST_ASSERT_EQUAL(k >= total, saveIfDue(rs, ms));
         e.writesLeft = -1;
         StoreMapA a;
@@ -251,8 +255,7 @@ static void test_a_fresh_map_a_never_pairs_with_an_old_map_b()
 
     // The map B saved after it starts over: slot 0, sequence 0.
     RunSave rs;
-    runSaveInit(rs, probe.port(), storeCheck(probe.port()));
-    runSaveArm(rs, true);
+    arm(rs, probe);
     atFinish(ms);
     TEST_ASSERT_TRUE(saveIfDue(rs, ms));
     TEST_ASSERT_EQUAL(0, storeCheck(probe.port()).mapB);
@@ -267,8 +270,7 @@ static void test_a_map_b_that_stays_readable_keeps_the_old_map_a()
     MissionManager ms;
     inSectionA(ms, Part::AExit, false);
     RunSave rs;
-    runSaveInit(rs, e.port(), storeCheck(e.port()));
-    runSaveArm(rs, true);
+    arm(rs, e);
     TEST_ASSERT_TRUE(saveIfDue(rs, ms));
     atFinish(ms);
     TEST_ASSERT_TRUE(saveIfDue(rs, ms));
@@ -283,8 +285,7 @@ static void test_a_map_b_that_stays_readable_keeps_the_old_map_a()
     inSectionA(next, Part::AExit, false);
     next.explore.map.cell[40] = 0x33;
     RunSave again;
-    runSaveInit(again, e.port(), storeCheck(e.port()));
-    runSaveArm(again, true);
+    arm(again, e);
     TEST_ASSERT_FALSE(saveIfDue(again, next));
     TEST_ASSERT_TRUE(runSaveFailed(again));
     StoreMapA after;
@@ -300,10 +301,7 @@ static void test_a_run_that_skipped_section_a_keeps_the_stored_map_a()
     {
         MissionManager ms;
         inSectionA(ms, Part::AExit, false);
-        RunSave rs;
-        runSaveInit(rs, e.port(), storeCheck(e.port()));
-        runSaveArm(rs, true);
-        TEST_ASSERT_TRUE(saveIfDue(rs, ms));
+        TEST_ASSERT_TRUE(saveInANewRun(e, ms));
     }
     StoreMapA before;
     StoredMarker markerBefore;
@@ -313,8 +311,7 @@ static void test_a_run_that_skipped_section_a_keeps_the_stored_map_a()
     MissionManager ms;
     atFinish(ms);
     RunSave rs;
-    runSaveInit(rs, e.port(), storeCheck(e.port()));
-    runSaveArm(rs, true);
+    arm(rs, e);
     TEST_ASSERT_TRUE(saveIfDue(rs, ms));
     StoreMapA after;
     StoredMarker markerAfter;
@@ -331,8 +328,7 @@ static void test_the_end_of_the_proof_saves_again_in_the_other_slot_and_each_eve
     atFinish(ms);
     FakeEeprom e;
     RunSave rs;
-    runSaveInit(rs, e.port(), storeCheck(e.port()));
-    runSaveArm(rs, true);
+    arm(rs, e);
 
     TEST_ASSERT_TRUE(saveIfDue(rs, ms));
     StoreMapB b;
@@ -360,8 +356,7 @@ static void test_the_end_of_the_proof_saves_again_in_the_other_slot_and_each_eve
 
     // A proof whose looks have left no way to the finish: the copy saved before it stays.
     RunSave again;
-    runSaveInit(again, e.port(), storeCheck(e.port()));
-    runSaveArm(again, true);
+    arm(again, e);
     ms.stage = RunStage::Running;
     TEST_ASSERT_TRUE(saveIfDue(again, ms)); // at the finish
     maze::markWall(ms.exploreB.map, StoreMapB::kStart, maze::Dir::East);
@@ -384,10 +379,7 @@ static void test_a_save_goes_to_the_slot_that_does_not_hold_the_newest_copy_from
     for (int runNo = 0; runNo < 2; ++runNo) {
         MissionManager ms;
         atFinish(ms);
-        RunSave rs;
-        runSaveInit(rs, e.port(), storeCheck(e.port()));
-        runSaveArm(rs, true);
-        TEST_ASSERT_TRUE(saveIfDue(rs, ms));
+        TEST_ASSERT_TRUE(saveInANewRun(e, ms));
     }
     StoreStatus st = storeCheck(e.port());
     TEST_ASSERT_EQUAL(1, st.mapB);
@@ -396,8 +388,7 @@ static void test_a_save_goes_to_the_slot_that_does_not_hold_the_newest_copy_from
     MissionManager ms;
     atFinish(ms);
     RunSave rs;
-    runSaveInit(rs, e.port(), st);
-    runSaveArm(rs, true);
+    arm(rs, e);
     TEST_ASSERT_TRUE(saveIfDue(rs, ms));
     st = storeCheck(e.port());
     TEST_ASSERT_EQUAL(0, st.mapB);
@@ -410,16 +401,12 @@ static void test_a_failed_save_is_reported_and_the_good_slot_is_not_given_up()
     {
         MissionManager ms;
         atFinish(ms);
-        RunSave rs;
-        runSaveInit(rs, e.port(), storeCheck(e.port()));
-        runSaveArm(rs, true);
-        TEST_ASSERT_TRUE(saveIfDue(rs, ms));
+        TEST_ASSERT_TRUE(saveInANewRun(e, ms));
     }
     MissionManager ms;
     atFinish(ms);
     RunSave rs;
-    runSaveInit(rs, e.port(), storeCheck(e.port()));
-    runSaveArm(rs, true);
+    arm(rs, e);
     e.writesLeft = 0; // nothing reaches the chip
     TEST_ASSERT_FALSE(saveIfDue(rs, ms));
     TEST_ASSERT_TRUE(runSaveFailed(rs));

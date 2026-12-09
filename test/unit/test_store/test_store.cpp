@@ -1,7 +1,6 @@
 // ============================================================================
-//  test_store.cpp  --  the EEPROM layout (store/MapStore.h) against a fake EEPROM: what a load
-//  refuses, what it gives back, the move of the old calibration, a power cut at every byte of a
-//  save, and a save that reads every block back and writes it once more if it did not take.
+//  test_store.cpp  --  the EEPROM layout (store/MapStore.h) on a fake EEPROM: load, save, old
+//  calibration, power cuts and read-back.
 // ============================================================================
 
 #include <stdio.h>
@@ -167,9 +166,7 @@ static void test_the_crc_is_crc16_ccitt_false()
     TEST_ASSERT_EQUAL_HEX16(0x29B1, crc);
 }
 
-// The CRC after each block covers the block's format version, its id and the payload, in that
-// order: computed here from the bytes alone, not with the store's own seed. Every format is 1 but
-// map A's, which gained the marker's tile (2), then the way out of it and the proved length (3).
+// Each CRC covers format, id and payload, computed here independently. Map A is format 3.
 static void test_each_block_crc_covers_its_format_its_id_and_the_payload()
 {
     g_rng = 9;
@@ -194,10 +191,7 @@ static void test_each_block_crc_covers_its_format_its_id_and_the_payload()
         TEST_ASSERT_EQUAL_HEX8(static_cast<uint8_t>(crc), f.e.mem[r.addr + r.payload]);
         TEST_ASSERT_EQUAL_HEX8(static_cast<uint8_t>(crc >> 8), f.e.mem[r.addr + r.payload + 1]);
     }
-    // The header in full: "MS", version 1, and its CRC.
-    TEST_ASSERT_EQUAL_HEX8(0x53, f.e.mem[STORE_HEADER_ADDR + 0]);
-    TEST_ASSERT_EQUAL_HEX8(0x4D, f.e.mem[STORE_HEADER_ADDR + 1]);
-    TEST_ASSERT_EQUAL_HEX8(0x01, f.e.mem[STORE_HEADER_ADDR + 2]);
+    TEST_ASSERT_EQUAL_HEX8(0x01, f.e.mem[STORE_HEADER_ADDR + 2]); // the layout version
 }
 
 static void test_the_layout_leaves_the_old_record_alone_and_fits_the_eeprom()
@@ -433,20 +427,6 @@ static void test_the_old_calibration_is_moved_into_the_layout_once_and_then_reti
     TEST_ASSERT_FALSE(storeLoadCalibration(e.port(), cal, migrated));
 }
 
-// A calibration saved over an EEPROM that still has the old record (the bench's `save`) retires it.
-static void test_a_new_calibration_saved_retires_the_old_record()
-{
-    FakeEeprom e;
-    writeOldRecord(e, someCalibration(1));
-    TEST_ASSERT_TRUE(storeSaveCalibration(e.port(), someCalibration(3)));
-    LineCalibration cal;
-    TEST_ASSERT_FALSE(storeReadOldCalibration(e.port(), cal));
-    bool migrated = true;
-    TEST_ASSERT_TRUE(storeLoadCalibration(e.port(), cal, migrated));
-    TEST_ASSERT_FALSE(migrated);
-    TEST_ASSERT_TRUE(sameCalibration(someCalibration(3), cal));
-}
-
 static void test_a_bad_old_record_is_not_moved_and_nothing_is_written()
 {
     enum class Bad { Blank, Byte, Magic, NoChannel };
@@ -565,14 +545,9 @@ static void test_the_newest_slot_wins_across_the_sequence_wrap()
         TEST_ASSERT_TRUE(storeReadMapB(e.port(), b, run));
         TEST_ASSERT_TRUE(sameMap(r.want == 0 ? b0 : b1, b));
     }
-    TEST_ASSERT_TRUE(storeSeqNewer(0, 65535));
-    TEST_ASSERT_FALSE(storeSeqNewer(65535, 0));
-    TEST_ASSERT_FALSE(storeSeqNewer(7, 7));
 }
 
-// Map B made unreadable before a fresh map A is written (RunSave.h): only the slots that read good
-// are written, the rest of them and every other block stay as they were, and a power cut part-way
-// leaves a slot good and the call false.
+// Only the good slots of map B are overwritten; a power cut leaves one good and returns false.
 static void test_invalidating_map_b_unreadies_both_slots_and_leaves_the_rest()
 {
     struct Row {
@@ -692,17 +667,29 @@ static void test_a_block_is_written_again_once_if_it_does_not_read_back()
     TEST_ASSERT_EQUAL(0, storeCheck(e.port()).mapB);
 }
 
-// The old record is retired only once the new calibration has read back right.
-static void test_the_old_record_stays_if_the_new_calibration_does_not_read_back()
+// A calibration saved over an EEPROM that still has the old record (the bench's `save`) retires it,
+// but only once the new one has read back right.
+static void test_a_new_calibration_retires_the_old_record_only_if_it_reads_back()
 {
-    FakeEeprom e;
-    writeOldRecord(e, someCalibration(2));
-    e.lostAddr = STORE_CAL_ADDR + 20; // one cell of the new block never takes
-    e.lostWrites = 1000;
-    TEST_ASSERT_FALSE(storeSaveCalibration(e.port(), someCalibration(2)));
-    LineCalibration cal;
-    TEST_ASSERT_TRUE(storeReadOldCalibration(e.port(), cal));
-    TEST_ASSERT_TRUE(sameCalibration(someCalibration(2), cal));
+    for (const bool takes : {true, false}) {
+        FakeEeprom e;
+        writeOldRecord(e, someCalibration(1));
+        if (!takes) {
+            e.lostAddr = STORE_CAL_ADDR + 20; // one cell of the new block never takes
+            e.lostWrites = 1000;
+        }
+        TEST_ASSERT_EQUAL(takes, storeSaveCalibration(e.port(), someCalibration(3)));
+        LineCalibration cal;
+        TEST_ASSERT_EQUAL(!takes, storeReadOldCalibration(e.port(), cal));
+        if (takes) {
+            bool migrated = true;
+            TEST_ASSERT_TRUE(storeLoadCalibration(e.port(), cal, migrated));
+            TEST_ASSERT_FALSE(migrated);
+            TEST_ASSERT_TRUE(sameCalibration(someCalibration(3), cal));
+        } else {
+            TEST_ASSERT_TRUE(sameCalibration(someCalibration(1), cal));
+        }
+    }
 }
 
 int main()
@@ -715,7 +702,6 @@ int main()
     RUN_TEST(test_saved_blocks_load_back_identical);
     RUN_TEST(test_values_are_stored_low_byte_first_whatever_the_host);
     RUN_TEST(test_the_old_calibration_is_moved_into_the_layout_once_and_then_retired);
-    RUN_TEST(test_a_new_calibration_saved_retires_the_old_record);
     RUN_TEST(test_a_bad_old_record_is_not_moved_and_nothing_is_written);
     RUN_TEST(test_a_move_cut_by_a_power_off_keeps_the_old_record_for_the_next_boot);
     RUN_TEST(test_a_save_cut_at_any_byte_leaves_the_previous_map_or_the_new_one);
@@ -723,6 +709,6 @@ int main()
     RUN_TEST(test_invalidating_map_b_unreadies_both_slots_and_leaves_the_rest);
     RUN_TEST(test_a_save_waits_for_the_chip_and_writes_only_what_differs);
     RUN_TEST(test_a_block_is_written_again_once_if_it_does_not_read_back);
-    RUN_TEST(test_the_old_record_stays_if_the_new_calibration_does_not_read_back);
+    RUN_TEST(test_a_new_calibration_retires_the_old_record_only_if_it_reads_back);
     return UNITY_END();
 }

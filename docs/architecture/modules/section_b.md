@@ -3,8 +3,7 @@
 Section B's maze: explore from the entry tile until a stop source says "finish", then prove that the
 path to it is the shortest. Pure logic in `include/mission/SectionB.h` and `FinishSource.h`, run by the
 mission manager as the parts `BEntry`, `BExplore` and `BProve` ([mission_manager](mission_manager.md)).
-Tested without a world in `test/unit/test_section_b_proof/` and in the host world's Section B preset in
-`test/integration/test_section_b/`. It uses the same explorer as Section A ([cell_explorer](cell_explorer.md)) on
+Its proof is tested in `test/unit/test_section_b_proof/`; the driving is checked on the robot. It uses the same explorer as Section A ([cell_explorer](cell_explorer.md)) on
 the start-relative 17x17 map of [0014](../decisions/0014-explore-section-b-in-a-start-relative-map.md) and
 [0019](../decisions/0019-section-b-worst-case-map-and-fold-for-planning.md), and the proof of
 [maze](maze.md) (`explorerProof`, costed by estimated time). The parts are cut in
@@ -75,12 +74,5 @@ the finish, with no time limit of its own.
 
 ## Status
 
-In the Section B preset, from every corner and either opening, on two seeded 9x9 mazes: the robot
-explores from the entry tile, stops within 40 mm of the finish tile's centre with no wall contact and
-never leaves the maze, and the path it holds after the proof is as long as the generator's own shortest
-path, without turning round in a dead end it drove into. The longest of those 16 runs needs about
-475 s (explore 62-341 s), just inside the officials' 8 minutes, which the firmware does not enforce.
-The finish is found by the robot's own detector from the simulated IR readings of the measured tile
-(215 mm of white in its tape edge). `BExplore` alone (facing the finish from a tile next to it), no source, a source that is never told
-(`NoRoute`) and a turn that cannot move (`StuckTurn`) are each tested. The proof's choices (the edge's
-other side, the unproved end, a cut route, a silent edge and when it turns) are tested without a world.
+The proof's choices (the edge's other side, the unproved end, a cut route, a silent edge and when it
+turns) are tested on the host. Entering and exploring are checked on the robot.

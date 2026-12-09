@@ -2,7 +2,8 @@
 
 The safe run and the fast run: the course driven on the maps trial 1 kept, nothing explored. Pure logic
 in `include/mission/KeptRun.h` and the parts of the mission manager it switches ([mission_manager](mission_manager.md)),
-tested by `test/integration/test_kept_run/` and `test_run_loop`. Why two runs:
+its setup tested by
+`test/unit/test_mission/` and `test/unit/test_run_loop/`, its driving checked on the robot. Why two runs:
 [0038](../decisions/0038-the-safe-run-verifies-and-the-fast-run-trusts.md).
 
 ## Interface
@@ -45,10 +46,7 @@ look at, the run ends in `TargetUnreachable`.
 
 ## Status
 
-Host: both runs reach the finish in hand-built Section B mazes, from the entry tile and over the line, and in
-the photographed Section A; with a wall missing from the map the safe run finishes, also when it has to look
-for the way, and the fast run writes nothing and ends in `TooManyStops`; a safe run set down turned ends in
-`MapMismatch`. Robot (2026-12-07): the safe run completed the whole course three times and saved one
+Host tests cover the setup of the two runs and what they need from the kept maps. Robot (2026-12-07): the safe run completed the whole course three times and saved one
 correction, **driving the way of fewest tiles**; since then the way by estimated time, the looking for a way
-and the wall centring gain are checked on the host only. The fast run at 300 mm/s and 700 mm/s^2 failed in
+and the wall centring gain have not run on the robot. The fast run at 300 mm/s and 700 mm/s^2 failed in
 Section B (see 0038) and has not run at the speed it is now set to (the safe run's).

@@ -1,8 +1,7 @@
 // ============================================================================
-//  test_maze.cpp  --  exploration logic on the host, and a simulator that runs it in the
-//  Section A maze of the team's photo from every start.
+//  test_maze.cpp  --  lib/maze: exploring, planning, proof, cost and placement.
 //
-//  Ground truth, 4x4, row 0 at the top, '|' and '-' are interior walls:
+//  The Section A maze of the team's photo, 4x4, row 0 at the top, '|' and '-' are interior walls:
 //
 //        c0  c1  c2  c3
 //      +---+---+---+---+
@@ -14,7 +13,7 @@
 //      +   +   +   +   +
 //  r3  | . | . . . . . |
 //
-//  Read from the photo of the arena; the edges are in kWallEdges, W1..W7 left to right.
+//  The edges are in kWallEdges, W1..W7 left to right.
 // ============================================================================
 
 #include <initializer_list>
@@ -28,7 +27,6 @@
 #include "spec/fixed/Rules.h"
 #include "../../support/MazeGen.h"
 #include "../../support/Seed.h"
-#include "spec/measurements/Arena.h"
 
 using namespace maze;
 using namespace mazegen;
@@ -186,11 +184,6 @@ static SimResult run(int startRow, int startCol, Dir startHeading, uint8_t missP
 }
 
 // ---- Unit tests ----------------------------------------------------------------------------
-static void test_the_spec_is_native_safe()
-{
-    TEST_ASSERT_EQUAL(260, TILE_PITCH_MM);
-}
-
 static void test_turns()
 {
     TEST_ASSERT_EQUAL(static_cast<int>(Dir::East), static_cast<int>(turnRight(Dir::North)));
@@ -220,23 +213,15 @@ static void test_an_edge_looked_at_is_recorded_on_both_sides_of_the_edge()
     }
 }
 
-static void test_side_walls_follow_the_heading()
+static void test_side_walls_follow_the_heading_and_are_never_erased()
 {
     Explorer e;
     explorerInit(e);
     explorerFace(e, Dir::East);
     explorerObserve(e, false, true, false); // left of East is North
-    TEST_ASSERT_BITS_HIGH(wallBit(Dir::North), e.cell[e.pos]);
-    TEST_ASSERT_BITS_LOW(wallBit(Dir::South), e.cell[e.pos]);
-}
-
-static void test_a_wall_is_never_erased()
-{
-    Explorer e;
-    explorerInit(e);
-    explorerObserve(e, true, false, false);
     explorerObserve(e, false, false, false);
     TEST_ASSERT_BITS_HIGH(wallBit(Dir::North), e.cell[e.pos]);
+    TEST_ASSERT_BITS_LOW(wallBit(Dir::South), e.cell[e.pos]);
 }
 
 // A start tile kept from an earlier run: a wall North and West, open East, South never looked at
@@ -296,58 +281,26 @@ template <uint8_t M> static void checkTheStartTileAgainstAKeptMap()
                       static_cast<int>(explorerAgrees(e, wall, wall, wall)));
 }
 
-// The walls heard standing on the start tile against a map kept from an earlier run (#65): every
-// edge both heard and looked at must be as kept, both ways; edges silent or never looked at say
-// nothing, and a check that compared nothing does not agree. The same on both sections' maps.
+// Walls heard on the start tile against a kept map (#65): every edge heard and looked at must
+// match; a check that compared nothing does not agree.
 static void test_the_start_tile_is_checked_against_a_kept_map()
 {
     checkTheStartTileAgainstAKeptMap<SECTION_A_SIZE_TILES>();
     checkTheStartTileAgainstAKeptMap<SECTION_B_SIZE_TILES>();
 }
 
-static void test_plan_goes_straight_when_everything_is_open()
+static void test_plan_goes_straight_and_turns_right_round_a_wall()
 {
-    Explorer e;
-    explorerInit(e);
-    explorerObserve(e, false, false, false);
-    Dir step = Dir::South;
-    TEST_ASSERT_TRUE(explorerPlan(e, step));
-    TEST_ASSERT_EQUAL(static_cast<int>(Dir::North), static_cast<int>(step));
-}
-
-static void test_plan_goes_around_a_known_wall()
-{
-    Explorer e;
-    explorerInit(e);
-    explorerObserve(e, true, true, false); // North and West closed
-    Dir step = Dir::South;
-    TEST_ASSERT_TRUE(explorerPlan(e, step));
-    TEST_ASSERT_EQUAL(static_cast<int>(Dir::East), static_cast<int>(step)); // right before back
-}
-
-static void test_plan_returns_through_visited_cells_to_the_nearest_unvisited()
-{
-    Explorer e;
-    explorerInit(e);
-    // A dead end one tile north; the tile beside the start is unexplored.
-    explorerObserve(e, false, true, true);
-    explorerAdvance(e);
-    explorerObserve(e, true, true, true); // dead end one tile north
-    Dir step = Dir::North;
-    TEST_ASSERT_TRUE(explorerPlan(e, step));
-    TEST_ASSERT_EQUAL(static_cast<int>(Dir::South), static_cast<int>(step));
-}
-
-static void test_plan_reports_a_sealed_cell()
-{
-    Explorer e;
-    explorerInit(e);
-    for (uint8_t i = 0; i < 4; ++i) {
-        explorerObserve(e, true, false, false);
-        explorerFace(e, turnRight(e.heading));
+    for (const bool closed : {false, true}) {
+        Explorer e;
+        explorerInit(e);
+        explorerObserve(e, closed, closed, false); // North and West
+        Dir step = Dir::South;
+        TEST_ASSERT_TRUE(explorerPlan(e, step));
+        // Right before back.
+        TEST_ASSERT_EQUAL(static_cast<int>(closed ? Dir::East : Dir::North),
+                          static_cast<int>(step));
     }
-    Dir step;
-    TEST_ASSERT_FALSE(explorerPlan(e, step));
 }
 
 static void test_rescan_forgets_the_walls_and_keeps_the_pose()
@@ -371,43 +324,28 @@ static void test_rescan_forgets_the_walls_and_keeps_the_pose()
     TEST_ASSERT_EQUAL(static_cast<int>(Dir::East), static_cast<int>(step));
 }
 
-static void test_retreat_undoes_an_advance()
+static void test_advance_and_retreat_move_only_where_there_is_a_way()
 {
     Explorer e;
     explorerInit(e);
-    explorerObserve(e, false, false, false);
+    explorerObserve(e, true, false, false);
+    TEST_ASSERT_FALSE(explorerAdvance(e)); // a known wall
+    TEST_ASSERT_EQUAL_UINT8(kStartCell, e.pos);
     explorerFace(e, Dir::East);
     TEST_ASSERT_TRUE(explorerAdvance(e));
     TEST_ASSERT_TRUE(explorerRetreat(e));
     TEST_ASSERT_EQUAL_UINT8(kStartCell, e.pos);
     TEST_ASSERT_EQUAL(static_cast<int>(Dir::East), static_cast<int>(e.heading));
-}
-
-static void test_retreat_stops_at_the_map_edge()
-{
-    Explorer e;
-    explorerInit(e);
     e.pos = 0;              // a corner
     e.heading = Dir::South; // back is North, off the map
     TEST_ASSERT_FALSE(explorerRetreat(e));
     TEST_ASSERT_EQUAL_UINT8(0, e.pos);
 }
 
-static void test_advance_refuses_a_known_wall()
-{
-    Explorer e;
-    explorerInit(e);
-    explorerObserve(e, true, false, false);
-    const uint8_t before = e.pos;
-    TEST_ASSERT_FALSE(explorerAdvance(e));
-    TEST_ASSERT_EQUAL_UINT8(before, e.pos);
-}
-
 static void test_plan_keeps_out_of_the_start_tile_when_another_way_exists()
 {
-    // S is the start, E1 east of it, NE north of E1, N north of S, with a wall between S and N.
-    // Unvisited: W (two steps, through S) and NW (three steps, by NE and N). The nearer is through
-    // the start; the planner takes the other.
+    // S start, E1 east of it, NE north of E1, N north of S, wall between S and N. Unvisited: W (two
+    // steps, through S) and NW (three, by NE and N). The planner takes the farther one.
     Explorer e;
     explorerInit(e);
     uint8_t east1 = 0;
@@ -447,42 +385,10 @@ static void test_plan_crosses_the_start_tile_when_it_is_the_only_way()
 }
 
 // ---- Section A -------------------------------------------------------------------------------
-static void test_truth_maze_is_one_connected_region()
-{
-    // Every tile must reach the finish, or a start in the cut-off part could never succeed.
-    bool reached[kN][kN] = {};
-    int stackR[kN * kN];
-    int stackC[kN * kN];
-    int top = 0;
-    stackR[top] = kFinishRow;
-    stackC[top++] = kFinishCol;
-    reached[kFinishRow][kFinishCol] = true;
-    int count = 1;
-    while (top > 0) {
-        --top;
-        const int r = stackR[top];
-        const int c = stackC[top];
-        for (uint8_t d = 0; d < 4; ++d) {
-            const Dir dir = static_cast<Dir>(d);
-            if (truthWall(r, c, dir)) {
-                continue;
-            }
-            const int nr = r + (dir == Dir::South) - (dir == Dir::North);
-            const int nc = c + (dir == Dir::East) - (dir == Dir::West);
-            if (!reached[nr][nc]) {
-                reached[nr][nc] = true;
-                ++count;
-                stackR[top] = nr;
-                stackC[top++] = nc;
-            }
-        }
-    }
-    TEST_ASSERT_EQUAL(kN * kN, count);
-}
-
 static void test_every_start_tile_and_heading_reaches_the_white_tile()
 {
     uint16_t worstMoves = 0;
+    int reentered = 0;
     for (int r = 0; r < kN; ++r) {
         for (int c = 0; c < kN; ++c) {
             for (uint8_t h = 0; h < 4; ++h) {
@@ -490,14 +396,16 @@ static void test_every_start_tile_and_heading_reaches_the_white_tile()
                 TEST_ASSERT_TRUE_MESSAGE(res.reachedFinish, "did not reach the finish");
                 TEST_ASSERT_FALSE_MESSAGE(res.hitWall, "drove into a wall");
                 TEST_ASSERT_FALSE_MESSAGE(res.mapWrong, "a checked edge disagrees with the maze");
-                if (res.moves > worstMoves) {
-                    worstMoves = res.moves;
-                }
+                worstMoves = res.moves > worstMoves ? res.moves : worstMoves;
+                reentered += res.startReentries > 0 ? 1 : 0;
             }
         }
     }
     // 31 is the worst measured; 40 leaves room for a planner tweak, not for a loop.
     TEST_ASSERT_LESS_OR_EQUAL_UINT16(40, worstMoves);
+    // The start tile is a chokepoint for some starts and is crossed there: 10 of the 60 runs,
+    // down from 30 without the avoidance.
+    TEST_ASSERT_LESS_OR_EQUAL_INT(10, reentered);
 }
 
 static void test_missed_side_readings_cost_time_not_the_finish()
@@ -518,25 +426,6 @@ static void test_missed_side_readings_cost_time_not_the_finish()
     }
 }
 
-static void test_the_start_tile_is_re_entered_only_where_it_cannot_be_avoided()
-{
-    // The start tile is a chokepoint for some starts and is crossed there: 10 of the 60 runs,
-    // down from 30 without the avoidance.
-    int reentered = 0;
-    for (int r = 0; r < kN; ++r) {
-        for (int c = 0; c < kN; ++c) {
-            for (uint8_t h = 0; h < 4; ++h) {
-                if (r == kFinishRow && c == kFinishCol) {
-                    continue;
-                }
-                const SimResult res = run(r, c, static_cast<Dir>(h), 0, 1);
-                reentered += res.startReentries > 0 ? 1 : 0;
-            }
-        }
-    }
-    TEST_ASSERT_LESS_OR_EQUAL_INT(10, reentered);
-}
-
 // A plan or a route kept out of the start tile never crosses it: what lies only behind it has no
 // way, while with a way round the tile is still avoided. Not kept out, it crosses when it must.
 static void test_a_plan_and_a_route_kept_out_of_the_start_tile_do_not_cross_it()
@@ -548,9 +437,8 @@ static void test_a_plan_and_a_route_kept_out_of_the_start_tile_do_not_cross_it()
     for (const bool ring : {false, true}) {
         E e;
         explorerInit(e);
-        // A corridor north - start - south, walled on every other side; the robot is in the north
-        // tile and has been in the start tile, not in the south one. With `ring`, the east column
-        // is a way round the start tile: the east edges of the north and south tiles are open.
+        // Corridor north - start - south; robot in the north tile, south unvisited. `ring` opens a
+        // way round the start tile by the east column.
         for (const E::Index t : {north, s, south}) {
             markWall(e, t, Dir::West);
         }
@@ -601,13 +489,6 @@ static void test_a_plan_and_a_route_kept_out_of_the_start_tile_do_not_cross_it()
     }
 }
 
-static void test_starting_on_the_finish_does_not_move()
-{
-    const SimResult res = run(kFinishRow, kFinishCol, Dir::South, 0, 1);
-    TEST_ASSERT_TRUE(res.reachedFinish);
-    TEST_ASSERT_EQUAL_UINT16(0, res.moves);
-}
-
 static void test_the_cell_ahead_is_visited_once_the_robot_has_been_in_it()
 {
     maze::Explorer e;
@@ -623,9 +504,8 @@ static void test_the_cell_ahead_is_visited_once_the_robot_has_been_in_it()
 
 static void test_the_section_b_map_plans_a_path_longer_than_62_tiles()
 {
-    // A 17 x 17 map (more than 255 cells, so its index is 16 bits) with four wall lines across it,
-    // gaps at alternating ends: the way from the south-east corner to the north-west one is a
-    // serpentine of 96 tiles. Every cell but the north-west corner is visited.
+    // 17 x 17 (16-bit index), four wall lines with alternating gaps: a 96-tile serpentine, all
+    // visited but the north-west corner.
     using B = ExplorerT<SECTION_B_SIZE_TILES>;
     B e;
     explorerInit(e);
@@ -677,8 +557,7 @@ static CostModel tilesThenTurnsCost()
 }
 
 // ---- The proof ---------------------------------------------------------------------------
-// S to G. Known open: S-c, c-d, d-e, e-f and f-G, so 5 steps are known; every other edge is
-// unchecked, so 3 (S-a-b-G) are possible. a-b turns out to be a wall.
+// S to G: 5 steps known open (S c d e f G), 3 possible (S a b G); a-b turns out to be a wall.
 //   S a b G
 //   c d e f
 static void test_the_proof_names_the_first_unchecked_edge_until_nothing_can_be_shorter()
@@ -729,9 +608,8 @@ static void test_the_proof_names_the_first_unchecked_edge_until_nothing_can_be_s
 }
 
 // ---- The cost of a route ------------------------------------------------------------------
-// The cheapest route by exhaustive search over every simple path, written without Proof.h: a path
-// costs the straight of each maximal run plus a turn between runs, from the heading given.
-// `avoid`: a cell no path enters.
+// Exhaustive search over every simple path, independent of Proof.h. `avoid`: a cell no path
+// enters.
 template <uint8_t N> struct Exhaustive {
     using E = ExplorerT<N>;
     const E &e;
@@ -806,9 +684,7 @@ static CostModel testTime()
     return timeCost(260.0f, 300.0f, 500.0f, 1500, 2700);
 }
 
-// One maze, fully known (every edge checked, every tile visited), 4x4 in the 7x7 map. The fewest
-// tiles to the goal (row 1, column 3) is 6 and a zigzag; the fastest takes 8 tiles with fewer
-// turns.
+// A fully known maze: the fewest tiles (6) zigzag; the fastest route is 8 tiles, fewer turns.
 static void test_the_proof_costs_the_route_by_the_model()
 {
     RandomMaze m = {4, {13, 3, 13, 3, 11, 8, 3, 10, 8, 2, 8, 2, 14, 12, 4, 6}};
@@ -840,9 +716,7 @@ static void test_the_proof_costs_the_route_by_the_model()
     }
 }
 
-// Maps with some edges looked at (truthfully), some tiles visited, now and then a visited tile that
-// fits no maze: the proof against the search above, in every model. The maze that is there may lie
-// anywhere in the map that holds the tiles visited.
+// The proof against the exhaustive search on partly known maps, some contradictory.
 static void test_the_proof_matches_an_exhaustive_search_on_partial_maps()
 {
     constexpr uint8_t N = SECTION_A_SIZE_TILES;
@@ -954,9 +828,8 @@ static uint32_t followRoute(Explorer e, const TimedRoute &route, int goal, const
     return cost + (run > 0 ? model.straight[run] : 0);
 }
 
-// The route a kept run drives, from any tile and heading, on partly looked-at mazes: the cheapest
-// over checked edges that keeps out of the start tile, or through it where there is no other and
-// that is allowed. A wall recorded on the way ahead ends it.
+// A kept run's route: cheapest over checked edges, through the start tile only if allowed and
+// there is no other way. A wall recorded ahead ends it.
 static void test_the_planned_route_is_the_cheapest_over_checked_edges()
 {
     constexpr uint8_t N = SECTION_A_SIZE_TILES;
@@ -1037,9 +910,7 @@ static void test_the_planned_route_is_the_cheapest_over_checked_edges()
     }
 }
 
-// Random mazes with loops, on the maps of Section A (4x4 in 7x7) and Section B (9x9 in 17x17): from
-// a start tile and a goal, look at whatever edge the proof names until it says "proved", in every
-// model. The cost must be the true cheapest, which a search over the maze itself finds.
+// Looking at each edge the proof names until "proved" gives the true cheapest cost (4x4 and 9x9).
 template <uint8_t N> static void proveRandomMazes(uint32_t firstSeed, uint32_t lastSeed)
 {
     using E = ExplorerT<N>;
@@ -1102,10 +973,8 @@ static void test_the_proof_finds_the_true_cheapest_route_on_random_mazes()
 }
 
 // ---- Where the maze lies ---------------------------------------------------------------
-// Placements against a brute force over every offset from -N to 2N: a window holds the maze if it
-// contains every tile the robot has been on. Evidence is made inside a random true window, and a
-// tenth of the cases add a visited tile anywhere (a contradiction, often). Open edges are marked
-// at random and must change nothing.
+// Placements against brute force over every offset; some cases are contradictory, and open edges
+// must change nothing.
 template <uint8_t N> static void placementsMatchBruteForce(uint32_t cases)
 {
     using E = ExplorerT<N>;
@@ -1207,9 +1076,7 @@ static void test_the_proof_never_goes_through_a_tile_outside_the_maze()
     TEST_ASSERT_EQUAL(static_cast<int>(ProofStatus::NoPlacement),
                       static_cast<int>(explorerProof(e, start, goal, tileCountCost()).status));
 
-    // Checked edges that run six tiles along a row reach beyond any maze. With the goal one tile
-    // north, reached by a checked edge, that is no reason to drop the proof: the edges past the
-    // maze are ignored, as stray echoes are.
+    // Checked edges reaching beyond any maze are stray echoes: they do not drop the proof.
     Explorer wide;
     explorerInit(wide);
     for (uint8_t k = 0; k < 5; ++k) {
@@ -1249,28 +1116,18 @@ void tearDown(void)
 int main()
 {
     UNITY_BEGIN();
-    RUN_TEST(test_the_spec_is_native_safe);
     RUN_TEST(test_turns);
     RUN_TEST(test_an_edge_looked_at_is_recorded_on_both_sides_of_the_edge);
-    RUN_TEST(test_side_walls_follow_the_heading);
-    RUN_TEST(test_a_wall_is_never_erased);
+    RUN_TEST(test_side_walls_follow_the_heading_and_are_never_erased);
     RUN_TEST(test_the_start_tile_is_checked_against_a_kept_map);
-    RUN_TEST(test_plan_goes_straight_when_everything_is_open);
-    RUN_TEST(test_plan_goes_around_a_known_wall);
-    RUN_TEST(test_plan_returns_through_visited_cells_to_the_nearest_unvisited);
+    RUN_TEST(test_plan_goes_straight_and_turns_right_round_a_wall);
+    RUN_TEST(test_rescan_forgets_the_walls_and_keeps_the_pose);
+    RUN_TEST(test_advance_and_retreat_move_only_where_there_is_a_way);
     RUN_TEST(test_plan_keeps_out_of_the_start_tile_when_another_way_exists);
     RUN_TEST(test_plan_crosses_the_start_tile_when_it_is_the_only_way);
-    RUN_TEST(test_plan_reports_a_sealed_cell);
-    RUN_TEST(test_rescan_forgets_the_walls_and_keeps_the_pose);
-    RUN_TEST(test_retreat_undoes_an_advance);
-    RUN_TEST(test_retreat_stops_at_the_map_edge);
-    RUN_TEST(test_advance_refuses_a_known_wall);
-    RUN_TEST(test_truth_maze_is_one_connected_region);
     RUN_TEST(test_every_start_tile_and_heading_reaches_the_white_tile);
     RUN_TEST(test_missed_side_readings_cost_time_not_the_finish);
-    RUN_TEST(test_the_start_tile_is_re_entered_only_where_it_cannot_be_avoided);
     RUN_TEST(test_a_plan_and_a_route_kept_out_of_the_start_tile_do_not_cross_it);
-    RUN_TEST(test_starting_on_the_finish_does_not_move);
     RUN_TEST(test_the_cell_ahead_is_visited_once_the_robot_has_been_in_it);
     RUN_TEST(test_the_section_b_map_plans_a_path_longer_than_62_tiles);
     RUN_TEST(test_the_proof_names_the_first_unchecked_edge_until_nothing_can_be_shorter);

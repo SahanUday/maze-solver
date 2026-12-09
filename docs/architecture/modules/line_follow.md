@@ -1,7 +1,7 @@
 # line_follow
 
 Following the black line on the white ramp and bridge tiles. Pure logic in `include/motion/LineFollow.h`,
-tested by `test/unit/test_line_follow/` and, closed loop, by `test/integration/test_section_a/`. It sits on the line
+tested by `test/unit/test_line_follow/`. It sits on the line
 view ([line_view](line_view.md)); the mission manager ([mission_manager](mission_manager.md)) hands over to it at the
 first line view past the gap ([floor_pattern](floor_pattern.md)), and hands over from it to `BEntry` where the board
 ends onto Section B's floor ([bridge_entry](bridge_entry.md)).
@@ -48,9 +48,6 @@ in 90-140 mm and held +-5 mm).
 
 ## Status
 
-17 unit tests; the whole path from a maze tile over the strip, the gap and the ramp onto the line
-and round a 90 degree bend is in `test_section_a` (host model: line 24 mm, array 86 mm ahead,
-D1 on the right). Tuned on the robot in PR #28 (straight line, 50 cm runs, bends at 130 mm/s); the
-S-curve and the ramp itself are only simulated here. The end onto Section B's floor ran on the robot on
-2026-12-04 and is host-tested in `test_bridge_in` (a board shaped like the team's: two sharp corners,
-an S-bend and the ramp up to the entry tile).
+Unit tested. Tuned on the robot in PR #28 (straight line, 50 cm runs, bends at 130 mm/s); the
+S-curve and the ramp itself were not part of that tuning. The end onto Section B's floor ran on the robot on
+2026-12-04.

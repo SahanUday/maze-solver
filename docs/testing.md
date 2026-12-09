@@ -147,7 +147,7 @@ different ways:
 |---|---|---|
 | `env:native` | built normally | the everyday test run |
 | `env:native_san` | with AddressSanitizer + UBSan | the program watches itself and stops at the first memory error or undefined behaviour (reading past an array, integer overflow). These bugs often don't crash, so ordinary tests miss them. |
-| `env:native_cov` | with coverage counting | records which lines ran, then `scripts/check-coverage.sh` fails if less than 90% of `include/` and `lib/` was exercised, or if a header with logic in it is missing from the report altogether |
+| `env:native_cov` | with coverage counting | records which lines ran, then `scripts/check-coverage.sh` fails if less than 90% of `include/` and `lib/` was exercised (the mission's orchestration is left out, see below), or if a header with logic in it is missing from the report altogether |
 
 **Run** (in a PlatformIO terminal):
 ```
@@ -155,7 +155,7 @@ pio test -e native
 pio test -e native_san
 pio test -e native_cov && scripts/check-coverage.sh   # needs: pip install -r requirements-ci.txt
 ```
-Add `-f unit/test_scheduler` to run one suite, or `-f "integration/*"` for a tier. Coverage only measures files that some
+Add `-f unit/test_scheduler` to run one suite. Coverage only measures files that some
 test compiles, so on its own it would let a brand-new untested header slip
 through. `scripts/check-untested-headers.py` closes that: a header under
 `include/` or `lib/` that contains a function body must be in the coverage
@@ -170,8 +170,7 @@ include `Arduino.h`: the headers in `include/` (`core/Scheduler.h`, `sense/Quadr
 arithmetic in a separate header: the decision logic is testable even though the
 register code isn't.
 
-**Where tests live.** One folder per suite, `test/<tier>/test_<name>/`, in `unit/` (one module) or
-`integration/` (the mission in the host world). Layout, running, adding and updating tests:
+**Where tests live.** One folder per suite, `test/unit/test_<name>/`. Layout, running and adding tests:
 [`test/README.md`](../test/README.md).
 
 A test file looks like this (Unity is the test framework):
@@ -192,26 +191,11 @@ int main()
 }
 ```
 
-### The host world (`test/support/world/`)
-The mission tests run the firmware's own code against a simulated arena, so they are only as true as
-the numbers in it. It is layered: `Arena` (walls, rays), `Floor` (what lies on the floor), `Plant`
-(wheels, pose), `Sensors` (what the robot reads), `World` (the door), `Presets` (ready-made arenas).
-
-The world reads `spec/measurements/` and `spec/fixed/` for what the firmware also uses and
-`test/model/` for what only it needs, never `spec/tuning/`: that is the firmware's choice, not a
-fact about the robot. Every value is tagged like the spec; `<<TBD HARDWARE>>` stand-ins are listed
-by `scripts/list-tbds.sh`. A number lives in one place.
-
-It can be built like the team's maze, not an ideal one: each column and row of tiles its own width
-(`Arena::layout`, set before the preset; a regular grid by default), 9 mm walls, each sonar where it
-sits on the robot with a 15 degree beam that only hears a face met within 5 degrees of square on, as
-the robot's do (`Ultrasonics::mounted`), and the robot's outline from the CAD, which a wall stops while
-the wheels slip and the encoders count on (`Plant::outline`, `Plant::contactMs`). Both are on; a test
-turns them off to compare. Tile positions come from `Arena::cx()`/`cy()`, never
-`PITCH * i`.
-
-One master seed replays a run (`World::seed`), and a failing seeded test prints it. Using the world,
-checking a change to it with the fingerprint, and replaying a seed: [`test/README.md`](../test/README.md).
+### What the robot checks instead
+There is no simulated robot or arena ([0043](architecture/decisions/0043-no-simulated-robot-on-the-host.md)).
+Exploring, driving, turning, line following and a whole run are checked on the robot, with the serial
+log saved (`pio device monitor --filter log2file`). So `CellExplorer.h`, `MissionManager.h`,
+`MarkerExit.h` and `BridgeEntry.h` are left out of the coverage floor.
 
 ### 9. Tests of the checks (`scripts/tests/`)
 **What:** a check that quietly stops working protects nothing, so the check

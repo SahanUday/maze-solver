@@ -1,8 +1,9 @@
 // ============================================================================
-//  test_line_follow.cpp  --  the line follower: steering, searching, the ramp, the end on white
-//  floor and the end onto Section B's black floor (ADR 0037). No hardware.
+//  test_line_follow.cpp  --  the line follower: steering, searching, the ramp, both ends (ADR
+//  0037).
 // ============================================================================
 
+#include <initializer_list>
 #include <unity.h>
 
 #include "motion/LineFollow.h"
@@ -57,45 +58,47 @@ static LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
     return lineFollowStep(lf, p, fb, lv, classifyFloor(lv, raw, 0, 0), incline, dtMs, out);
 }
 
-static void test_a_line_to_the_left_steers_left_by_kp_times_the_error()
+static void test_a_line_to_the_left_steers_left_by_kp_times_the_error_up_to_the_limit()
 {
-    LineFollow lf;
-    MotionFeedback fb;
-    fb.headingDeg = 10.0f;
-    lineFollowBegin(lf, fb, true);
-    MotionTarget t;
-    const LineStatus st = lineFollowStep(lf, params(), fb, onLine(10.0f), 0, DT, t);
-    TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::Following), static_cast<int>(st));
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, 10.0f + 0.3f * 10.0f, t.headingRefDeg); // CCW = left
-    TEST_ASSERT_TRUE(t.newMove);
-    lineFollowStep(lf, params(), fb, onLine(10.0f), 0, DT, t);
-    TEST_ASSERT_FALSE(t.newMove);
-}
-
-static void test_the_steering_offset_is_clamped()
-{
-    LineFollow lf;
-    MotionFeedback fb;
-    lineFollowBegin(lf, fb, true);
-    MotionTarget t;
-    LineParams p = params();
-    p.kp = 5.0f;
-    lineFollowStep(lf, p, fb, onLine(-30.0f), 0, DT, t);
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, -15.0f, t.headingRefDeg);
-}
-
-static void test_the_speed_ramps_to_the_line_speed_and_is_a_reference_not_a_distance()
-{
-    LineFollow lf;
-    MotionFeedback fb;
-    lineFollowBegin(lf, fb, true);
-    MotionTarget t;
-    for (int i = 0; i < 200; ++i) {
-        lineFollowStep(lf, params(), fb, onLine(0.0f), 0, DT, t);
+    static const struct {
+        float errMm, offsetDeg;
+    } rows[] = {{10, 3}, {-30, -9}, {100, 15}, {-100, -15}};
+    for (const auto &row : rows) {
+        LineFollow lf;
+        MotionFeedback fb;
+        fb.headingDeg = 10.0f;
+        lineFollowBegin(lf, fb, true);
+        MotionTarget t;
+        TEST_ASSERT_EQUAL(
+            static_cast<int>(LineStatus::Following),
+            static_cast<int>(lineFollowStep(lf, params(), fb, onLine(row.errMm), 0, DT, t)));
+        TEST_ASSERT_FLOAT_WITHIN(0.01f, 10.0f + row.offsetDeg, t.headingRefDeg); // CCW = left
+        TEST_ASSERT_TRUE(t.newMove);
+        lineFollowStep(lf, params(), fb, onLine(row.errMm), 0, DT, t);
+        TEST_ASSERT_FALSE(t.newMove);
     }
-    TEST_ASSERT_FLOAT_WITHIN(0.5f, 130.0f, t.speedRefMmS);
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, fb.distMm, t.distRefMm);
-    TEST_ASSERT_FALSE(t.pivot);
+}
+
+static void test_the_speed_ramps_to_the_line_speed_or_slower_on_a_big_error()
+{
+    static const struct {
+        float errMm, slowdownErrMm, speedMmS;
+    } rows[] = {{0, 0, 130}, {20, 20, 65}};
+    for (const auto &row : rows) {
+        LineParams p = params();
+        p.slowdownErrMm = row.slowdownErrMm;
+        p.slowdownPct = 50;
+        LineFollow lf;
+        MotionFeedback fb;
+        lineFollowBegin(lf, fb, true);
+        MotionTarget t;
+        for (int i = 0; i < 300; ++i) {
+            lineFollowStep(lf, p, fb, onLine(row.errMm), 0, DT, t);
+        }
+        TEST_ASSERT_FLOAT_WITHIN(1.0f, row.speedMmS, t.speedRefMmS);
+        TEST_ASSERT_FLOAT_WITHIN(0.01f, fb.distMm, t.distRefMm); // a speed, not a distance
+        TEST_ASSERT_FALSE(t.pivot);
+    }
 }
 
 static void test_a_lost_line_is_searched_for_toward_the_side_it_was_last_seen()
@@ -105,10 +108,12 @@ static void test_a_lost_line_is_searched_for_toward_the_side_it_was_last_seen()
     lineFollowBegin(lf, fb, true);
     MotionTarget t;
     lineFollowStep(lf, params(), fb, onLine(-12.0f), 0, DT, t); // last seen on the right
-    const LineStatus st = lineFollowStep(lf, params(), fb, allWhite(), 0, DT, t);
+    LineStatus st = lineFollowStep(lf, params(), fb, allWhite(), 0, DT, t);
     TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::Searching), static_cast<int>(st));
     TEST_ASSERT_TRUE(t.yawRateRefDps < 0.0f); // clockwise
     TEST_ASSERT_TRUE(t.headingRefDeg < fb.headingDeg);
+    st = lineFollowStep(lf, params(), fb, onLine(3.0f), 0, DT, t);
+    TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::Following), static_cast<int>(st));
 }
 
 static void test_the_search_gives_up_after_the_timeout()
@@ -125,19 +130,6 @@ static void test_the_search_gives_up_after_the_timeout()
     }
     TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::Lost), static_cast<int>(st));
     TEST_ASSERT_INT_WITHIN(2, 300, ticks); // 3000 ms at 10 ms
-}
-
-static void test_finding_the_line_again_ends_the_search()
-{
-    LineFollow lf;
-    MotionFeedback fb;
-    lineFollowBegin(lf, fb, true);
-    MotionTarget t;
-    for (int i = 0; i < 50; ++i) {
-        lineFollowStep(lf, params(), fb, allWhite(), 0, DT, t);
-    }
-    const LineStatus st = lineFollowStep(lf, params(), fb, onLine(3.0f), 0, DT, t);
-    TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::Following), static_cast<int>(st));
 }
 
 static void test_all_black_is_not_a_lost_line()
@@ -173,55 +165,24 @@ static void test_all_white_on_the_ramp_is_ignored()
     TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::Searching), static_cast<int>(st));
 }
 
+// With the line gone for endLostMm the run ends, but only if there ever was a line.
 static void test_a_line_gone_for_the_end_distance_ends_the_run()
 {
-    LineParams p = params();
-    p.endLostMm = 100.0f;
-    p.searchSpeedMmS = 60.0f;
-    LineFollow lf;
-    MotionFeedback fb;
-    lineFollowBegin(lf, fb, true);
-    MotionTarget t;
-    lineFollowStep(lf, p, fb, onLine(0.0f), 0, DT, t);
-    LineStatus st = LineStatus::Following;
-    for (int i = 0; i < 2000 && st != LineStatus::Ended; ++i) {
-        fb.distMm += t.speedRefMmS * 0.01f;
-        fb.speedMmS = t.speedRefMmS;
-        st = lineFollowStep(lf, p, fb, allWhite(), 0, DT, t);
+    for (const bool seen : {true, false}) {
+        LineParams p = params();
+        p.endLostMm = 100.0f;
+        p.searchSpeedMmS = 60.0f;
+        LineFollow lf;
+        MotionFeedback fb;
+        lineFollowBegin(lf, fb, seen);
+        MotionTarget t;
+        LineStatus st = LineStatus::Following;
+        for (int i = 0; i < 2000 && st != LineStatus::Ended; ++i) {
+            fb.distMm += t.speedRefMmS * 0.01f; // it gets there by the speed it asks for
+            st = lineFollowStep(lf, p, fb, allWhite(), 0, DT, t);
+        }
+        TEST_ASSERT_EQUAL(seen, st == LineStatus::Ended);
     }
-    TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::Ended), static_cast<int>(st));
-}
-
-static void test_the_end_rule_is_off_when_the_line_was_never_seen()
-{
-    LineParams p = params();
-    p.endLostMm = 50.0f;
-    p.searchSpeedMmS = 60.0f;
-    LineFollow lf;
-    MotionFeedback fb;
-    lineFollowBegin(lf, fb, false);
-    MotionTarget t;
-    LineStatus st = LineStatus::Following;
-    for (int i = 0; i < 200; ++i) {
-        fb.distMm += 1.0f;
-        st = lineFollowStep(lf, p, fb, allWhite(), 0, DT, t);
-    }
-    TEST_ASSERT_TRUE(st != LineStatus::Ended);
-}
-
-static void test_a_big_error_slows_the_robot_when_asked()
-{
-    LineParams p = params();
-    p.slowdownErrMm = 20.0f;
-    p.slowdownPct = 50;
-    LineFollow lf;
-    MotionFeedback fb;
-    lineFollowBegin(lf, fb, true);
-    MotionTarget t;
-    for (int i = 0; i < 300; ++i) {
-        lineFollowStep(lf, p, fb, onLine(20.0f), 0, DT, t);
-    }
-    TEST_ASSERT_FLOAT_WITHIN(1.0f, 65.0f, t.speedRefMmS);
 }
 
 // ---- The end onto Section B's floor (ADR 0037) ------------------------------------------------
@@ -269,92 +230,70 @@ static void test_black_floor_then_the_markers_frame_is_the_lines_end()
     TEST_ASSERT_TRUE(t.speedRefMmS > 0.0f);                  // still rolling
 }
 
-static void test_black_running_on_without_a_frame_is_the_lines_end_too()
+// Black past the board, then what follows. Section B's floor read 1019-1023, "air", on the robot
+// (2026-12-04), and the ramp up into it ends on the entry tile with the robot still nose-up.
+static void test_what_after_the_line_is_the_floor_and_what_is_not()
 {
-    const LineParams p = floorParams();
-    LineFollow lf;
-    MotionFeedback fb;
-    lineFollowBegin(lf, fb, true);
-    over(lf, p, fb, onLine(0.0f), FloorClass::Mixed, 50.0f);
-    TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::OnFloor),
-                      static_cast<int>(over(lf, p, fb, allBlack(), FloorClass::Black, 80.0f)));
-}
-
-// A dark patch on the board (a seam, a dip) that the line comes back after is not the end, and the
-// white that follows later is a lost line again, searched for.
-static void test_black_the_line_comes_back_after_is_not_the_end()
-{
-    const LineParams p = floorParams();
-    LineFollow lf;
-    MotionFeedback fb;
-    lineFollowBegin(lf, fb, true);
-    over(lf, p, fb, onLine(0.0f), FloorClass::Mixed, 50.0f);
-    over(lf, p, fb, allBlack(), FloorClass::Black, 30.0f); // past floorBlackMm, short of long
-    over(lf, p, fb, onLine(0.0f), FloorClass::Mixed, 20.0f);
-    TEST_ASSERT_FALSE(lf.offBoard);
-    TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::Searching),
-                      static_cast<int>(over(lf, p, fb, allWhite(), FloorClass::White, 1.0f)));
-}
-
-// Section B's floor read 1019-1023, "air", on the robot (2026-12-04): black, then air, then the
-// frame is the line's end, as black alone is.
-static void test_floor_that_reads_as_air_is_the_floor()
-{
-    const LineParams p = floorParams();
-    LineFollow lf;
-    MotionFeedback fb;
-    lineFollowBegin(lf, fb, true);
-    over(lf, p, fb, onLine(0.0f), FloorClass::Mixed, 50.0f);
-    over(lf, p, fb, allBlack(), FloorClass::Black, 8.0f);
-    over(lf, p, fb, allBlack(), FloorClass::Air, 30.0f);
-    TEST_ASSERT_TRUE(lf.offBoard);
-    TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::OnFloor),
-                      static_cast<int>(over(lf, p, fb, allWhite(), FloorClass::White, 1.0f)));
-}
-
-// The ramp up into Section B ends on the entry tile: the robot is still nose-up there.
-static void test_the_end_is_told_nose_up_at_the_top_of_the_ramp()
-{
-    const LineParams p = floorParams();
-    LineFollow lf;
-    MotionFeedback fb;
-    lineFollowBegin(lf, fb, true);
-    over(lf, p, fb, onLine(0.0f), FloorClass::Mixed, 50.0f, 3000);
-    over(lf, p, fb, allBlack(), FloorClass::Black, 35.0f, 3000);
-    TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::OnFloor),
-                      static_cast<int>(over(lf, p, fb, allWhite(), FloorClass::White, 1.0f, 3000)));
-}
-
-static void test_with_no_floor_rule_black_is_never_the_end()
-{
-    LineFollow lf;
-    MotionFeedback fb;
-    lineFollowBegin(lf, fb, true);
-    over(lf, params(), fb, onLine(0.0f), FloorClass::Mixed, 50.0f);
-    TEST_ASSERT_EQUAL(
-        static_cast<int>(LineStatus::Following),
-        static_cast<int>(over(lf, params(), fb, allBlack(), FloorClass::Black, 300.0f)));
+    struct Leg {
+        FloorClass floor;
+        float mm;
+    };
+    static const struct {
+        Leg legs[4];
+        bool floorRule;
+        int16_t incline;
+        LineStatus want;
+        const char *why;
+    } rows[] = {
+        {{{FloorClass::Black, 80}}, true, 0, LineStatus::OnFloor, "black running on"},
+        {{{FloorClass::Black, 8}, {FloorClass::Air, 30}, {FloorClass::White, 1}},
+         true,
+         0,
+         LineStatus::OnFloor,
+         "floor that reads as air"},
+        {{{FloorClass::Black, 35}, {FloorClass::White, 1}},
+         true,
+         3000,
+         LineStatus::OnFloor,
+         "nose-up at the top of the ramp"},
+        // A seam or a dip: the line comes back, and the later white is a lost line again.
+        {{{FloorClass::Black, 30}, {FloorClass::Mixed, 20}, {FloorClass::White, 1}},
+         true,
+         0,
+         LineStatus::Searching,
+         "a dark patch the line comes back after"},
+        {{{FloorClass::Black, 300}}, false, 0, LineStatus::Following, "no floor rule"},
+    };
+    for (const auto &row : rows) {
+        const LineParams p = row.floorRule ? floorParams() : params();
+        LineFollow lf;
+        MotionFeedback fb;
+        lineFollowBegin(lf, fb, true);
+        LineStatus st = over(lf, p, fb, onLine(0.0f), FloorClass::Mixed, 50.0f, row.incline);
+        for (const Leg &leg : row.legs) {
+            if (leg.mm == 0.0f) {
+                break;
+            }
+            const LineView v = leg.floor == FloorClass::Mixed   ? onLine(0.0f)
+                               : leg.floor == FloorClass::White ? allWhite()
+                                                                : allBlack();
+            st = over(lf, p, fb, v, leg.floor, leg.mm, row.incline);
+        }
+        TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(row.want), static_cast<int>(st), row.why);
+    }
 }
 
 int main()
 {
     UNITY_BEGIN();
-    RUN_TEST(test_a_line_to_the_left_steers_left_by_kp_times_the_error);
-    RUN_TEST(test_the_steering_offset_is_clamped);
-    RUN_TEST(test_the_speed_ramps_to_the_line_speed_and_is_a_reference_not_a_distance);
+    RUN_TEST(test_a_line_to_the_left_steers_left_by_kp_times_the_error_up_to_the_limit);
+    RUN_TEST(test_the_speed_ramps_to_the_line_speed_or_slower_on_a_big_error);
     RUN_TEST(test_a_lost_line_is_searched_for_toward_the_side_it_was_last_seen);
     RUN_TEST(test_the_search_gives_up_after_the_timeout);
-    RUN_TEST(test_finding_the_line_again_ends_the_search);
     RUN_TEST(test_all_black_is_not_a_lost_line);
     RUN_TEST(test_all_white_on_the_ramp_is_ignored);
     RUN_TEST(test_a_line_gone_for_the_end_distance_ends_the_run);
-    RUN_TEST(test_the_end_rule_is_off_when_the_line_was_never_seen);
-    RUN_TEST(test_a_big_error_slows_the_robot_when_asked);
     RUN_TEST(test_black_floor_then_the_markers_frame_is_the_lines_end);
-    RUN_TEST(test_black_running_on_without_a_frame_is_the_lines_end_too);
-    RUN_TEST(test_black_the_line_comes_back_after_is_not_the_end);
-    RUN_TEST(test_floor_that_reads_as_air_is_the_floor);
-    RUN_TEST(test_the_end_is_told_nose_up_at_the_top_of_the_ramp);
-    RUN_TEST(test_with_no_floor_rule_black_is_never_the_end);
+    RUN_TEST(test_what_after_the_line_is_the_floor_and_what_is_not);
     return UNITY_END();
 }

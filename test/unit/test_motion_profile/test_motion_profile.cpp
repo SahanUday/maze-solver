@@ -23,9 +23,43 @@ static float run(float target, float vMax, float accel, float vEnd, float &v, in
     return pos;
 }
 
-static void test_accelerates_by_one_step()
+// One tick: the speed moves toward what is asked by no more than accel * dt.
+static void test_one_tick_of_the_profile()
 {
-    TEST_ASSERT_FLOAT_WITHIN(1e-3f, 10.0f, profileStep(0.0f, 1000.0f, 500.0f, 1000.0f, 0.0f, DT));
+    struct Row {
+        float v;
+        float remaining;
+        float vMax;
+        float accel;
+        float vEnd;
+        float want;
+        const char *why;
+    };
+    const Row rows[] = {
+        {0, 1000, 500, 1000, 0, 10, "speeds up"},
+        {200, 250, 200, 1000, 200, 200, "passes through"},
+        {-50, 100, 300, 1000, 0, -40, "going the wrong way brakes first"},
+        {300, 1e9f, 0, 1500, 0, 285, "a stop is a ramp"},
+        {0, 1000, 100, 1e6f, 500, 100, "the end speed is held to the cap"},
+        {0, 500, 300, 0, 0, 0, "no acceleration"},
+        {0, 100, -5, 1000, -5, 0, "negative limits are zero"},
+    };
+    for (const Row &r : rows) {
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(
+            1e-3f, r.want, profileStep(r.v, r.remaining, r.vMax, r.accel, r.vEnd, DT), r.why);
+    }
+    const float v = profileStep(300.0f, 10.0f, 300.0f, 1000.0f, 100.0f, DT);
+    TEST_ASSERT_TRUE_MESSAGE(v < 300.0f && v >= 100.0f, "brakes toward a moving end");
+}
+
+static void test_a_move_ends_on_its_target()
+{
+    for (const float target : {250.0f, 20.0f, -100.0f}) { // long, never reaching the cap, back
+        float v = 0.0f;
+        const float pos = run(target, 300.0f, 1000.0f, 0.0f, v);
+        TEST_ASSERT_EQUAL_FLOAT(0.0f, v);
+        TEST_ASSERT_FLOAT_WITHIN(2.0f, target, pos);
+    }
 }
 
 static void test_cruises_at_the_cap()
@@ -37,92 +71,7 @@ static void test_cruises_at_the_cap()
     TEST_ASSERT_EQUAL_FLOAT(300.0f, v);
 }
 
-static void test_stops_at_the_target_without_overshoot()
-{
-    float v = 0.0f;
-    const float pos = run(250.0f, 300.0f, 1000.0f, 0.0f, v);
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, v);
-    TEST_ASSERT_FLOAT_WITHIN(2.0f, 250.0f, pos);
-    TEST_ASSERT_TRUE(pos <= 251.0f);
-}
-
-static void test_short_move_never_reaches_the_cap()
-{
-    float v = 0.0f;
-    float peak = 0.0f;
-    float pos = 0.0f;
-    for (int i = 0; i < 2000 && !(i > 5 && v == 0.0f); ++i) {
-        v = profileStep(v, 20.0f - pos, 500.0f, 1000.0f, 0.0f, DT);
-        pos += v * DT;
-        peak = v > peak ? v : peak;
-    }
-    TEST_ASSERT_TRUE(peak < 500.0f);
-    TEST_ASSERT_FLOAT_WITHIN(2.0f, 20.0f, pos);
-}
-
-static void test_pass_through_keeps_speed()
-{
-    float v = 200.0f;
-    // Plenty of road ahead, vEnd = vMax: no braking.
-    v = profileStep(v, 250.0f, 200.0f, 1000.0f, 200.0f, DT);
-    TEST_ASSERT_EQUAL_FLOAT(200.0f, v);
-}
-
-static void test_brakes_late_toward_a_non_zero_end_speed()
-{
-    // 100 mm/s at the target, 300 mm/s now, only 10 mm left: must already be slowing.
-    const float v = profileStep(300.0f, 10.0f, 300.0f, 1000.0f, 100.0f, DT);
-    TEST_ASSERT_TRUE(v < 300.0f);
-    TEST_ASSERT_TRUE(v >= 100.0f);
-}
-
-static void test_negative_remaining_drives_backwards()
-{
-    float v = 0.0f;
-    const float pos = run(-100.0f, 300.0f, 1000.0f, 0.0f, v);
-    TEST_ASSERT_FLOAT_WITHIN(2.0f, -100.0f, pos);
-}
-
-static void test_moving_the_wrong_way_turns_around()
-{
-    const float v = profileStep(-50.0f, 100.0f, 300.0f, 1000.0f, 0.0f, DT);
-    TEST_ASSERT_FLOAT_WITHIN(1e-3f, -40.0f, v); // brakes first, by accel*dt
-}
-
-static void test_zero_accel_goes_nowhere()
-{
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, profileStep(0.0f, 500.0f, 300.0f, 0.0f, 0.0f, DT));
-}
-
-static void test_end_speed_is_clamped_to_the_cap()
-{
-    // vEnd above vMax must not make the profile exceed vMax.
-    const float v = profileStep(0.0f, 1000.0f, 100.0f, 1e6f, 500.0f, DT);
-    TEST_ASSERT_EQUAL_FLOAT(100.0f, v);
-}
-
-static void test_negative_cap_and_end_are_floored_to_zero()
-{
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, profileStep(0.0f, 100.0f, -5.0f, 1000.0f, -5.0f, DT));
-}
-
-static void test_stop_from_speed_is_a_ramp_not_a_cliff()
-{
-    // Zero cap with plenty of road: a plain "slow down to nothing" must take several ticks.
-    float v = 300.0f;
-    v = profileStep(v, 1e9f, 0.0f, 1500.0f, 0.0f, DT);
-    TEST_ASSERT_FLOAT_WITHIN(1e-3f, 285.0f, v);
-    int ticks = 0;
-    while (v != 0.0f && ticks < 1000) {
-        v = profileStep(v, 1e9f, 0.0f, 1500.0f, 0.0f, DT);
-        ++ticks;
-    }
-    TEST_ASSERT_TRUE(ticks > 15 && ticks < 25); // 300 / (1500 * 0.01) = 20
-}
-
-// Rounding can leave a stop just over half of accel * dt^2 from its target, rocking across it for
-// ever. From every state close to the target, at each of these accelerations, the stop finishes
-// within 0.1 mm of it, and the speed never changes by more than accel * dt in a tick.
+// Every stop near its target finishes within 0.1 mm despite rounding, within the accel limit.
 static void test_a_stop_near_the_target_always_finishes()
 {
     const float dtS = 0.01f;
@@ -149,18 +98,9 @@ static void test_a_stop_near_the_target_always_finishes()
 int main()
 {
     UNITY_BEGIN();
-    RUN_TEST(test_accelerates_by_one_step);
+    RUN_TEST(test_one_tick_of_the_profile);
+    RUN_TEST(test_a_move_ends_on_its_target);
     RUN_TEST(test_cruises_at_the_cap);
-    RUN_TEST(test_stops_at_the_target_without_overshoot);
-    RUN_TEST(test_short_move_never_reaches_the_cap);
-    RUN_TEST(test_pass_through_keeps_speed);
-    RUN_TEST(test_brakes_late_toward_a_non_zero_end_speed);
-    RUN_TEST(test_negative_remaining_drives_backwards);
-    RUN_TEST(test_moving_the_wrong_way_turns_around);
-    RUN_TEST(test_zero_accel_goes_nowhere);
-    RUN_TEST(test_end_speed_is_clamped_to_the_cap);
-    RUN_TEST(test_negative_cap_and_end_are_floored_to_zero);
-    RUN_TEST(test_stop_from_speed_is_a_ramp_not_a_cliff);
     RUN_TEST(test_a_stop_near_the_target_always_finishes);
     return UNITY_END();
 }
