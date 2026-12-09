@@ -679,6 +679,20 @@ static void test_the_leg_between_two_arcs_is_the_late_start()
                               stepCellArcRadius(r.sc, r.p), true);
         TEST_ASSERT_FLOAT_WITHIN(0.01f, 500.0f + late, r.sc.straight.targetMm);
     }
+    // An arc after an arc has its own speed and late start; one after a tile of straight has not.
+    Rig r;
+    r.p.cruiseMmS = 650.0f;
+    r.p.arc = ArcParams{true, 475.0f, 0.0f, 8};
+    r.p.arc.entryLateMm = 35.0f;
+    r.p.arc.chainSpeedMmS = 450.0f;
+    r.p.arc.chainEntryLateMm = 25.0f;
+    stepCellBeginAfterArc(r.sc, r.p, r.sim.feedback(), 500.0f, 500.0f, 450.0f, 0.0f,
+                          stepCellArcRadius(r.sc, r.p), true);
+    TEST_ASSERT_EQUAL_FLOAT(450.0f, r.sc.straight.vEndMmS);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 525.0f, r.sc.straight.targetMm);
+    stepCellBegin(r.sc, r.p, r.sim.feedback(), 0.0f);
+    stepCellContinueToArc(r.sc, r.p);
+    TEST_ASSERT_EQUAL_FLOAT(475.0f, r.sc.straight.vEndMmS);
 }
 
 // From rest to an arc in the next tile, within the cap, at the arc's speed or the leg's own, if

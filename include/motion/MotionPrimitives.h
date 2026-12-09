@@ -286,6 +286,10 @@ struct ArcParams {
     // ... at this speed (0 = the arc's): below it, for a robot that runs past its reference when
     // it speeds up hard.
     float restLegSpeedMmS = 0.0f;
+    // An arc right after an arc, with no full tile between, at no more than this speed and with
+    // this late start (0 = as the others).
+    float chainSpeedMmS = 0.0f;
+    float chainEntryLateMm = 0.0f;
 };
 
 struct Arc {

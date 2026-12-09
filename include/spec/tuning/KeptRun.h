@@ -163,11 +163,19 @@ constexpr float KEPT_FAST_ARC_RAMP = 0.4f;
 constexpr float KEPT_FAST_ARC_LATE_BASE_MM = 15.0f;
 constexpr float KEPT_FAST_ARC_LATE_FROM_MM_S = 425.0f;
 constexpr float KEPT_FAST_ARC_LATE_PER_MM_S = 0.4f;
-constexpr float KEPT_FAST_ARC_ENTRY_LATE_MM =
-    KEPT_FAST_ARC_LATE_BASE_MM +
-    (KEPT_FAST_ARC_SPEED_MM_S > KEPT_FAST_ARC_LATE_FROM_MM_S
-         ? KEPT_FAST_ARC_LATE_PER_MM_S * (KEPT_FAST_ARC_SPEED_MM_S - KEPT_FAST_ARC_LATE_FROM_MM_S)
-         : 0.0f);
+constexpr float keptFastArcLateMm(float arcSpeedMmS)
+{
+    return KEPT_FAST_ARC_LATE_BASE_MM +
+           (arcSpeedMmS > KEPT_FAST_ARC_LATE_FROM_MM_S
+                ? KEPT_FAST_ARC_LATE_PER_MM_S * (arcSpeedMmS - KEPT_FAST_ARC_LATE_FROM_MM_S)
+                : 0.0f);
+}
+constexpr float KEPT_FAST_ARC_ENTRY_LATE_MM = keptFastArcLateMm(KEPT_FAST_ARC_SPEED_MM_S);
+// An arc right after an arc, no full tile between, goes no faster than this. Level 10 (475) came
+// out of a right-then-left pair 17 deg off, at the right wall, and stuck (2026-12-09); level 6
+// (450) ran such pairs, 14 deg off at worst.
+constexpr float KEPT_FAST_ARC_CHAIN_SPEED_MM_S = 450.0f;
+constexpr float KEPT_FAST_ARC_CHAIN_LATE_MM = keptFastArcLateMm(KEPT_FAST_ARC_CHAIN_SPEED_MM_S);
 // The arc's references are taken this far ahead in time, for the lag of the robot's turn behind
 // them. 0 until the bench shows a value (2026-12-09: at 400 mm/s the turn ran on 16 deg past a
 // left corner's end).
@@ -229,8 +237,10 @@ constexpr float KEPT_FAST_LINE_SPEED_MM_S = LINE_SPEED_MM_S;
 constexpr uint8_t KEPT_FAST_LINE_SLOWDOWN_PCT = LINE_SLOWDOWN_PCT; // kept at the error below
 constexpr float KEPT_FAST_LINE_SLOWDOWN_ERR_MM = LINE_SLOWDOWN_ERR_MM;
 // The line has four bends where the robot all but stops (16-120 mm/s, full course 2026-12-09); at
-// LINE_ACCEL_MM_S2 it then took 1.4 s to be back at speed. Not yet run at this value.
-constexpr float KEPT_FAST_LINE_ACCEL_MM_S2 = 1000.0f;
+// LINE_ACCEL_MM_S2 it then took 1.4 s to be back at speed. 1000 ran clean (2026-12-09); the
+// robot reaches 1700 in the maze, and after each bend it still took 0.35 s back to speed: 1500.
+// Braking toward a bend is KEPT_FAST_LINE_BEND_DECEL_MM_S2's.
+constexpr float KEPT_FAST_LINE_ACCEL_MM_S2 = 1500.0f;
 // The line on the wheels as measured, as the maze moves: with the explore's feedforward the robot
 // ran about 40 % over its reference there (2026-12-09), so a braking plan in references came late.
 constexpr bool KEPT_FAST_LINE_MEASURED_FF = true;

@@ -397,7 +397,7 @@ inline void beginArc(CellExplorerT<N> &ce, const CellExplorerParams &p, float en
                      float refSpeedMmS)
 {
     const bool left = ce.arcTurn > 0;
-    arcBegin(ce.arc, entryMm, refMm, refSpeedMmS, stepCellArcSpeed(p.step),
+    arcBegin(ce.arc, entryMm, refMm, refSpeedMmS, stepCellArcSpeed(ce.step, p.step),
              stepCellArcRadius(ce.step, p.step), gridHeading(ce.h0, ce.map.heading),
              left ? 90.0f : -90.0f, p.step.arc.rampFrac, p.step.arc.leadMs);
     ce.arcTo = left ? maze::turnLeft(ce.map.heading) : maze::turnRight(ce.map.heading);
@@ -429,6 +429,7 @@ inline bool finishArc(CellExplorerT<N> &ce, const CellExplorerParams &p, const M
     if (ce.arcChain < 255) {
         ++ce.arcChain;
     }
+    ce.step.afterArc = true; // an arc from here on is the next of a chain
     ce.steppedIn = false;
     ce.reversed = 0;
     resetMove(ce);
@@ -521,6 +522,7 @@ inline bool planNext(CellExplorerT<N> &ce, const CellExplorerParams &p, const Mo
         }
         ce.frontTries = 0;
         ce.arcChain = 0; // standing still: no arcs behind
+        ce.step.afterArc = false;
         ce.arcTurn = arcsOn(ce, p) ? cornerAfter(ce, ce.map.heading) : 0;
         ce.arcPending = ce.arcTurn != 0;
         if (ce.arcPending) {
@@ -580,6 +582,7 @@ template <uint8_t N> inline bool onWallsReady(CellExplorerT<N> &ce, const CellEx
                        : maze::explorerPlan(ce.map, next, p.keepOutOfStart) && ce.frontHeard);
     if (straightOn && next == ce.map.heading) {
         ce.arcChain = 0; // a full tile straight on
+        ce.step.afterArc = false;
         ce.arcTurn = arcsOn(ce, p) ? cornerAfter(ce, ce.map.heading) : 0;
         if (ce.arcTurn != 0 &&
             stepCellCanBrakeToArc(ce.step, p.step,
