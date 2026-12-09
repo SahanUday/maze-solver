@@ -50,7 +50,10 @@ constexpr float KEPT_SAFE_TURN_RATE_DPS = 150.0f;
 //      walls several times
 //   9  level 6 accelerating at 2000, with braking at 1100: 8.9 s (2026-12-09), no faster than
 //      level 6; the left wheel at the wall in the first corner
-//  10  level 6 with 475 mm/s arcs (the later start grows with them: 35 mm); not yet run
+//  10  level 6 with 475 mm/s arcs (the later start grows with them: 35 mm): a right-then-left
+//      pair came out 17 deg off and stuck (2026-12-09); with that pair at 450
+//      (KEPT_FAST_ARC_CHAIN_SPEED_MM_S) clean, but Section B only 0.04 s faster (8.39 s), a wheel
+//      near the wall in most corners and one touch after the entry
 struct FastLevel {
     float speedMmS;      // straights; stops within the wall lead below
     float accelMmS2;     // along the straights, and out of a corner
