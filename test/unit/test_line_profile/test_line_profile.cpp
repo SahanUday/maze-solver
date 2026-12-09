@@ -126,13 +126,15 @@ static void test_a_sharp_corner_is_found_halfway_round_and_slowed_for_before_it(
     u.planSpeedMmS = 300.0f;
     u.planBeforeMm = 200.0f;
     u.planAfterMm = 100.0f;
+    u.planBrakeMm = 100.0f;
     LineCorner c;
     TEST_ASSERT_TRUE(lineProfileCornerAhead(p, u, 0.0f, c));
     TEST_ASSERT_FLOAT_WITHIN(0.5f, 642.0f, c.atMm); // -42 of -84, 0.7 of the way from 600 to 660
     TEST_ASSERT_FLOAT_WITHIN(0.01f, -84.0f, c.turnDeg);
     TEST_ASSERT_FALSE(lineProfileCornerAhead(p, u, 760.0f, c)); // past its window
-    // Down to the arc's speed by the window, held there through it, not to the steps' own.
-    TEST_ASSERT_FLOAT_WITHIN(1.0f, 538.5f, lineProfileSpeedCap(p, u, 342.0f, 700.0f));
+    // Down to the arc's speed 100 mm before it, held there through it, not to the steps' own.
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, 700.0f, lineProfileSpeedCap(p, u, 342.0f, 700.0f));
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, 538.5f, lineProfileSpeedCap(p, u, 442.0f, 700.0f));
     TEST_ASSERT_FLOAT_WITHIN(1.0f, 300.0f, lineProfileSpeedCap(p, u, 620.0f, 700.0f));
     // Not planned: the steps' own (60 degrees in a step at 150 deg/s: 150 mm/s).
     u.planDeg = 0.0f;

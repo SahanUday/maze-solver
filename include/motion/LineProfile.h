@@ -60,6 +60,7 @@ struct LineProfileUse {
     float planBeforeMm = 0.0f;
     float planAfterMm = 0.0f;
     float planTriggerErrMm = 0.0f;
+    float planBrakeMm = 0.0f; // down to the arc's speed this far before it (0 = `planBeforeMm`)
     float planRampFrac = 0.0f;
 };
 
@@ -183,8 +184,8 @@ inline float lineProfileSpeedCap(const LineProfile &p, const LineProfileUse &u, 
     LineCorner corner;
     const bool planned = lineProfileCornerAhead(p, u, alongMm, corner);
     if (planned) {
-        // Down to the arc's speed by the window's start; the arc then holds its own.
-        const float from = corner.atMm - u.planBeforeMm;
+        // Down to the arc's speed by `planBrakeMm` before it; the arc then holds its own.
+        const float from = corner.atMm - (u.planBrakeMm > 0.0f ? u.planBrakeMm : u.planBeforeMm);
         const float left = from > alongMm ? from - alongMm : 0.0f;
         const float v = sqrtf(u.planSpeedMmS * u.planSpeedMmS + 2.0f * u.decelMmS2 * left);
         cap = v < cap ? v : cap;

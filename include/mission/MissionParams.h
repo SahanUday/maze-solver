@@ -218,6 +218,7 @@ inline void keptParamsSet(MissionParams &p, bool fast)
         p.lineUse.planBeforeMm = KEPT_FAST_LINE_PLAN_BEFORE_MM;
         p.lineUse.planAfterMm = KEPT_FAST_LINE_PLAN_AFTER_MM;
         p.lineUse.planTriggerErrMm = KEPT_FAST_LINE_PLAN_TRIGGER_ERR_MM;
+        p.lineUse.planBrakeMm = KEPT_FAST_LINE_PLAN_BRAKE_MM;
         p.lineUse.planRampFrac = KEPT_FAST_LINE_PLAN_RAMP;
         p.lineControl.ffPwmPerDpsRolling = KEPT_FAST_FF_PWM_PER_DPS_ROLLING;
         p.entry.speedMmS = KEPT_FAST_ENTRY_SPEED_MM_S;

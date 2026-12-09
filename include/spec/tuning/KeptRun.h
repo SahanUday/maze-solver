@@ -288,12 +288,16 @@ constexpr float KEPT_FAST_LINE_SEARCH_RATE_DPS = 180.0f;
 // driven as one arc instead, begun when the array tells it (the line off to the corner's side by
 // PLAN_TRIGGER_ERR_MM, or gone) from PLAN_BEFORE_MM before where the record has it to PLAN_AFTER_MM
 // past. The array is IR_ARRAY_FORWARD_OFFSET_MM ahead of the axle: an arc of that radius begun
-// then takes the axle round onto the new line, the array over it. Not yet run.
+// then takes the axle round onto the new line, the array over it.
 constexpr float KEPT_FAST_LINE_PLAN_DEG = 45.0f;
 constexpr float KEPT_FAST_LINE_PLAN_RADIUS_MM = IR_ARRAY_FORWARD_OFFSET_MM;
 constexpr float KEPT_FAST_LINE_PLAN_SPEED_MM_S = 300.0f;
 constexpr float KEPT_FAST_LINE_PLAN_BEFORE_MM = 200.0f;
 constexpr float KEPT_FAST_LINE_PLAN_AFTER_MM = 80.0f;
+// Braked to the arc's speed by PLAN_BEFORE_MM, the robot crept 120 mm at 220-300 before the array
+// told the corner (2026-12-09, 20.08 s, the arc itself clean): it meets the corner about 70 mm
+// short of where the record has it. Down to that speed by 80 mm before it, the window kept.
+constexpr float KEPT_FAST_LINE_PLAN_BRAKE_MM = 80.0f;
 constexpr float KEPT_FAST_LINE_PLAN_TRIGGER_ERR_MM = 18.0f;
 constexpr float KEPT_FAST_LINE_PLAN_RAMP = 0.2f;
 // From the line's end onto Section B's entry tile, against ENTRY_SPEED_MM_S (130): the robot crept
