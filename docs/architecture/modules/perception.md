@@ -6,11 +6,10 @@
 
 ## Interface
 
-- `Perceiver` - the state `perceive()` carries between ticks: odometry, level reading, line
-  calibration, mask.
+- `Perceiver` - the state `perceive()` carries between ticks: odometry, line calibration,
+  mask.
 - `perceiverReset(pc)`, `perceiverSetCalibration(pc, cal)` - the calibration comes from the EEPROM
   store at boot; this also works out which channels it accepts (`lineCalibrationUsable`).
-- `perceiverSetLevel(pc, counts)` - the forward-axis reading on level ground, from `InclineLevel`.
 - `PerceiveParams` - `mmPerCount`, `dtMs`, `sideFrozenMm`, `frontFrozenMm`, `wall`, `irPitchMm`,
   `whiteGlitchMm`. Every default is the
   value in the `spec/` headers, so a default-constructed one is the spec.
@@ -31,9 +30,6 @@ reading. Gravity on that axis is `IMU_ACCEL_ONE_G_COUNTS * sin(incline)`, so a c
 counts with a threshold and no trigonometry is needed
 ([0008](../decisions/0008-mpu6050-heading-and-tilt.md)).
 
-- `InclineLevel` averages the forward-axis reading at boot on the start surface. A capture with
-  fewer than `INCLINE_LEVEL_MIN_SAMPLES`, or spread wider than `INCLINE_LEVEL_MAX_RANGE_COUNTS`, is
-  refused and `IMU_ACCEL_FORWARD_LEVEL_COUNTS` (the bench value) stays.
 - Only valid at constant speed or at rest. The robot's own acceleration reads as a slope
   (500 mm/s^2 is about 875 counts, 2.9 deg), so a consumer needs a threshold well above that or a
   gate on motion.

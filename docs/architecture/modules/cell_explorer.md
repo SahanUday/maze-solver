@@ -150,7 +150,5 @@ The start check ran on the robot through the bench firmware's `ck` and `cc`, wit
 ([0036](../decisions/0036-check-the-start-tile-against-a-kept-map.md)).
 
 An edge the robot drove over but no sensor heard open stays unchecked ([maze](maze.md)), so a route
-over it is refused. A one-off simulator check (script not kept) found none: in 16 explorations, clean
-and with 30 % dropped readings and 5 % stray echoes, every open edge between two entered cells was
-checked. Of 45 noisy runs, 9 were refused, all because a false wall cut the target off (walls are
-never erased). What the Section A return (A-02) does on `TargetUnreachable` is for that issue.
+over it is refused. A false wall is never erased, so it can cut the target off (`TargetUnreachable`).
+What the Section A return (A-02) does then is for that issue.

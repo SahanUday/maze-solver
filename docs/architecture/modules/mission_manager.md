@@ -126,5 +126,4 @@ runs the marker was told on the first pass and the robot stopped about 4-6 mm pa
 (the third never told it, cause not found), the way out was found, and map A (proved length 7 on the
 photo maze's layout) was saved in 153-199 ms and read back after a power cycle. On
 2026-12-04 a run from START to Section B read the way out and `AExit` drove it onto the line. Not run
-on the robot: `AProve` with edges to look at, and `AExit`'s way back to the marker. The array's distance ahead of the axle (`ARRAY_AHEAD_MM`) and the nose position in the
-test world are assumptions.
+on the robot: `AProve` with edges to look at, and `AExit`'s way back to the marker.

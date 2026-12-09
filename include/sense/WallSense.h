@@ -103,11 +103,6 @@ struct WallSteer {
 // 60 ms but is read every tick, so a derivative only spikes at each refresh.
 constexpr float WALL_ERR_FILTER = 0.5f;
 
-inline void wallSteerReset(WallSteer &w)
-{
-    w = WallSteer{};
-}
-
 // The caller moved the heading frame by `deltaDeg` (headingSet): keep the bias anchored to it.
 inline void wallSteerShiftFrame(WallSteer &w, float deltaDeg)
 {

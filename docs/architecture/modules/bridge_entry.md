@@ -60,14 +60,8 @@ without marker or side walls, or stops at a wall ahead without them, ends in `No
 On the robot (2026-12-04) the line ended on the entry tile (after `airAsBlack`) and two runs from the
 bottom of Section A's ramp stopped on marker B; on the team's tile its centre is about 195 mm past the
 board's end. The watch from the line on and the stop short of a wall have not run on the robot.
-Host-tested on a world shaped like the team's arena (photos, 2026-12-04): from every corner and
-opening, and with the board's end 100, 110, 125 or 195 mm from the centre, the robot stops on the
-marker; without the marker it ends in `NoMarker` without touching a wall.
-The centring is host-tested only: with the line leading in 25 mm off the middle either way, the robot
-stops within 18 mm of the centre without touching a wall. Over 200 host entries with it 30 mm left, 189
-reached the marker, against 69 without; 35 mm left, 35 against none. On the robot (2026-12-08, without
-centring) the line led in about 25 mm left, and two safe runs caught the left wall and ended in
-`NoMarker`.
+On the robot (2026-12-08, without centring) the line led in about 25 mm left, and two safe runs caught
+the left wall and ended in `NoMarker`.
 Later on 2026-12-08, with a flat 155 mm wall stop and the line at 450 mm/s, four runs of four ended in
 Section B with the side readings 123-142 mm (about 126 is centred). The speed-corrected wall stop has not run
 on the robot, nor has the squaring after a whole Section A.

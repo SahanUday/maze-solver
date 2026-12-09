@@ -312,7 +312,6 @@ static WhiteResult whiteRun(const Seg *segs, int n, float ruleMm = FINISH_WHITE_
                             float glitchMm = FINISH_GLITCH_MM)
 {
     WhiteRun r;
-    whiteRunReset(r);
     WhiteResult out;
     float pos = 0.0f;
     for (int i = 0; i < n; ++i) {
@@ -386,7 +385,6 @@ static void test_backing_up_shortens_the_run_and_behind_its_start_ends_it()
 static void test_a_floor_run_counts_black_and_the_line_ends_it()
 {
     FloorRun r;
-    floorRunReset(r);
     float run = 0.0f;
     float pos = 0.0f;
     auto feed = [&](FloorClass c, float mm) {

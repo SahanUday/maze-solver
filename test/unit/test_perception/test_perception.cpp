@@ -242,15 +242,6 @@ static void test_the_incline_is_the_forward_axis_above_level()
     TEST_ASSERT_EQUAL_INT16(2400, r.out.inclineCounts);
 }
 
-static void test_a_captured_level_replaces_the_bench_value()
-{
-    Rig r;
-    perceiverSetLevel(r.pc, 1000);
-    r.s.imu.accel[IMU_ACCEL_AXIS_FORWARD] = 1000;
-    r.tick();
-    TEST_ASSERT_EQUAL_INT16(0, r.out.inclineCounts);
-}
-
 static void test_a_calibration_marks_its_usable_channels()
 {
     Rig r;
@@ -324,7 +315,6 @@ int main()
     RUN_TEST(test_the_blind_time_counts_only_while_no_side_has_a_reading);
     RUN_TEST(test_an_open_side_is_not_blind);
     RUN_TEST(test_the_incline_is_the_forward_axis_above_level);
-    RUN_TEST(test_a_captured_level_replaces_the_bench_value);
     RUN_TEST(test_a_calibration_marks_its_usable_channels);
     RUN_TEST(test_without_a_calibration_only_air_is_told);
     RUN_TEST(test_the_floor_and_the_side_of_the_line_come_from_the_calibrated_array);

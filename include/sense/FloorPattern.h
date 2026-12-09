@@ -256,11 +256,6 @@ struct FloorRun {
     float breakStartMm = 0.0f;
 };
 
-inline void floorRunReset(FloorRun &r)
-{
-    r = FloorRun{};
-}
-
 // Feed one sweep; returns the run of `want` so far, 0 off it.
 inline float floorRunStep(FloorRun &r, FloorClass want, FloorClass seen, float distMm,
                           float glitchMm)
@@ -297,11 +292,6 @@ inline float floorRunStep(FloorRun &r, FloorClass want, FloorClass seen, float d
 
 // The white run Section B's finish is told by.
 using WhiteRun = FloorRun;
-
-inline void whiteRunReset(WhiteRun &r)
-{
-    floorRunReset(r);
-}
 
 inline float whiteRunStep(WhiteRun &r, FloorClass seen, float distMm, float glitchMm)
 {

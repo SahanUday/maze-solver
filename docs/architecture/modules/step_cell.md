@@ -119,7 +119,7 @@ carries from the move into the reverse and back. There is no look behind and no 
 - `wallsReady` rises once per cell; begin and continue clear the cell's votes, walls and `blocked`.
 - With no wall in view the move holds the gyro heading. The `WallSteer` keeps its bias across
   `stepCellBegin()` and drops it when the heading moves 20 degrees; a caller that snaps the
-  heading to the grid calls `wallSteerReset()`.
+  heading to the grid calls `wallSteerShiftFrame()`.
 - `frontStopMm == 0` turns off all of the front logic.
 - The stop is never closer than the braking distance.
 

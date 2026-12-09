@@ -258,20 +258,6 @@ static void test_the_heading_comparison_wraps_at_180()
     TEST_ASSERT_TRUE(w.biasDeg > 0.1f);
 }
 
-static void test_reset()
-{
-    WallSteer w;
-    w.mode = WallMode::LeftOnly;
-    w.filtMm = 5.0f;
-    w.biasDeg = 2.0f;
-    w.anchored = true;
-    wallSteerReset(w);
-    TEST_ASSERT_TRUE(w.mode == WallMode::None);
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, w.filtMm);
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, w.biasDeg);
-    TEST_ASSERT_FALSE(w.anchored);
-}
-
 // ---- sideEdgeStep: where a side wall begins or ends ------------------------------------------
 
 static EdgeParams edgeParams()
@@ -370,7 +356,6 @@ int main()
     RUN_TEST(test_the_unseen_time_saturates);
     RUN_TEST(test_a_turn_drops_the_bias_by_itself);
     RUN_TEST(test_the_heading_comparison_wraps_at_180);
-    RUN_TEST(test_reset);
     RUN_TEST(test_a_wall_ending_or_beginning_is_an_edge_half_way_between_the_readings);
     RUN_TEST(test_a_stray_or_an_in_between_reading_is_no_edge);
     RUN_TEST(test_only_fresh_valid_readings_count);

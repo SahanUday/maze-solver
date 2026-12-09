@@ -37,7 +37,7 @@ tiles of 250 mm, 254-267 mm and 250-272 mm). The harness is not in the repo (#82
 
 - Only the rise in wall contact is clearly more than chance. It comes from the cruise speed, mostly
   in pivots; the faster turns alone touched less (209 runs) than the old settings.
-- Every run with a wrong map had also touched a wall (`docs/postponed-work.md`, wheel slip).
+- Every run with a wrong map had also touched a wall (wheel slip).
 - Section A, 2,000 random mazes: mean 41 s to 33 s; stuck turns 0 to 2.
 - A marker 20 mm off its tile's centre is stopped on within 34 mm (17 mm before); the way out of the
   tile still worked in all 240 combinations of start and shift.
