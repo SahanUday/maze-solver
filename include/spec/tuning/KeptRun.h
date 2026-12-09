@@ -50,6 +50,7 @@ constexpr float KEPT_SAFE_TURN_RATE_DPS = 150.0f;
 //      walls several times
 //   9  level 6 accelerating at 2000, with braking at 1100: 8.9 s (2026-12-09), no faster than
 //      level 6; the left wheel at the wall in the first corner
+//  10  level 6 with 475 mm/s arcs (the later start grows with them: 35 mm); not yet run
 struct FastLevel {
     float speedMmS;      // straights; stops within the wall lead below
     float accelMmS2;     // along the straights, and out of a corner
@@ -68,6 +69,7 @@ constexpr FastLevel KEPT_FAST_LEVELS[] = {
     {750.0f, 1700.0f, 450.0f, 280.0f, 1200.0f}, // 7
     {700.0f, 1700.0f, 450.0f, 280.0f, 1200.0f}, // 8
     {650.0f, 2000.0f, 450.0f, 280.0f, 1200.0f}, // 9
+    {650.0f, 1700.0f, 475.0f, 280.0f, 1200.0f}, // 10
 };
 constexpr uint8_t KEPT_FAST_LEVEL = 2;
 static_assert(KEPT_FAST_LEVEL < sizeof(KEPT_FAST_LEVELS) / sizeof(KEPT_FAST_LEVELS[0]),
@@ -241,7 +243,9 @@ constexpr bool KEPT_FAST_LINE_MEASURED_FF = true;
 // At 170 the S-bend, taken at 600, nearly stopped twice (2026-12-09): 140. With the turn-in
 // (STEER_LEAD_MM) it ran the S-bend at 360-400, held by the cap: back to 170.
 constexpr float KEPT_FAST_LINE_TURN_DPS = 170.0f;
-constexpr float KEPT_FAST_LINE_BEND_MIN_MM_S = 200.0f;
+// 200 at first; with the search at KEPT_FAST_LINE_SEARCH_RATE_DPS the right-angle corner turned in
+// 0.3 s, but the robot crawled the 150 mm round it at 110-250 (2026-12-09): 260.
+constexpr float KEPT_FAST_LINE_BEND_MIN_MM_S = 260.0f;
 constexpr float KEPT_FAST_LINE_BEND_DECEL_MM_S2 = 800.0f;
 constexpr float KEPT_FAST_LINE_BEND_AHEAD_MM = 600.0f;
 constexpr float KEPT_FAST_LINE_BEND_EARLY_MM = 60.0f;
