@@ -18,7 +18,7 @@ static TraceSample sample(uint32_t tMs, uint8_t moves)
     s.fault = 2;
     s.moves = moves;
     s.distMm = static_cast<uint16_t>(tMs / 3);
-    s.speedMmS = 452;
+    s.speedMmS = 616; // past 508, where 4 mm/s steps stopped
     s.headingDeg = -97;
     s.usFrontMm = 130;
     s.usLeftMm = 0;
@@ -53,7 +53,7 @@ static void test_a_sample_reads_back_as_it_was_put_in_the_units_it_keeps()
     TEST_ASSERT_EQUAL(2, g.fault);
     TEST_ASSERT_EQUAL(7, g.moves);
     TEST_ASSERT_EQUAL(4113, g.distMm);
-    TEST_ASSERT_EQUAL(452, g.speedMmS);
+    TEST_ASSERT_EQUAL(616, g.speedMmS);
     TEST_ASSERT_EQUAL(-97, g.headingDeg);
     TEST_ASSERT_EQUAL(128, g.usFrontMm); // 4 mm steps
     TEST_ASSERT_EQUAL(0, g.usLeftMm);

@@ -27,21 +27,21 @@
 #include "store/MapStore.h"
 
 constexpr uint16_t TRACE_ADDR = 1024;
-constexpr uint16_t TRACE_MAGIC = 0x5452; // "RT"
-constexpr uint8_t TRACE_FORMAT = 1;
+constexpr uint16_t TRACE_MAGIC = 0x5452;   // "RT"
+constexpr uint8_t TRACE_FORMAT = 2;        // 2: speed in 8 mm/s (4 capped it at 508)
 constexpr uint16_t TRACE_HEADER_BYTES = 4; // magic (2), format, run id
 constexpr uint16_t TRACE_RECORD_BYTES = 13;
 constexpr uint16_t TRACE_FIRST_ADDR = TRACE_ADDR + TRACE_HEADER_BYTES;
 constexpr uint16_t TRACE_RECORDS_MAX = (EEPROM_BYTES - TRACE_FIRST_ADDR) / TRACE_RECORD_BYTES;
-// A sample every 80 mm: at 520 mm/s, the most the robot has driven, 84 bytes a second of the 100 a
+// A sample every 80 mm: at 600 mm/s, the fast run's top level, 98 bytes a second of the 100 a
 // byte-a-tick writer can start. Standing still: a sample every 300 ms.
 constexpr uint16_t TRACE_EVERY_MM = 80;
 constexpr uint16_t TRACE_IDLE_MS = 300;
 static_assert(TRACE_ADDR >= STORE_END, "the trace must not overlap the map layout");
-static_assert(TRACE_RECORD_BYTES * 520 / TRACE_EVERY_MM <= 100,
+static_assert(TRACE_RECORD_BYTES * 600 / TRACE_EVERY_MM <= 100,
               "a byte a 10 ms tick must keep up with the samples at the top speed");
 
-// A sample in natural units. Packed: time in 10 ms, speed in 4 mm/s, the readings in 4 mm.
+// A sample in natural units. Packed: time in 10 ms, speed in 8 mm/s, the readings in 4 mm.
 struct TraceSample {
     uint32_t tMs = 0; // since the run began
     uint8_t phase = 0;
@@ -72,7 +72,7 @@ inline void pack(const TraceSample &s, uint8_t runId, uint8_t out[TRACE_RECORD_B
     out[2] = static_cast<uint8_t>((s.phase & 7u) | ((s.fault & 31u) << 3));
     out[3] = s.moves;
     out[4] = runId;
-    int32_t sp = s.speedMmS / 4;
+    int32_t sp = s.speedMmS / 8;
     sp = sp < -128 ? -128 : (sp > 127 ? 127 : sp);
     out[5] = static_cast<uint8_t>(s.distMm & 0xFFu);
     out[6] = static_cast<uint8_t>(s.distMm >> 8);
@@ -241,7 +241,7 @@ inline TraceSample runTraceGet(const EepromPort &p, uint16_t i)
     s.fault = static_cast<uint8_t>(r[2] >> 3);
     s.moves = r[3];
     s.distMm = static_cast<uint16_t>(r[5] | (r[6] << 8));
-    s.speedMmS = static_cast<int16_t>(static_cast<int8_t>(r[7]) * 4);
+    s.speedMmS = static_cast<int16_t>(static_cast<int8_t>(r[7]) * 8);
     s.headingDeg = static_cast<int16_t>(static_cast<uint16_t>(r[8] | (r[9] << 8)));
     s.usFrontMm = static_cast<uint16_t>(r[10] * 4);
     s.usLeftMm = static_cast<uint16_t>(r[11] * 4);

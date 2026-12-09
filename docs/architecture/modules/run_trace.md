@@ -12,7 +12,7 @@ EEPROM. It lies past the maps' layout ([storage](storage.md)) and touches none o
 - A sample every `TRACE_EVERY_MM` (80 mm) of odometer while the run goes, every `TRACE_IDLE_MS`
   (300 ms) while the distance does not move (standing, or turning on the spot), and one at the end:
   the odometer from the run's start, the time it was reached at (10 ms), phase, fault, moves, speed
-  (4 mm/s), heading (degrees) and the three ultrasonic readings (4 mm), with the run's id. By
+  (8 mm/s), heading (degrees) and the three ultrasonic readings (4 mm), with the run's id. By
   distance, so two runs line up at the same place on the route. A longer earlier run's leftover
   samples carry another id, so they are not read.
 - A map save waits for the chip and needs the robot at rest; this cannot. The EEPROM starts a byte
