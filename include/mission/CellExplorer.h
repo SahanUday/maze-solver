@@ -619,10 +619,8 @@ template <uint8_t N> inline void cellExplorerStart(CellExplorerT<N> &ce, const M
 // Head for map tile `target` over checked edges instead of exploring, by the fewest tiles. Call it
 // standing on a centre, after Explored or AtTarget, or after Stopped once cellExplorerClearStop()
 // has cleared the stop. Ends with AtTarget, or the fault TargetUnreachable when no checked path
-// exists (the map is kept). Lasts until the next reset. `checkHere`: the map was kept from an
-// earlier run (a later trial); the walls read standing here, before the robot moves, must agree
-// with it, or the drive ends in the fault MapMismatch where it stands: the robot is not on the
-// tile, or not facing the way, the map has it (maze::explorerAgrees).
+// exists. Lasts until the next reset. `checkHere`: the map was kept from an earlier run; the walls
+// read standing here must agree with it (maze::explorerAgrees) or the drive ends in MapMismatch.
 template <uint8_t N>
 inline void cellExplorerDriveTo(CellExplorerT<N> &ce, typename maze::ExplorerT<N>::Index target,
                                 bool checkHere = false)

@@ -21,9 +21,8 @@ logic in
   "not heard" apart from "open" for a caller that records only what it heard.
 - `sc.blocked` - the move ended short of its cell. `Done` with `blocked` is not an arrival.
   `stepCellCells()` gives the cells covered (the cells the move was planned through, less those whose
-  centre is still half a tile or more ahead; after a stop on a wall's stop point, the cell it is in)
-  and `stepCellRemainingMm()` the distance to the planned centre;
-  `stepCellResume()` begins again toward that centre, for a stop that no wall explains.
+  centre is still half a tile or more ahead; after a stop on a wall's stop point, the cell it is in);
+  `stepCellResume()` begins again toward the planned centre, for a stop that no wall explains.
 - `stepCellTakeHeadingFix(sc)` - degrees to subtract from the gyro heading
   (`headingSet(hd, hd.deg - fix)`), and 0 when there is none.
 - `stepCellBeginBack(sc, params, fb, headingRef, tiles)` and `stepCellBackStep(sc, params, fb, view,

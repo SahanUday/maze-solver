@@ -35,8 +35,6 @@ struct Perception {
     LineView line;
     FloorClass floor = FloorClass::Black; // the line view, and "nothing under the array"
     float whiteRunMm = 0.0f; // how far the array has run over white without a break (WhiteRun)
-    bool startPressed =
-        false; // the run has begun; set by the run loop, not derived from RobotState
 };
 
 // The IR array's sensing line on the odometer: the floor patterns are lengths along its path, and a
