@@ -46,6 +46,8 @@ constexpr float KEPT_SAFE_TURN_RATE_DPS = 150.0f;
 //      it ran off its line after a double corner (2026-12-09)
 //   7  level 6 with 750 mm/s straights: 8.8 s (2026-12-09), no faster than level 6; the robot
 //      ran up to 864 mm/s and touched the left wall after the first corner
+//   8  level 6 with 700 mm/s straights: 9.0 s (2026-12-09), the robot up to 792 mm/s and at the
+//      walls several times
 struct FastLevel {
     float speedMmS;      // straights; stops within the wall lead below
     float accelMmS2;     // along the straights, and out of a corner
@@ -62,6 +64,7 @@ constexpr FastLevel KEPT_FAST_LEVELS[] = {
     {650.0f, 1700.0f, 425.0f, 280.0f, 1200.0f}, // 5
     {650.0f, 1700.0f, 450.0f, 280.0f, 1200.0f}, // 6
     {750.0f, 1700.0f, 450.0f, 280.0f, 1200.0f}, // 7
+    {700.0f, 1700.0f, 450.0f, 280.0f, 1200.0f}, // 8
 };
 constexpr uint8_t KEPT_FAST_LEVEL = 2;
 static_assert(KEPT_FAST_LEVEL < sizeof(KEPT_FAST_LEVELS) / sizeof(KEPT_FAST_LEVELS[0]),
