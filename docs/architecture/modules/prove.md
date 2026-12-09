@@ -3,9 +3,8 @@
 The proof that the best known path from the map's start tile to a goal tile is the shortest it can be,
 by looking at the edges that could still shorten it. Pure logic in `include/mission/Prove.h`, generic
 in the maze size, so Section A's `AProve` (4x4, goal: the marker's tile) and Section B's `BProve` (9x9
-map of 17x17 cells, goal: the finish) run one loop. Tested without a world in
-`test/unit/test_section_b_proof/` and through the mission manager in `test/integration/test_section_a/`
-and `test/integration/test_section_b/`. Decisions:
+map of 17x17 cells, goal: the finish) run one loop. Tested in
+`test/unit/test_section_b_proof/`. Decisions:
 [0018](../decisions/0018-route-by-estimated-time-and-prove-it.md),
 [0035](../decisions/0035-cost-the-route-by-estimated-time.md) (the route is costed by estimated time) and
 [0033](../decisions/0033-aprove-is-the-proof-and-aexit-goes-back-to-the-marker.md).
@@ -58,7 +57,4 @@ the proof runs until it is proved, ends unproved or faults, however long that ta
 
 ## Status
 
-Host tests: the proof of Section B (16 runs) and of Section A from every start and heading of the photo
-maze and on random mazes with the marker on every corner: the proved length is the tile count of a cheapest
-route by the estimated time, or, kept out of the start tile, 0 when the look it needs lies behind it. Not run on the robot in this
-form.
+Through the mission manager it has not run on the robot in this form.

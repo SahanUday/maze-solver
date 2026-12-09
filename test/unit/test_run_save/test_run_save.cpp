@@ -3,7 +3,7 @@
 //  last part ends (and map B made unreadable with it), map B at the first finish and after the
 //  proof, only when armed, into the slot that does not hold the newest good copy, and never before
 //  the caller says the robot stands still (runSaveNow). The mission is set up by hand; the whole
-//  runs are in test/integration/test_section_a and test_section_b.
+//  runs are checked on the robot.
 // ============================================================================
 
 #include <stdio.h>

@@ -23,3 +23,8 @@ Two rules that follow from this:
 - HAL/driver modules (motors, encoders, ultrasonic, line sensors, and similar timing- or performance-critical peripherals) access hardware via direct AVR registers — never `digitalWrite`/`digitalRead`/`analogRead`/`attachInterrupt`.
 - Non-critical glue code (Serial debug/telemetry, status LEDs, one-shot boot-time reads of switches/pots, vetted libraries such as an MPU-6050 driver over `Wire.h`) may use the Arduino framework.
 - Full reasoning: `docs/architecture/decisions/0001-hybrid-hardware-abstraction.md`.
+
+## Testing
+
+- Host tests (`test/unit/`) check logic only: what the code decides for given inputs. Do not build a simulated robot or arena ([0043](docs/architecture/decisions/0043-no-simulated-robot-on-the-host.md)).
+- Driving, turning, line following and whole runs are verified on the robot, from serial logs. Don't change firmware for a motion problem nobody has seen on the robot.

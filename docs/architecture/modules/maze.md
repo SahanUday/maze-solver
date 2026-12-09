@@ -131,7 +131,7 @@ the window in the search each fails a test. The open search runs up to once per 
 the AVR; label updates per call counted on the host in
 [0035](../decisions/0035-cost-the-route-by-estimated-time.md)).
 
-`explorerRoute` is tested through the explorer (`test_section_a`, [cell_explorer](cell_explorer.md)); the
+`explorerRoute` is used by the explorer ([cell_explorer](cell_explorer.md)); the
 start-tile avoidance of the plan and the route on its own, with and without another way round, in
 `test_maze`.
 

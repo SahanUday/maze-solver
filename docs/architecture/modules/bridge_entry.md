@@ -1,8 +1,8 @@
 # bridge_entry
 
 From the line's end onto Section B's entry tile: drive straight on along the line's last heading and
-stop on marker B's centre. Pure logic in `include/mission/BridgeEntry.h`, tested closed loop by
-`test/integration/test_bridge_in/`. The mission manager runs it as the part `BEntry` when `Line` hands
+stop on marker B's centre. Pure logic in `include/mission/BridgeEntry.h`, checked on the
+robot, with no host test. The mission manager runs it as the part `BEntry` when `Line` hands
 over ([mission_manager](mission_manager.md), [0037](../decisions/0037-end-the-line-on-section-b-floor.md)).
 
 ## Interface

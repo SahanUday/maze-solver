@@ -3,8 +3,8 @@
 From the approach marker out of the maze: tell the marker, find the way out of its tile (on the tile,
 stopped), and later turn to it, drive on over the strip and the gap, and hand over to the line
 follower. Pure logic in
-`include/mission/MarkerExit.h`, tested through the mission manager (`test/integration/test_section_a/`) and
-`test/unit/test_floor_pattern/` (`BridgeHandover`). Decisions:
+`include/mission/MarkerExit.h`, tested by
+`test/unit/test_mission/` (the way out) and `test/unit/test_floor_pattern/` (`BridgeHandover`). Decisions:
 [0010](../decisions/0010-finish-on-the-approach-marker.md),
 [0011](../decisions/0011-leave-the-maze-onto-the-line-without-stopping.md) (the hand-over, not the
 "without stopping"), [0015](../decisions/0015-split-the-section-a-mission.md) and
@@ -43,9 +43,7 @@ box or a short far frame) carries on until it is told, as `BEntry` drives onto m
 ([bridge_entry](bridge_entry.md)): a hand-laid marker sits off the tile's centre, and on the team's
 arena (robot, 2026-12-04) every step onto it ended 10-20 mm short of the telling, backed out of the
 dead end and explored on. A stop short of it after that still counts (`floorPatternMarkerPending`:
-near frame and box complete, far frame begun). Host-tested with the marker 20 mm off the centre
-along and across the way out: from every start the robot stops on it within 19 mm along the way it
-drove in; on the robot it then stopped on marker A.
+near frame and box complete, far frame begun). On the robot it then stopped on marker A.
 
 `AExplore` stops on the marker's tile (the manager brakes at once when it is told) and always stands there:
 
@@ -79,10 +77,8 @@ drove in; on the robot it then stopped on marker A.
 
 ## Status
 
-Tested through the mission manager in the simulated arena: the straight exit, an exit to either
-side, a marker tile with no way out, a gap that does not read as air, a line that never comes; and
-`markerExitStandStep` on its own over a table of echoes (silent front, silent side, both sides open,
-a side over a silent front, a silent exit beside an open side, all walls, two silent sides, an excluded
-edge, dropped readings, nothing decided before `senseMs`). The stand and the choice are not run on the
+`markerExitStandStep` is tested over a table of echoes (`test/unit/test_mission/`: silent front, silent side,
+both sides open, a side over a silent front, a silent exit beside an open side, all walls, two silent sides,
+an excluded edge, dropped readings, nothing decided before `senseMs`). The stand and the choice are not run on the
 robot, and the choice is the part that depends on what the sonar hears at the real arena's exit. Ran on the robot at the
 mid-evaluation (tag `v0.1-section-a`) before the split; not run since.

@@ -5,6 +5,9 @@
 # tested code, not against code nobody wrote a test for. check-untested-headers.py
 # closes that: a header with logic in it must appear in the report.
 #
+# The mission's orchestration is left out of the floor: it is checked on the robot, not on the host
+# (ADR 0043). It stays in the summary the untested-header check reads.
+#
 # Usage: scripts/check-coverage.sh      (COVERAGE_FLOOR overrides the floor)
 set -euo pipefail
 
@@ -20,9 +23,15 @@ REPORT="$BUILD_DIR/coverage-summary.json"
 status=0
 
 # Both checks always run, so one failure does not hide the other.
+ON_ROBOT='include/mission/(CellExplorer|MissionManager|MarkerExit|BridgeEntry)\.h'
+
 gcovr --root . --object-directory "$BUILD_DIR" \
     --filter 'include/' --filter 'lib/' \
-    --txt --json-summary "$REPORT" --fail-under-line "$FLOOR" || status=$?
+    --json-summary "$REPORT" || status=$?
+
+gcovr --root . --object-directory "$BUILD_DIR" \
+    --filter 'include/' --filter 'lib/' --exclude "$ON_ROBOT" \
+    --txt --fail-under-line "$FLOOR" || status=$?
 
 python3 "$(dirname "$0")/check-untested-headers.py" --root . --report "$REPORT" || status=$?
 

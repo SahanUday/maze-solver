@@ -1,7 +1,7 @@
 // ============================================================================
 //  test_section_b_proof.cpp  --  the logic of Section B's proof loop and stop source (SectionB.h,
 //  FinishSource.h) on a map made by hand, with no world: what it decides, tick by tick. The robot's
-//  driving is tested in integration/test_section_b.
+//  driving is checked on the robot.
 // ============================================================================
 
 #include <initializer_list>
