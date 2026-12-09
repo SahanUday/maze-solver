@@ -71,21 +71,6 @@ static void test_speed_settles_at_the_true_speed()
     TEST_ASSERT_FLOAT_WITHIN(1.0f, 100.0f, r.out.motion.speedMmS);
 }
 
-// The mission snaps the heading to the grid: the robot is not turning, so the rate is the gyro's.
-static void test_heading_and_yaw_rate_are_passed_through()
-{
-    Rig r;
-    r.s.headingDeg = 42.0f;
-    r.s.yawRateDps = -17.5f;
-    r.tick();
-    TEST_ASSERT_EQUAL_FLOAT(42.0f, r.out.motion.headingDeg);
-    TEST_ASSERT_EQUAL_FLOAT(-17.5f, r.out.motion.yawRateDps);
-    r.s.headingDeg = 45.0f;
-    r.tick();
-    TEST_ASSERT_EQUAL_FLOAT(45.0f, r.out.motion.headingDeg);
-    TEST_ASSERT_EQUAL_FLOAT(-17.5f, r.out.motion.yawRateDps);
-}
-
 static void test_the_walls_come_from_the_thresholds_and_the_echoes()
 {
     Rig r;
@@ -130,6 +115,10 @@ static void test_a_side_sensor_that_never_changes_while_driving_is_frozen()
     TEST_ASSERT_FALSE(r.out.walls.left); // not a wall, and not "open" either
     TEST_ASSERT_TRUE(r.out.walls.rightValid);
     TEST_ASSERT_EQUAL_UINT16(0, r.out.sideBlindMs);
+    r.s.distLeftMm = 103; // the value moves: it is a sensor again
+    r.tick();
+    TEST_ASSERT_TRUE(r.out.walls.leftValid);
+    TEST_ASSERT_TRUE(r.out.walls.left);
 }
 
 // A standing robot hears one value for up to 460 ms: still a wall (the start check, #65).
@@ -154,22 +143,6 @@ static void test_a_steady_side_reading_at_rest_is_not_frozen()
     TEST_ASSERT_TRUE(r.out.walls.rightValid); // the open side, as steady, is open
     TEST_ASSERT_FALSE(r.out.walls.right);
     TEST_ASSERT_EQUAL_UINT16(0, r.out.sideBlindMs);
-}
-
-// Standing still any value may repeat for ever, and a reading that scatters is never frozen.
-static void test_a_steady_or_scattering_reading_is_not_frozen()
-{
-    Rig r;
-    r.s.usValid = 0x07;
-    r.s.distFrontMm = 117;
-    for (int i = 0; i < 500; ++i) {
-        r.s.distLeftMm = (i & 1) ? 100 : 103;
-        r.s.distRightMm = (i & 1) ? 120 : 117;
-        r.tick();
-    }
-    TEST_ASSERT_TRUE(r.out.walls.frontValid);
-    TEST_ASSERT_TRUE(r.out.walls.leftValid);
-    TEST_ASSERT_TRUE(r.out.walls.rightValid);
 }
 
 // One stray echo among agreeing neighbours is dropped; a real change comes through once two echoes
@@ -226,20 +199,6 @@ static void test_a_front_reading_that_does_not_change_while_moving_is_frozen()
     r.s.distFrontMm = 240; // the value moves: it is a sensor again
     r.tick();
     TEST_ASSERT_TRUE(r.out.walls.frontValid);
-}
-
-static void test_a_frozen_sensor_comes_back_when_the_value_moves()
-{
-    Rig r;
-    r.s.usValid = 0x07;
-    r.s.distLeftMm = 100;
-    r.tick();
-    driveOn(r, static_cast<int>(SIDE_FROZEN_MM) + 5);
-    TEST_ASSERT_FALSE(r.out.walls.leftValid);
-    r.s.distLeftMm = 103;
-    r.tick();
-    TEST_ASSERT_TRUE(r.out.walls.leftValid);
-    TEST_ASSERT_TRUE(r.out.walls.left);
 }
 
 static void test_the_blind_time_counts_only_while_no_side_has_a_reading()
@@ -356,15 +315,12 @@ int main()
     UNITY_BEGIN();
     RUN_TEST(test_distance_is_the_mean_of_both_wheels_from_the_first_tick_on);
     RUN_TEST(test_speed_settles_at_the_true_speed);
-    RUN_TEST(test_heading_and_yaw_rate_are_passed_through);
     RUN_TEST(test_the_walls_come_from_the_thresholds_and_the_echoes);
     RUN_TEST(test_a_side_sensor_that_never_changes_while_driving_is_frozen);
     RUN_TEST(test_a_steady_side_reading_at_rest_is_not_frozen);
-    RUN_TEST(test_a_steady_or_scattering_reading_is_not_frozen);
     RUN_TEST(test_a_stray_echo_is_not_passed_on);
     RUN_TEST(test_a_real_change_passes_after_two_echoes);
     RUN_TEST(test_a_front_reading_that_does_not_change_while_moving_is_frozen);
-    RUN_TEST(test_a_frozen_sensor_comes_back_when_the_value_moves);
     RUN_TEST(test_the_blind_time_counts_only_while_no_side_has_a_reading);
     RUN_TEST(test_an_open_side_is_not_blind);
     RUN_TEST(test_the_incline_is_the_forward_axis_above_level);

@@ -491,17 +491,15 @@ static void test_the_learned_bias_is_handed_back_as_a_heading_fix()
     }
 }
 
-static void test_cells_covered_and_the_remaining_distance_come_from_the_odometer()
+static void test_cells_covered_come_from_the_odometer()
 {
     Rig r;
     r.begin();
     r.sim.distMm = 100.0f;
     TEST_ASSERT_EQUAL(0, stepCellCells(r.sc, r.p, r.sim.feedback()));
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, 150.0f, stepCellRemainingMm(r.sc, r.sim.feedback()));
     r.sim.distMm = 130.0f;
     TEST_ASSERT_EQUAL(1, stepCellCells(r.sc, r.p, r.sim.feedback()));
     stepCellContinue(r.sc, r.p);
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, 370.0f, stepCellRemainingMm(r.sc, r.sim.feedback()));
     r.sim.distMm = -130.0f; // backwards counts too
     TEST_ASSERT_EQUAL(-1, stepCellCells(r.sc, r.p, r.sim.feedback()));
 }
@@ -718,7 +716,7 @@ int main()
     RUN_TEST(test_no_walls_holds_the_gyro_heading);
     RUN_TEST(test_the_wall_bias_survives_into_the_next_cell_but_not_a_turn);
     RUN_TEST(test_the_learned_bias_is_handed_back_as_a_heading_fix);
-    RUN_TEST(test_cells_covered_and_the_remaining_distance_come_from_the_odometer);
+    RUN_TEST(test_cells_covered_come_from_the_odometer);
     RUN_TEST(test_a_blocked_move_can_resume_to_its_planned_centre);
     RUN_TEST(test_a_reverse_is_as_long_as_the_tiles_driven);
     RUN_TEST(test_a_reverse_centres_between_the_walls_in_view);

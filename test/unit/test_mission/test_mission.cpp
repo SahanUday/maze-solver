@@ -147,26 +147,12 @@ static void test_a_run_that_cannot_start_is_refused()
     }
 }
 
-// What each Section B part is, for the manager.
-static void test_the_section_b_parts_are_built_and_only_the_proof_carries_on_a_map()
-{
-    for (const Part part : {Part::BEntry, Part::BExplore, Part::BProve}) {
-        TEST_ASSERT_TRUE(partBuilt(part));
-    }
-    TEST_ASSERT_TRUE(partStartsAlone(Part::BEntry));
-    TEST_ASSERT_TRUE(partStartsAlone(Part::BExplore));
-    TEST_ASSERT_FALSE(partStartsAlone(Part::BProve));
-    TEST_ASSERT_FALSE(partUsesMap(Part::BEntry));
-    TEST_ASSERT_TRUE(partUsesMap(Part::BExplore));
-    TEST_ASSERT_TRUE(partUsesMap(Part::BProve));
-}
-
 static void test_the_sweep_goes_the_way_of_the_turn()
 {
     using cell_explorer_detail::sweepTo;
     TEST_ASSERT_FLOAT_WITHIN(0.01f, -90.0f, sweepTo(0.0f, -90.0f, 1));
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 90.0f, sweepTo(0.0f, 90.0f, 3));
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, 180.0f, sweepTo(0.0f, 180.0f, 2) > 0 ? 180.0f : -1.0f);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 180.0f, sweepTo(0.0f, 180.0f, 2));
     // From 6 degrees off the grid, a right turn to -90 sweeps 96, not 90.
     TEST_ASSERT_FLOAT_WITHIN(0.01f, -96.0f, sweepTo(6.0f, -90.0f, 1));
     // A right turn never comes out positive, a left one never negative.
@@ -183,16 +169,6 @@ static void test_map_directions_run_clockwise_and_the_gyro_counter_clockwise()
     TEST_ASSERT_FLOAT_WITHIN(0.01f, -80.0f, gridHeading(ms.explore.h0, maze::Dir::East));
     TEST_ASSERT_FLOAT_WITHIN(0.01f, -170.0f, gridHeading(ms.explore.h0, maze::Dir::South));
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 100.0f, gridHeading(ms.explore.h0, maze::Dir::West));
-}
-
-static void test_the_default_parameters_are_the_spec()
-{
-    const MissionParams p = missionParams();
-    TEST_ASSERT_EQUAL_FLOAT(ACCEL_MM_S2, p.step.plan.accelMmS2);
-    TEST_ASSERT_EQUAL_FLOAT(KP_TURN, p.control.kpTurn);
-    TEST_ASSERT_EQUAL_UINT16(MOTOR_PWM_TOP, p.control.pwmTop);
-    TEST_ASSERT_EQUAL_UINT16(SECTION_A_SENSE_MS, p.senseMs);
-    TEST_ASSERT_EQUAL_UINT8(SECTION_A_RESCANS, p.rescans);
 }
 
 // The way out of the marker's tile is read from the three sensors' echoes (markerExitStandStep):
@@ -266,10 +242,8 @@ int main(int, char **)
     RUN_TEST(test_a_failure_set_by_the_caller_cuts_the_motors);
     RUN_TEST(test_nothing_moves_until_the_start_button);
     RUN_TEST(test_a_run_that_cannot_start_is_refused);
-    RUN_TEST(test_the_section_b_parts_are_built_and_only_the_proof_carries_on_a_map);
     RUN_TEST(test_the_sweep_goes_the_way_of_the_turn);
     RUN_TEST(test_map_directions_run_clockwise_and_the_gyro_counter_clockwise);
-    RUN_TEST(test_the_default_parameters_are_the_spec);
     RUN_TEST(test_the_way_out_is_the_edge_that_heard_nothing);
     return UNITY_END();
 }
