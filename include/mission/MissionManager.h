@@ -25,6 +25,7 @@
 #include "mission/SectionB.h"
 #include "motion/DriveCommand.h"
 #include "motion/LineFollow.h"
+#include "motion/LineProfile.h"
 #include "motion/MotionControl.h"
 #include "sense/Perception.h"
 #include "spec/tuning/Run.h"
@@ -58,6 +59,9 @@ struct MissionManager {
     SectionB sectionB;
     MarkerExit marker;
     LineFollow line;
+    // The line's shape: recorded as this run drives it, or the explore's, read with the kept maps
+    // (p.lineUse), and where along it the line part began.
+    LineProfileRec lineRec;
     BridgeEntry entry;
     bool entering = false; // BEntry is driving from the line's end onto the tile
     // The safe run found no way left on the kept map and is looking for one (driveToStep), and
@@ -256,6 +260,11 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
             break;
         case Part::Line:
             lineFollowBegin(ms.line, fb, true);
+            if (lineProfileUsable(ms.lineRec.profile, p.lineUse)) {
+                ms.lineRec.startMm = fb.distMm;
+            } else {
+                lineProfileRecBegin(ms.lineRec, fb.distMm, fb.headingDeg);
+            }
             ms.entry = BridgeEntry{}; // marker B is watched for from here on (runLine)
             break;
         case Part::BEntry:
@@ -488,8 +497,16 @@ inline PartStatus runAExit(MissionManager &ms, const MissionParams &p, const Per
 inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perception &pc,
                           MotionTarget &target)
 {
-    const LineStatus ls = lineFollowStep(ms.line, p.line, pc.motion, pc.line, pc.floor,
-                                         pc.inclineCounts, p.dtMs, target);
+    LineParams lp = p.line;
+    if (lineProfileUsable(ms.lineRec.profile, p.lineUse)) {
+        const float vMax = p.lineUse.straightMmS > 0.0f ? p.lineUse.straightMmS : lp.speedMmS;
+        lp.speedMmS = lineProfileSpeedCap(ms.lineRec.profile, p.lineUse,
+                                          pc.motion.distMm - ms.lineRec.startMm, vMax);
+    } else {
+        lineProfileRecPut(ms.lineRec, pc.motion.distMm, pc.motion.headingDeg);
+    }
+    const LineStatus ls =
+        lineFollowStep(ms.line, lp, pc.motion, pc.line, pc.floor, pc.inclineCounts, p.dtMs, target);
     if (ls != LineStatus::Searching) { // as marker A: a length along the path, not a pivot's sweep
         bridgeEntryWatch(ms.entry, p.pattern, pc);
     }

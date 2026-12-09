@@ -77,7 +77,9 @@ void setup()
     Serial.print(F("store: map A "));
     Serial.print(stored.mapA ? F("kept") : F("none"));
     Serial.print(F(", map B "));
-    Serial.println(stored.mapB >= 0 ? F("kept") : F("none"));
+    Serial.print(stored.mapB >= 0 ? F("kept") : F("none"));
+    Serial.print(F(", line "));
+    Serial.println(stored.line ? F("kept") : F("none"));
     if (!imuPresent) {
         Serial.println(F("run: no gyro, will not start"));
     } else {

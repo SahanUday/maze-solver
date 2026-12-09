@@ -11,6 +11,7 @@
 #include "mission/MarkerExit.h"
 #include "mission/Parts.h"
 #include "motion/LineFollow.h"
+#include "motion/LineProfile.h"
 #include "motion/MotionControl.h"
 #include "motion/MotionPrimitives.h"
 #include "spec/fixed/Hardware.h"
@@ -51,6 +52,7 @@ struct MissionParams : CellExplorerParams, MarkerExitParams {
     MotionControlParams control;     // every move but the line's
     MotionControlParams lineControl; // the line, and from its end onto Section B's entry tile
     LineParams line;
+    LineProfileUse lineUse;  // slowing for the bends the explore recorded (the fast run)
     BridgeEntryParams entry; // from the line's end onto Section B's entry tile
 };
 
@@ -190,6 +192,13 @@ inline void keptParamsSet(MissionParams &p, bool fast)
         p.line.slowdownPct = KEPT_FAST_LINE_SLOWDOWN_PCT;
         p.line.slowdownErrMm = KEPT_FAST_LINE_SLOWDOWN_ERR_MM;
         p.line.accelMmS2 = KEPT_FAST_LINE_ACCEL_MM_S2;
+        p.lineUse.bendDeg = KEPT_FAST_LINE_BEND_DEG;
+        p.lineUse.windowMm = KEPT_FAST_LINE_BEND_WINDOW_MM;
+        p.lineUse.bendMmS = KEPT_FAST_LINE_BEND_SPEED_MM_S;
+        p.lineUse.decelMmS2 = KEPT_FAST_LINE_ACCEL_MM_S2;
+        p.lineUse.aheadMm = KEPT_FAST_LINE_BEND_AHEAD_MM;
+        p.lineUse.earlyMm = KEPT_FAST_LINE_BEND_EARLY_MM;
+        p.lineUse.straightMmS = KEPT_FAST_LINE_STRAIGHT_MM_S;
         p.entry.speedMmS = KEPT_FAST_ENTRY_SPEED_MM_S;
     }
     keptLeadFit(p);

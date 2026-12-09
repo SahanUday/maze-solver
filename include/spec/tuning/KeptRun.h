@@ -229,6 +229,17 @@ constexpr float KEPT_FAST_LINE_SLOWDOWN_ERR_MM = LINE_SLOWDOWN_ERR_MM;
 // The line has four bends where the robot all but stops (16-120 mm/s, full course 2026-12-09); at
 // LINE_ACCEL_MM_S2 it then took 1.4 s to be back at speed. Not yet run at this value.
 constexpr float KEPT_FAST_LINE_ACCEL_MM_S2 = 1000.0f;
+// The bends of the line as the explore drove it (motion/LineProfile.h): a turn of BEND_DEG within
+// BEND_WINDOW_MM is a bend, and the robot is down to BEND_SPEED by EARLY_MM before it, braking at
+// the line's accel; between bends it runs at STRAIGHT. These are references: on the line the
+// robot runs about 40 % over them (the explore's feedforward). Without a saved line the fast run
+// keeps KEPT_FAST_LINE_SPEED_MM_S everywhere.
+constexpr float KEPT_FAST_LINE_BEND_DEG = 25.0f;
+constexpr float KEPT_FAST_LINE_BEND_WINDOW_MM = 120.0f;
+constexpr float KEPT_FAST_LINE_BEND_SPEED_MM_S = 300.0f;
+constexpr float KEPT_FAST_LINE_BEND_AHEAD_MM = 600.0f;
+constexpr float KEPT_FAST_LINE_BEND_EARLY_MM = 60.0f;
+constexpr float KEPT_FAST_LINE_STRAIGHT_MM_S = 500.0f;
 // From the line's end onto Section B's entry tile, against ENTRY_SPEED_MM_S (130): the robot crept
 // the last 200 mm for 1.3 s (full course, 2026-12-09). Marker B's frames are still several 10 ms
 // samples long at this speed, and a stop from it takes 31 mm at the fast run's braking. Not yet

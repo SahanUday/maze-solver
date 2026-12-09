@@ -94,6 +94,9 @@ static void test_the_first_finish_saves_map_b_and_the_finish_only_when_told_to_w
 {
     MissionManager ms;
     atFinish(ms);
+    // The line as this run drove it.
+    lineProfileRecBegin(ms.lineRec, 0.0f, 10.0f);
+    lineProfileRecPut(ms.lineRec, 130.0f, 40.0f);
     FakeEeprom e;
     e.busyCalls = 2;
     RunSave rs;
@@ -121,6 +124,31 @@ static void test_the_first_finish_saves_map_b_and_the_finish_only_when_told_to_w
     TEST_ASSERT_EQUAL(150, run.finish);
     TEST_ASSERT_EQUAL(0, run.proved);
     TEST_ASSERT_EQUAL(0, storeCheck(e.port()).mapB);
+    LineProfile line;
+    TEST_ASSERT_TRUE(storeReadLine(e.port(), line));
+    TEST_ASSERT_EQUAL(3, line.count);
+    TEST_ASSERT_EQUAL(15, line.heading[2]);
+}
+
+// The safe run, ended with no wall to correct, saves the line it drove and leaves the maps.
+static void test_the_safe_run_saves_its_line_and_no_map_it_did_not_correct()
+{
+    MissionManager ms;
+    atFinish(ms);
+    ms.stage = RunStage::Done;
+    lineProfileRecBegin(ms.lineRec, 0.0f, 0.0f);
+    lineProfileRecPut(ms.lineRec, 200.0f, -20.0f);
+    FakeEeprom e;
+    RunSave rs;
+    runSaveInit(rs, e.port(), storeCheck(e.port()));
+    runSaveWriteBack(rs, true);
+    TEST_ASSERT_TRUE(saveIfDue(rs, ms));
+    LineProfile line;
+    TEST_ASSERT_TRUE(storeReadLine(e.port(), line));
+    TEST_ASSERT_EQUAL(4, line.count);
+    const StoreStatus st = storeCheck(e.port());
+    TEST_ASSERT_FALSE(st.mapA);
+    TEST_ASSERT_EQUAL(-1, st.mapB);
 }
 
 // Section A's last part has ended, or has not: the save of map A is due then and only then.
@@ -426,6 +454,7 @@ int main()
     UNITY_BEGIN();
     RUN_TEST(test_nothing_is_saved_unarmed_or_with_no_eeprom);
     RUN_TEST(test_the_first_finish_saves_map_b_and_the_finish_only_when_told_to_write);
+    RUN_TEST(test_the_safe_run_saves_its_line_and_no_map_it_did_not_correct);
     RUN_TEST(test_map_a_is_saved_where_section_a_ends_and_not_before);
     RUN_TEST(test_a_fresh_map_a_never_pairs_with_an_old_map_b);
     RUN_TEST(test_a_map_b_that_stays_readable_keeps_the_old_map_a);

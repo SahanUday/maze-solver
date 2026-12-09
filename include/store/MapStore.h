@@ -11,6 +11,8 @@
 //                  the way out of it and the proved length
 //    map B x 2     Section B's 17x17 map and the run's finish,  STORE_MAP_B_ADDR[0..1]
 //                  in two slots written in turn, newest wins
+//    line          the line's shape as the explore drove it     STORE_LINE_ADDR
+//                  (motion/LineProfile.h)
 //
 //  Each block is its payload then a CRC-16 of it, and the CRC begins with the block's format
 //  version and its id: a block written in another format, or copied to another address, is refused
@@ -35,6 +37,7 @@
 #include <stdint.h>
 
 #include "Maze.h"
+#include "motion/LineProfile.h"
 #include "sense/LineSense.h"
 #include "spec/fixed/Hardware.h"
 #include "spec/fixed/Rules.h"
@@ -50,9 +53,17 @@ constexpr uint8_t STORE_LAYOUT_VERSION = 1;
 constexpr uint8_t STORE_CAL_FORMAT = 1;
 constexpr uint8_t STORE_MAP_A_FORMAT = 3;
 constexpr uint8_t STORE_MAP_B_FORMAT = 1;
+constexpr uint8_t STORE_LINE_FORMAT = 1;
 
 // Ids that seed each block's CRC.
-enum class StoreBlock : uint8_t { Header = 1, Calibration = 2, MapA = 3, MapB0 = 4, MapB1 = 5 };
+enum class StoreBlock : uint8_t {
+    Header = 1,
+    Calibration = 2,
+    MapA = 3,
+    MapB0 = 4,
+    MapB1 = 5,
+    Line = 6
+};
 
 // Section B's run, kept with its map: the tile the finish was told on and the proved path.
 struct StoredRun {
@@ -89,6 +100,8 @@ constexpr uint16_t STORE_HEADER_BYTES = STORE_HEADER_PAYLOAD + STORE_CRC_BYTES;
 constexpr uint16_t STORE_CAL_BYTES = STORE_CAL_PAYLOAD + STORE_CRC_BYTES;
 constexpr uint16_t STORE_MAP_A_BYTES = STORE_MAP_A_PAYLOAD + STORE_CRC_BYTES;
 constexpr uint16_t STORE_MAP_B_BYTES = STORE_MAP_B_PAYLOAD + STORE_CRC_BYTES;
+constexpr uint16_t STORE_LINE_PAYLOAD = 1 + LINE_PROFILE_MAX; // count, then the headings
+constexpr uint16_t STORE_LINE_BYTES = STORE_LINE_PAYLOAD + STORE_CRC_BYTES;
 
 // The record of the firmware before this layout, at address 0 (AVR layout: no padding).
 constexpr uint16_t STORE_OLD_CAL_ADDR = 0;
@@ -99,7 +112,8 @@ constexpr uint16_t STORE_HEADER_ADDR = 128;
 constexpr uint16_t STORE_CAL_ADDR = 136;
 constexpr uint16_t STORE_MAP_A_ADDR = 208;
 constexpr uint16_t STORE_MAP_B_ADDR[2] = {272, 608};
-constexpr uint16_t STORE_END = 944;
+constexpr uint16_t STORE_LINE_ADDR = 944;
+constexpr uint16_t STORE_END = 1024;
 
 static_assert(STORE_OLD_CAL_ADDR + STORE_OLD_CAL_BYTES <= STORE_HEADER_ADDR,
               "the layout must not touch the old calibration record");
@@ -107,7 +121,8 @@ static_assert(STORE_HEADER_ADDR + STORE_HEADER_BYTES <= STORE_CAL_ADDR, "header 
 static_assert(STORE_CAL_ADDR + STORE_CAL_BYTES <= STORE_MAP_A_ADDR, "calibration overlaps");
 static_assert(STORE_MAP_A_ADDR + STORE_MAP_A_BYTES <= STORE_MAP_B_ADDR[0], "map A overlaps");
 static_assert(STORE_MAP_B_ADDR[0] + STORE_MAP_B_BYTES <= STORE_MAP_B_ADDR[1], "map B overlaps");
-static_assert(STORE_MAP_B_ADDR[1] + STORE_MAP_B_BYTES <= STORE_END, "map B overruns");
+static_assert(STORE_MAP_B_ADDR[1] + STORE_MAP_B_BYTES <= STORE_LINE_ADDR, "map B overlaps");
+static_assert(STORE_LINE_ADDR + STORE_LINE_BYTES <= STORE_END, "the line overruns");
 static_assert(STORE_END <= EEPROM_BYTES, "the layout does not fit the EEPROM");
 
 // ---- CRC-16/CCITT-FALSE (polynomial 0x1021, from 0xFFFF)
@@ -134,6 +149,8 @@ inline uint8_t storeBlockFormat(StoreBlock id)
         case StoreBlock::MapB0:
         case StoreBlock::MapB1:
             return STORE_MAP_B_FORMAT;
+        case StoreBlock::Line:
+            return STORE_LINE_FORMAT;
     }
     return 0;
 }
@@ -274,6 +291,15 @@ inline uint16_t storeEncodeMapB(StoreSink &s, uint16_t seq, const StoreMapB &m,
     return store_detail::finish(s);
 }
 
+inline uint16_t storeEncodeLine(StoreSink &s, const LineProfile &line)
+{
+    store_detail::put8(s, line.count);
+    for (uint8_t i = 0; i < LINE_PROFILE_MAX; ++i) {
+        store_detail::put8(s, static_cast<uint8_t>(line.heading[i]));
+    }
+    return store_detail::finish(s);
+}
+
 // ---- Reading a block
 // -----------------------------------------------------------------------------
 
@@ -371,6 +397,7 @@ struct StoreStatus {
     bool mapA = false;
     int8_t mapB = -1;  // the newest good slot, or -1
     uint16_t seqB = 0; // its sequence number
+    bool line = false;
 };
 
 // Which blocks are good. Without a good header of this layout version, none is.
@@ -396,6 +423,7 @@ inline StoreStatus storeCheck(const EepromPort &p)
             st.seqB = seq;
         }
     }
+    st.line = store_detail::blockGood(p, STORE_LINE_ADDR, STORE_LINE_PAYLOAD, StoreBlock::Line);
     return st;
 }
 
@@ -437,6 +465,25 @@ inline bool storeReadMapB(const EepromPort &p, StoreMapB &m, StoredRun &run)
     run.finishKnown = store_detail::get8(src) != 0;
     run.finish = store_detail::get16(src);
     run.proved = store_detail::get16(src);
+    return true;
+}
+
+// The line's shape. False if missing or damaged; a count past LINE_PROFILE_MAX reads as damaged.
+inline bool storeReadLine(const EepromPort &p, LineProfile &line)
+{
+    if (!store_detail::headerGood(p) ||
+        !store_detail::blockGood(p, STORE_LINE_ADDR, STORE_LINE_PAYLOAD, StoreBlock::Line)) {
+        return false;
+    }
+    store_detail::Source src{&p, STORE_LINE_ADDR};
+    const uint8_t count = store_detail::get8(src);
+    if (count > LINE_PROFILE_MAX) {
+        return false;
+    }
+    line.count = count;
+    for (uint8_t i = 0; i < LINE_PROFILE_MAX; ++i) {
+        line.heading[i] = static_cast<int8_t>(store_detail::get8(src));
+    }
     return true;
 }
 
@@ -515,6 +562,13 @@ inline bool storeSaveMapB(const EepromPort &p, uint8_t slot, uint16_t seq, const
     return store_detail::saveBlock(
         p, STORE_MAP_B_ADDR[slot], STORE_MAP_B_PAYLOAD, storeMapBId(slot), written,
         [seq, &m, &run](StoreSink &s) { return storeEncodeMapB(s, seq, m, run); });
+}
+
+inline bool storeSaveLine(const EepromPort &p, const LineProfile &line, uint16_t *written = nullptr)
+{
+    return store_detail::saveBlock(p, STORE_LINE_ADDR, STORE_LINE_PAYLOAD, StoreBlock::Line,
+                                   written,
+                                   [&line](StoreSink &s) { return storeEncodeLine(s, line); });
 }
 
 // Makes both map B slots unreadable: a map B must not outlive the map A it was explored beside (a

@@ -369,6 +369,29 @@ static void test_saved_blocks_load_back_identical()
         // A loaded map starts as a new one: on its start tile, facing North.
         TEST_ASSERT_EQUAL(StoreMapB::kStart, b.pos);
         TEST_ASSERT_EQUAL(static_cast<int>(maze::Dir::North), static_cast<int>(b.heading));
+
+        // The line, beside the maps: none until saved, then back as it went, and a damaged one is
+        // refused without touching what it would have read into.
+        LineProfile line;
+        line.count = 41;
+        for (uint8_t i = 0; i < LINE_PROFILE_MAX; ++i) {
+            line.heading[i] = static_cast<int8_t>(rnd());
+        }
+        LineProfile back;
+        TEST_ASSERT_FALSE(storeCheck(p).line);
+        TEST_ASSERT_FALSE(storeReadLine(p, back));
+        TEST_ASSERT_TRUE(storeSaveLine(p, line));
+        TEST_ASSERT_TRUE(storeCheck(p).line);
+        TEST_ASSERT_TRUE(storeReadLine(p, back));
+        TEST_ASSERT_EQUAL(line.count, back.count);
+        TEST_ASSERT_EQUAL_INT8_ARRAY(line.heading, back.heading, LINE_PROFILE_MAX);
+        f.e.mem[STORE_LINE_ADDR + 7] ^= 0x01;
+        back.count = 3;
+        TEST_ASSERT_FALSE(storeReadLine(p, back));
+        TEST_ASSERT_EQUAL(3, back.count);
+        // ... and the maps beside it are as they were.
+        TEST_ASSERT_TRUE(storeReadMapB(p, b, run));
+        TEST_ASSERT_TRUE(sameMap(f.b, b));
     }
 }
 

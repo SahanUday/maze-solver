@@ -398,9 +398,45 @@ static void test_each_kept_run_has_its_own_gains_and_the_line_keeps_the_explores
     }
 }
 
+// A run with no line to use records the one it drives; the fast run, given the explore's, slows
+// before the bend in it where the run without one speeds on.
+static void test_the_line_is_recorded_or_its_bends_slowed_for()
+{
+    // The explore's line: straight for 600 mm, then a 90 degree bend.
+    LineProfile bend;
+    bend.count = 30;
+    for (uint8_t i = 0; i < bend.count; ++i) {
+        bend.heading[i] = static_cast<int8_t>(i < 10 ? 0 : (i < 13 ? (i - 9) * 15 : 45));
+    }
+    Perception pc;
+    pc.line.valid = true;
+    pc.line.onLine = true;
+    for (const bool kept : {false, true}) {
+        MissionManager ms;
+        MissionParams p = missionParams();
+        keptParamsSet(p, true);
+        if (kept) {
+            ms.lineRec.profile = bend;
+        }
+        pc.motion = MotionFeedback{};
+        pc.motion.distMm = 2000.0f;
+        mission_detail::partBegin(ms, Part::Line, p, pc.motion);
+        ms.line.refSpeedMmS = 400.0f;
+        pc.motion.distMm = 2500.0f; // 100 mm before the bend
+        pc.motion.speedMmS = 400.0f;
+        MotionTarget t;
+        mission_detail::runLine(ms, p, pc, t);
+        TEST_ASSERT_TRUE_MESSAGE(kept ? t.speedRefMmS < 400.0f : t.speedRefMmS >= 400.0f,
+                                 kept ? "kept" : "none");
+        // Only the run without one records.
+        TEST_ASSERT_EQUAL_MESSAGE(kept ? 30 : 9, ms.lineRec.profile.count, kept ? "kept" : "none");
+    }
+}
+
 int main(int, char **)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_the_line_is_recorded_or_its_bends_slowed_for);
     RUN_TEST(test_each_kept_run_has_its_own_gains_and_the_line_keeps_the_explores);
     RUN_TEST(test_the_fast_run_arcs_into_the_marker_tile_and_the_safe_run_does_not);
     RUN_TEST(test_a_drive_facing_the_way_out_rolls_over_the_target);
