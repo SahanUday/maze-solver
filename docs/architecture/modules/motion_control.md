@@ -39,8 +39,8 @@ wheel.
   `CONTROL_MIN_PWM_*` to 0.
 
 A target with `rolling` set (an arc) uses `ffPwmPerDpsRolling` for the yaw feedforward (the wheels' speed
-difference, no scrub) in place of the pivot's `ffPwmPerDps`; 0 means the pivot's. Host-derived, not measured on
-the robot ([0039](../decisions/0039-corners-as-arcs-in-the-fast-run.md)).
+difference, no scrub) in place of the pivot's `ffPwmPerDps`; 0 means the pivot's. The value is derived, not
+measured ([0039](../decisions/0039-corners-as-arcs-in-the-fast-run.md)).
 
 ## Stall latch
 

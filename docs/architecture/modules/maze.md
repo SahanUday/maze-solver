@@ -108,7 +108,7 @@ Host tests (`env:native`, `env:native_san`). A simulator runs the photo maze fro
 moves, and still does with 40 % of the side readings missed (5 seeds each). Every checked edge in
 the map is what the maze has there. The start tile is re-entered in 10 of the 60 runs that do not
 start on the white tile, all starts whose only way on goes through it. Ignoring walls in the planner
-fails six tests.
+fails the maze tests.
 
 The maze in the test was read from the photograph of the arena and its eight wall edges checked
 against it; it has not been measured in the arena. It ran on the robot as part of the Section A run
@@ -132,7 +132,7 @@ the window in the search each fails a test. The open search runs up to once per 
 the AVR; label updates per call counted on the host in
 [0035](../decisions/0035-cost-the-route-by-estimated-time.md)).
 
-`explorerRoute` is tested through the explorer (`test_section_a`, [cell_explorer](cell_explorer.md)); the
+`explorerRoute` is used by the explorer ([cell_explorer](cell_explorer.md)); the
 start-tile avoidance of the plan and the route on its own, with and without another way round, in
 `test_maze`.
 

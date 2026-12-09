@@ -13,10 +13,9 @@
 //  generic in the maze size (ExplorerT<N>) and knows nothing of what ends the search. Its caller
 //  can ask it to stop on the tile it is heading for (cellExplorerStopHere) and says, each tick,
 //  whether a stop that was not yet asked for is due (ExploreInput); it tells the caller when it has
-//  explored everything reachable, or has stopped where asked. cellExplorerContinue() takes that
-//  stop back and explores on; cellExplorerDriveTo() sends it to a chosen tile over checked edges
-//  instead, and cellExplorerDriveKept() does so on a map kept from an earlier run, by the quickest
-//  route. docs/architecture/modules/cell_explorer.md
+//  explored everything reachable, or has stopped where asked. cellExplorerDriveTo() sends it to a
+//  chosen tile over checked edges, and cellExplorerDriveKept() does so on a map kept from an
+//  earlier run, by the quickest route. docs/architecture/modules/cell_explorer.md
 // ============================================================================
 
 #pragma once
@@ -170,9 +169,7 @@ template <uint8_t N> struct CellExplorerT {
     float headingFixDeg = 0.0f;
     uint16_t moves = 0;
     uint16_t turns = 0;
-    uint16_t blocked = 0;  // steps that ended short of their centre
-    uint16_t resumed = 0;  // ... carried on to it (no wall explained the stop)
-    uint16_t backOuts = 0; // tiles reversed out of instead of turning round in them
+    uint16_t blocked = 0; // steps that ended short of their centre
 };
 
 // The Section A map.
@@ -677,18 +674,6 @@ template <uint8_t N> inline void cellExplorerClearStop(CellExplorerT<N> &ce)
     ce.stillMs = 0;
 }
 
-// Explore on from the tile a stop was asked for (cellExplorerStopHere) and taken: the stop is taken
-// back and the tile is read afresh, the map kept. Standing on a centre, as after Stopped.
-template <uint8_t N> inline void cellExplorerContinue(CellExplorerT<N> &ce)
-{
-    cellExplorerClearStop(ce);
-    ce.targetMode = false;
-    ce.quickest = false;
-    ce.checkFirst = false;
-    ce.mapFrozen = false;
-    cell_explorer_detail::beginSense(ce);
-}
-
 // The edge `d` of the cell the robot is in is not a known wall.
 template <uint8_t N> inline bool cellExplorerEdgeOpen(const CellExplorerT<N> &ce, maze::Dir d)
 {
@@ -799,7 +784,6 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                 if (!wallAhead && ce.resumes < p.resumes) {
                     // No wall explains the stop: carry on to the planned centre.
                     ++ce.resumes;
-                    ++ce.resumed;
                     ce.resumeNext = true;
                     ce.decided = false;
                     ce.phase = ExplorePhase::Step;
@@ -961,7 +945,6 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
             }
             if (arrived) {
                 maze::explorerRetreat(ce.map); // a tile back, facing the same way
-                ++ce.backOuts;
                 ++ce.reversed;
                 if (ce.advanced > 0) {
                     --ce.advanced;

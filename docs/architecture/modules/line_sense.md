@@ -37,8 +37,7 @@ mask sets a channel above `LINE_MASK_ON_PCT` of its range, clears it below
 
 ## Status
 
-The host suite uses counts measured on the robot as fixtures, and each of nine
-deliberate breakages of the header is caught by it. On the Mega the header
+The host suite uses counts measured on the robot as fixtures. On the Mega the header
 compiles under `-Werror -Wstack-usage=128`; `lineNormalize()` takes about 25 µs
 per sweep, `lineMaskUpdate()` up to 21 µs and `lineCalibrationFinish()` 337 µs
 once. On the robot, a run over white and then black gave a usable range of 56-92

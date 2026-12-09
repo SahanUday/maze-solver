@@ -68,7 +68,7 @@ in the readings alone can tell the two apart.
 
 ## Status
 
-22 host tests and the whole suite passes under `env:native`, `env:native_san`
+The host tests and the whole suite pass under `env:native`, `env:native_san`
 (ASan + UBSan) and `env:native_cov`. On the Mega the header compiles under
 `-Werror -Wstack-usage=128`; adding the spread took 12 B of SRAM and about 900 B
 of flash.

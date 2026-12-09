@@ -59,7 +59,7 @@ B's frames 36.5 mm each, split by its black box ([0026](../decisions/0026-finish
 
 ## Status
 
-Host tests (20) with the proportions measured on the robot (white 36-42, black 116-119, white 37-41
+Host tests with the proportions measured on the robot (white 36-42, black 116-119, white 37-41
 mm). `PatternParams::farFrameMinMm` lets the far frame count at 12 mm: the array is 86 mm ahead of
 the axle, so a robot stopping on the tile's centre has only ~27 mm of it. The marker exit
 ([marker_exit](marker_exit.md)) feeds `Marker`; `Gap` and `BridgeHandover` (in `MarkerExit.h`) take the
@@ -67,6 +67,6 @@ mission from the approach to the line follower; `floorPatternMarkerUnderWay` car
 `floorPatternMarkerPending` accepts a marker the robot stopped a little short of. The gap detection's margin is a few counts, measured on one
 floor and one lighting.
 
-The white run: host tests (6) on the finish tile as measured (tape edge, one Mixed sweep, 215 mm of
+The white run: host tests on the finish tile as measured (tape edge, one Mixed sweep, 215 mm of
 white), marker frames at the longest their window allows, bridged and ending breaks, Mixed and air as
 breaks, and backing up. The readings it rests on: 2026-11-27, one practice tile, the arena's lighting.

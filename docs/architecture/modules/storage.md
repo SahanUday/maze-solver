@@ -4,7 +4,7 @@ What the EEPROM keeps between power-ups: the IR line calibration, Section A's ma
 with the run's finish. Pure logic in `include/store/` (`EepromPort.h`, `MapStore.h`)
 and `include/mission/RunSave.h`; the robot's EEPROM in `src/app/eeprom_avr.h`; the calibration's own
 way in for `main.cpp` and the bench firmware in `src/line_cal_store.*`. Tests in `test/unit/test_store/`,
-`test/unit/test_run_save/`, `test/integration/test_run_loop/` and `test/integration/test_section_b/`,
+`test/unit/test_run_save/` and `test/unit/test_run_loop/`,
 against a fake EEPROM (`test/support/FakeEeprom.h`). Why it is built this way:
 [0030](../decisions/0030-one-eeprom-layout-for-the-calibration-and-the-maps.md).
 
@@ -108,8 +108,7 @@ Host tests only: every block refused when blank, damaged, of another version or 
 saved map and calibration read back identical; the old record moved once and then retired, and kept when
 the new block does not take; a save cut at every byte leaving the previous map or the new one whole; a
 cell that loses a write once (written again) and for good (the save fails, the older good copy in the
-slot is not taken for the new one); a whole Section B run in the host world saving at the finish and after
-the proof with the robot under 1 mm from standing still each time. The Mega build compiles under
+slot is not taken for the new one). The Mega build compiles under
 `-Wstack-usage=128`. Not yet on the robot: the old calibration's move, the time a save takes (#54), the
 LED pattern, and a power cycle keeping the calibration and the maps (T10). Section B cannot reach its
 finish on the robot until the line's end onto its floor

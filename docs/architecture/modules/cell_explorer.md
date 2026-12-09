@@ -2,8 +2,8 @@
 
 Explores a maze cell by cell: stand and read the walls, turn to the tile the planner picks, drive
 it. Pure logic in `include/mission/CellExplorer.h`, generic in the maze size (`CellExplorerT<N>`,
-over [maze](maze.md)'s `ExplorerT<N>`; `CellExplorer` is the Section A one). It is tested through
-the Section A mission (`test/integration/test_section_a/`). It joins the planner ([maze](maze.md)), the cell
+over [maze](maze.md)'s `ExplorerT<N>`; `CellExplorer` is the Section A one). It is checked on the
+robot ([0043](../decisions/0043-no-simulated-robot-on-the-host.md)). It joins the planner ([maze](maze.md)), the cell
 step ([step_cell](step_cell.md)), the turn ([motion_primitives](motion_primitives.md)) and
 [perception](perception.md); the decisions are
 [0009](../decisions/0009-explore-in-a-start-relative-map.md),
@@ -13,7 +13,7 @@ step ([step_cell](step_cell.md)), the turn ([motion_primitives](motion_primitive
 ## Interface
 
 - `CellExplorerT<N>` - the state: the `ExplorePhase` (`Sense`, `Turn`, `Step`, `BackOut`), the map,
-  the `StepCell`, the `Turn`, the votes and the counters (`backOuts`: tiles reversed).
+  the `StepCell`, the `Turn`, the votes and the counters.
   `cellExplorerReset(ce)`.
 - `CellExplorerParams` - `StepCellParams` and the explorer's limits (`senseMs`, `frontTries`,
   `rescans`, `resumes`, `turnRetries`, `maxBlocked`, `stuckAcceptMm`, `backOut`, `backMaxTiles`, `wallsOnly`, `dtMs`),
@@ -30,14 +30,13 @@ step ([step_cell](step_cell.md)), the turn ([motion_primitives](motion_primitive
   sets `lateTaken` when it takes it), and whether one may be due a little farther on
   (`creepOffer`, `creepToMm`): a step that ends short of `creepToMm` carries on to it once, the
   front's stop still holding, for the stop to be asked on the way.
-- `cellExplorerContinue(ce)` - after a stop, go on exploring from the tile (clears the stop and the
-  drive-to mode and begins to sense). `cellExplorerEdgeToNew(ce, dir)` - the edge is not a known wall
-  and leads off the map or to an unvisited tile: a candidate for the way out of the marker's tile.
+- `cellExplorerEdgeToNew(ce, dir)` - the edge is not a known wall and leads off the map or to an
+  unvisited tile: a candidate for the way out of the marker's tile.
 - `cellExplorerDriveTo(ce, target, checkHere)` - head for map tile `target` over checked edges instead
   of exploring. Call it standing on a centre, after `Explored` or `AtTarget`, or after `Stopped` once
-  `cellExplorerClearStop(ce)` has cleared the stop (the proofs do). It lasts until the next reset or
-  `cellExplorerContinue`. `checkHere` (a map kept from an earlier run): the first reading, before the
-  robot moves, must agree with the map, or the drive ends in `MapMismatch`.
+  `cellExplorerClearStop(ce)` has cleared the stop (the proofs do). It lasts until the next reset.
+  `checkHere` (a map kept from an earlier run): the first reading, before the robot moves, must agree
+  with the map, or the drive ends in `MapMismatch`.
 - `cellExplorerClearStop(ce)` - forget a requested stop (`stopHere`, a decided or late stop, braking)
   so the explorer can go on from the tile it stopped on.
 - `cellExplorerBeginTurn(ce, fb, dir)` and `cellExplorerTurnStep(...)` - a turn the caller starts
@@ -139,32 +138,15 @@ place the entry by. The corner tile's walls are not read; the map is not written
 
 ## Status
 
-Tested through the mission manager in a simulated arena (ray-cast walls, a plant with stiction,
-encoder and gyro noise, ultrasonic dropouts and strays): see [mission_manager](mission_manager.md). The `Braked`
-path is the way `AExplore` ends on the marker's tile, so every Section A run in those tests takes it. Ran on the robot at the mid-evaluation (tag `v0.1-section-a`) as
-part of the Section A run, before the mission was split. The split changed no output on the host:
-every tick of `test_section_a` and `test_run_loop` is the same before and after.
-
-Backing out is tested in the host world, from all 60 starts of the photo maze, in a dead-end corridor
-three tiles deep (with and without an opening, and with a limit) and in the 16 Section B runs through
-the proof: the robot never turns round in a dead end it drove into, a step reversed whole ends within
-8 mm along the way of where it began, and no reverse ends with a wall behind nearer than the body's
-tail (`test/model/Chassis.h`, from CAD). Exploring every tile is quicker than with `backOut` off, and a
-reverse held a little short of its end arrives while one held farther short faults. On the robot
-(practice maze, 2026-11-27, walls only) one exploring run reversed three times, once over two tiles;
-a longer reverse and wheel slip are untried
+Ran on the robot at the mid-evaluation (tag `v0.1-section-a`) as part of the Section A run, before the
+mission was split. On the robot (practice maze, 2026-11-27, walls only) one exploring run reversed three
+times, once over two tiles; a longer reverse and wheel slip are untried
 ([0025](../decisions/0025-back-out-of-a-dead-end.md)).
 
-Drive-to-tile mode is tested by exploring the Section A arena from four start tiles and driving to
-the marker tile: it stops within 40 mm, touches no wall and does not cross START; with every checked
-bit cleared the target is `TargetUnreachable`. It has not run on the robot, and its cost on the AVR
-(up to four floods per tile) is not measured.
+Drive-to-tile mode has not run on the robot, and its cost on the AVR (up to four floods per tile) is not
+measured.
 
-The start check is tested on a Section A map kept from an exploring run, from three start tiles, the
-robot put back facing each of the four ways: as kept, it drives to the marker's tile; turned where a
-side sensor hears an edge the map has otherwise, it ends in `MapMismatch` having moved less than
-10 mm (turned where only the front differs, nothing is asserted: standing, the front may be silent).
-On the robot it ran through the bench firmware's `ck` and `cc`, without driving to a target
+The start check ran on the robot through the bench firmware's `ck` and `cc`, without driving to a target
 ([0036](../decisions/0036-check-the-start-tile-against-a-kept-map.md)).
 
 An edge the robot drove over but no sensor heard open stays unchecked ([maze](maze.md)), so a route

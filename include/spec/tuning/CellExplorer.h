@@ -19,7 +19,7 @@ constexpr uint8_t SECTION_A_TURN_RETRIES = 3;
 // the heading it has reached: part way round, a rear corner (110 mm from the axle, the farthest
 // point) presses on the wall behind or on the side away from the turn, and forward moves it off
 // both. On the last retry it backs twice as far instead, for a front corner (96-99 mm). Not a cure:
-// a robot that stopped well off the centre still jams (the host world frees ~20 mm, not 24).
+// a robot that stopped well off the centre still jams (a host simulation freed ~20 mm, not 24).
 constexpr float SECTION_A_TURN_FREE_MM = 15.0f;
 constexpr uint8_t SECTION_A_MAX_BLOCKED = 20; // blocked steps in a run before it gives up
 // A step that makes no progress (a stiction stop short of its target) this close to the target,

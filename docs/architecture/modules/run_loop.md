@@ -1,7 +1,7 @@
 # run_loop
 
 One control tick of a run: sensors in, drive command out. Pure logic in
-`include/mission/RunLoop.h`, tested by `test/integration/test_run_loop/`; `src/main.cpp` is the thin shell that reads the
+`include/mission/RunLoop.h`, tested by `test/unit/test_run_loop/`; `src/main.cpp` is the thin shell that reads the
 hardware and applies the result.
 
 ## Interface
@@ -49,8 +49,7 @@ motors instead and writes it before the next tick: the robot is standing still.
 
 ## Status
 
-Host tests, including a whole run from power-on to the marker and onto the line through the raw sensors in the
-simulated arena. Ran on the robot at the mid-evaluation (tag `v0.1-section-a`). `main.cpp` loads the
+Host tests cover the start, the mode, the calibration and the map save. Ran on the robot at the mid-evaluation (tag `v0.1-section-a`). `main.cpp` loads the
 stored IR calibration at boot ([line_sense](line_sense.md)) and passes it; without a usable one the
 run is walls only: it explores every reachable tile and stops (`Done`).
 

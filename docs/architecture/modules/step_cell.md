@@ -134,14 +134,8 @@ a longer one and wheel slip are untried there
 Host tests, 100% line coverage; `spec/tuning/WallFollow.h` asserts the sampling lead covers the braking
 distance.
 
-The host robot model (the real perception, step and motion chain, in random 6x6 mazes under a
-left-hand rule, 800 stops over 10 mazes) completes with no position error, no wall contact and the
-heading within 4 degrees, also with battery sag, a rough floor, gyro scale 1% and drift 3 deg/min,
-a track 3% off, a weak wheel, 15% dropouts and 5% stray side echoes.
-
 Tile boundaries: host tests of an edge moving the centre, one ignored outside the gate, a size learned
-over three 270 mm tiles and the count kept, and the feature off. In the host world's hand-built mazes
-(254-267 mm tiles) stops are within 3.5 mm along the corridor and 2.6 mm across (sd). On the robot,
+over three 270 mm tiles and the count kept, and the feature off. On the robot,
 the first Section B run (2026-11-27, before this) stopped 99 mm short after five tiles with no wall
 ahead; the edges in that log put the boundaries 249-271 mm apart. With boundaries (2026-11-30), two
 Section B runs on the robot: four tiles straight to the finish, stopped 5-9 mm from its centre; and

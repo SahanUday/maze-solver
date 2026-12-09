@@ -39,7 +39,7 @@ hand [motion_control](motion_control.md) the reference, not the measurement.
   arrives, then turns on the path. `Done` when the odometer is round; `out.rolling` is set, so the
   controller uses the rolling yaw feedforward. It is also `Stuck` when the gyro heading is more than
   `ARC_STUCK_HEADING_DEG` (30) from the arc's reference: a robot held by a wall turns its wheels and the odometer
-  says the arc is round. In the host the largest error on a clean arc was 8 degrees. [0039](../decisions/0039-corners-as-arcs-in-the-fast-run.md).
+  says the arc is round. [0039](../decisions/0039-corners-as-arcs-in-the-fast-run.md).
 - **Stuck:** there is no time limit per move. A move is `Stuck` when its error has set no new low
   (by `progressMin`) for `patienceMs`. Time within one `progressMin` of the tolerance is not
   counted and does not reset the count, so an oscillation that sweeps through the target still
@@ -62,5 +62,4 @@ hand [motion_control](motion_control.md) the reference, not the measurement.
 ## Status
 
 Host tests, closed loop against a plant with first-order wheel lag and no slip, deadband or
-sensor noise. An arc comes out a right angle turned and a radius's arc length on, at speed; the
-heading reference follows the odometer, not the reference. Arcs are not run on the robot.
+sensor noise. Arcs ran clean on the robot at 175 mm/s (2026-12-08); the present 225 mm/s is not run.

@@ -1,13 +1,13 @@
 # mission_manager
 
 The run, part by part. Pure logic in `include/mission/MissionManager.h` (with `Parts.h`, `RunStart.h`,
-`MissionParams.h` and `Fault.h`), tested through `test/integration/test_section_a/` in a simulated arena and by
-`test/integration/test_run_loop/`.
+`MissionParams.h` and `Fault.h`), its start and
+refusal rules tested by `test/unit/test_mission/`; the run itself is checked on the robot.
 The parts are defined, and the reasons for the cuts given, in
 [0016](../decisions/0016-cut-the-run-into-parts.md). Built parts: Section A's maze
 ([cell_explorer](cell_explorer.md)), the way out of the marker tile ([marker_exit](marker_exit.md)),
 the line zone ([line_follow](line_follow.md)), the proof ([prove](prove.md)) and Section B's
-maze, entered, explored and proved ([section_b](section_b.md); tested in `test/integration/test_section_b/`).
+maze, entered, explored and proved ([section_b](section_b.md)).
 The manager owns the one motion controller they feed ([motion_control](motion_control.md)).
 
 ## Interface
@@ -114,16 +114,8 @@ line `Approach`: the status line does not tell its exploring from its proof. The
 
 ## Status
 
-Host tests against ray-cast walls, a plant with stiction, encoder and gyro noise, ultrasonic
-dropouts and strays: all 60 starts of the photo maze reach the marker within 40 mm of its centre,
-with no wall contact, the map position right and the way out found and marked; and from every start
-and heading the proof is a cheapest route (by estimated time, [0035](../decisions/0035-cost-the-route-by-estimated-time.md)), the robot is back on the marker's
-tile and on the line, in both settings of `proveKeepsOutOfStart`; random mazes with the marker on any
-corner and the way out through either outer wall likewise (the proof may end unproved only when the look
-it needs lies behind the start tile, kept out of); also with 30 % dropped readings and 5 % stray
-echoes, a gyro scale 2 % off with 9 deg/min of drift, a wall in the front sensor's dead zone and an
-obstacle held in front for a moment. Section A alone, the line alone (with the robot placed on it) and
-selections that cannot run are tested in one table.
+Host tests (`test/unit/test_mission/`) cover the start, a failure set by the caller and the selections of
+parts that cannot run. The run itself is checked on the robot.
 
 Ran on the robot at the mid-evaluation (tag `v0.1-section-a`), before the mission was split and the
 manager added. On 2026-12-03 `AExplore` and `AProve` ran on it (with the explore phase of
