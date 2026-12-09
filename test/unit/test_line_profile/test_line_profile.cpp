@@ -110,11 +110,42 @@ static void test_the_steering_leads_by_the_turn_ahead_in_the_record()
     TEST_ASSERT_EQUAL_FLOAT(0.0f, lineProfileCornerRate(p, u, 300.0f, 300.0f));
 }
 
+static void test_a_sharp_corner_is_found_halfway_round_and_slowed_for_before_it()
+{
+    LineProfile p;
+    p.count = 30;
+    for (uint8_t i = 0; i < p.count; ++i) {
+        p.heading[i] = static_cast<int8_t>(i <= 10 ? 0 : (i == 11 ? -30 : -42));
+    }
+    LineProfileUse u;
+    u.turnDps = 150.0f;
+    u.minMmS = 100.0f;
+    u.decelMmS2 = 1000.0f;
+    u.aheadMm = 600.0f;
+    u.planDeg = 45.0f;
+    u.planSpeedMmS = 300.0f;
+    u.planBeforeMm = 200.0f;
+    u.planAfterMm = 100.0f;
+    LineCorner c;
+    TEST_ASSERT_TRUE(lineProfileCornerAhead(p, u, 0.0f, c));
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, 642.0f, c.atMm); // -42 of -84, 0.7 of the way from 600 to 660
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, -84.0f, c.turnDeg);
+    TEST_ASSERT_FALSE(lineProfileCornerAhead(p, u, 760.0f, c)); // past its window
+    // Down to the arc's speed by the window, held there through it, not to the steps' own.
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, 538.5f, lineProfileSpeedCap(p, u, 342.0f, 700.0f));
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, 300.0f, lineProfileSpeedCap(p, u, 620.0f, 700.0f));
+    // Not planned: the steps' own (60 degrees in a step at 150 deg/s: 150 mm/s).
+    u.planDeg = 0.0f;
+    TEST_ASSERT_FALSE(lineProfileCornerAhead(p, u, 0.0f, c));
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, 150.0f, lineProfileSpeedCap(p, u, 620.0f, 700.0f));
+}
+
 int main(int, char **)
 {
     UNITY_BEGIN();
     RUN_TEST(test_the_record_is_the_heading_every_step_from_the_start);
     RUN_TEST(test_the_speed_falls_for_a_bend_by_its_sharpness_and_rises_after);
     RUN_TEST(test_the_steering_leads_by_the_turn_ahead_in_the_record);
+    RUN_TEST(test_a_sharp_corner_is_found_halfway_round_and_slowed_for_before_it);
     return UNITY_END();
 }

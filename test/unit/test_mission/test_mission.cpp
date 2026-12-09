@@ -421,6 +421,7 @@ static void test_the_line_is_recorded_or_its_bends_slowed_for()
         MissionManager ms;
         MissionParams p = missionParams();
         keptParamsSet(p, true);
+        p.lineUse.planDeg = 0.0f; // the bend as a bend, not a planned corner (below)
         if (kept) {
             ms.lineRec.profile = bend;
         }
@@ -496,9 +497,68 @@ static void test_the_fast_run_rolls_into_section_b_when_its_way_goes_straight_on
     }
 }
 
+// A sharp corner of the record is one arc, begun when the array tells it within the corner's
+// window, and taken once; the line follower has the line again after it.
+static void test_a_sharp_corner_of_the_line_is_one_arc_begun_by_the_array()
+{
+    // Straight for 600 mm, then 84 degrees right within 120 mm: halfway round at 642 mm.
+    LineProfile line;
+    line.count = 30;
+    for (uint8_t i = 0; i < line.count; ++i) {
+        line.heading[i] = static_cast<int8_t>(i <= 10 ? 0 : (i == 11 ? -30 : -42));
+    }
+    MissionParams p = missionParams();
+    keptParamsSet(p, true);
+    struct Row {
+        float along, errMm;
+        bool arc;
+    };
+    const Row rows[] = {
+        {300.0f, -25.0f, false}, // before the window
+        {500.0f, 25.0f, false},  // in it, the line off the other way
+        {500.0f, -25.0f, true},  // in it, the line off to the corner's side
+    };
+    for (const Row &r : rows) {
+        MissionManager ms;
+        ms.lineRec.profile = line;
+        Perception pc;
+        pc.line.valid = true;
+        pc.line.onLine = true;
+        pc.motion.distMm = 1000.0f;
+        mission_detail::partBegin(ms, Part::Line, p, pc.motion);
+        ms.line.refSpeedMmS = 300.0f;
+        pc.motion.distMm = 1000.0f + r.along;
+        pc.motion.speedMmS = 300.0f;
+        pc.line.errMm = r.errMm;
+        MotionTarget t;
+        mission_detail::runLine(ms, p, pc, t);
+        TEST_ASSERT_EQUAL(r.arc, ms.lineArcOn);
+        if (!r.arc) {
+            continue;
+        }
+        TEST_ASSERT_TRUE(t.rolling);
+        // Halfway round: turning right, still in the arc.
+        pc.motion.distMm = 0.5f * (ms.lineArc.startMm + ms.lineArc.targetMm);
+        pc.motion.headingDeg = -42.0f;
+        mission_detail::runLine(ms, p, pc, t);
+        TEST_ASSERT_TRUE(ms.lineArcOn);
+        TEST_ASSERT_TRUE(t.yawRateRefDps < 0.0f);
+        // Round: the follower has it, and the same corner, the line gone, is not taken again.
+        pc.motion.distMm = ms.lineArc.targetMm + 1.0f;
+        pc.motion.headingDeg = -84.0f;
+        mission_detail::runLine(ms, p, pc, t);
+        TEST_ASSERT_FALSE(ms.lineArcOn);
+        pc.line.onLine = false;
+        pc.line.allWhite = true;
+        mission_detail::runLine(ms, p, pc, t);
+        TEST_ASSERT_FALSE(ms.lineArcOn);
+    }
+}
+
 int main(int, char **)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_a_sharp_corner_of_the_line_is_one_arc_begun_by_the_array);
     RUN_TEST(test_the_fast_run_rolls_into_section_b_when_its_way_goes_straight_on);
     RUN_TEST(test_the_line_is_recorded_or_its_bends_slowed_for);
     RUN_TEST(test_each_kept_run_has_its_own_gains_and_the_line_keeps_the_explores);

@@ -62,6 +62,11 @@ struct MissionManager {
     // The line's shape: recorded as this run drives it, or the explore's, read with the kept maps
     // (p.lineUse), and where along it the line part began.
     LineProfileRec lineRec;
+    // A sharp corner of the record driven as one planned arc (LineProfileUse::planDeg), and the
+    // corner last taken so (its LineCorner::atMm), so that each is taken once.
+    Arc lineArc;
+    bool lineArcOn = false;
+    float lineCornerDoneMm = -1.0e9f;
     BridgeEntry entry;
     bool entering = false; // BEntry is driving from the line's end onto the tile
     // The safe run found no way left on the kept map and is looking for one (driveToStep), and
@@ -272,6 +277,8 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
             break;
         case Part::Line:
             lineFollowBegin(ms.line, fb, true);
+            ms.lineArcOn = false;
+            ms.lineCornerDoneMm = -1.0e9f;
             if (lineProfileUsable(ms.lineRec.profile, p.lineUse)) {
                 ms.lineRec.startMm = fb.distMm;
             } else {
@@ -514,10 +521,38 @@ inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perc
     LineParams lp = p.line;
     const bool kept = lineProfileUsable(ms.lineRec.profile, p.lineUse);
     const float along = pc.motion.distMm - ms.lineRec.startMm;
+    LineCorner corner;
+    const bool planned =
+        kept && lineProfileCornerAhead(ms.lineRec.profile, p.lineUse, along, corner) &&
+        corner.atMm > ms.lineCornerDoneMm && lineProfileInPlanned(corner, p.lineUse, along);
+    if (ms.lineArcOn) {
+        if (arcStep(ms.lineArc, p.step.plan, pc.motion, p.dtMs, target) == MoveStatus::Running) {
+            return PartStatus::Running;
+        }
+        // Round (or held up): the line follower takes over, the line on the corner's side.
+        ms.lineArcOn = false;
+        lineFollowBegin(ms.line, pc.motion, true);
+        ms.line.side = ms.lineArc.sweepDeg < 0.0f ? -1.0f : 1.0f;
+    } else if (planned) {
+        // The array tells the corner: the line runs off to its side, or is gone. The arc's start is
+        // where the axle is its radius short of the corner, which the array is over now.
+        const float side = corner.turnDeg < 0.0f ? -1.0f : 1.0f;
+        if ((pc.line.onLine && pc.line.errMm * side >= p.lineUse.planTriggerErrMm) ||
+            pc.line.allWhite) {
+            ms.lineCornerDoneMm = corner.atMm;
+            const float wait = IR_ARRAY_FORWARD_OFFSET_MM - p.lineUse.planRadiusMm;
+            arcBegin(ms.lineArc, pc.motion.distMm + (wait > 0.0f ? wait : 0.0f), pc.motion.distMm,
+                     ms.line.refSpeedMmS, p.lineUse.planSpeedMmS, p.lineUse.planRadiusMm,
+                     pc.motion.headingDeg, corner.turnDeg, p.lineUse.planRampFrac);
+            ms.lineArcOn = true;
+            arcStep(ms.lineArc, p.step.plan, pc.motion, p.dtMs, target);
+            return PartStatus::Running;
+        }
+    }
     if (kept) {
         const float vMax = p.lineUse.straightMmS > 0.0f ? p.lineUse.straightMmS : lp.speedMmS;
         lp.speedMmS = lineProfileSpeedCap(ms.lineRec.profile, p.lineUse, along, vMax);
-        if (lineProfileCornerRate(ms.lineRec.profile, p.lineUse, along, 1.0f) != 0.0f) {
+        if (planned || lineProfileCornerRate(ms.lineRec.profile, p.lineUse, along, 1.0f) != 0.0f) {
             // A known corner: the array always sees the line far off in it, and the speed is
             // already held to the corner's.
             lp.slowdownErrMm = 0.0f;
@@ -527,7 +562,7 @@ inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perc
     }
     const LineStatus ls =
         lineFollowStep(ms.line, lp, pc.motion, pc.line, pc.floor, pc.inclineCounts, p.dtMs, target);
-    if (kept && ls == LineStatus::Following && pc.line.onLine) {
+    if (kept && !planned && ls == LineStatus::Following && pc.line.onLine) {
         // Into the bend ahead before the array sees it; the line's own steering corrects the rest.
         target.headingRefDeg = headingWrapDeg(
             target.headingRefDeg + lineProfileSteerAhead(ms.lineRec.profile, p.lineUse, along));

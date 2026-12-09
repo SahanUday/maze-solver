@@ -282,6 +282,20 @@ constexpr float KEPT_FAST_LINE_CORNER_DEG = 25.0f;
 // follower stops to search, turning in place at LINE_SEARCH_RATE_DPS (60) through the 70 degrees
 // left. The fast run searches at the pivots' sort of rate.
 constexpr float KEPT_FAST_LINE_SEARCH_RATE_DPS = 180.0f;
+// With that the right-angle corner turned in 0.3 s, but the stretch round it still took 0.9 s
+// (2026-12-09): the array runs off the line, the robot searches, creeps back onto it. A corner of
+// PLAN_DEG or more within two steps of the saved line (only the right-angle one: 84 degrees) is
+// driven as one arc instead, begun when the array tells it (the line off to the corner's side by
+// PLAN_TRIGGER_ERR_MM, or gone) from PLAN_BEFORE_MM before where the record has it to PLAN_AFTER_MM
+// past. The array is IR_ARRAY_FORWARD_OFFSET_MM ahead of the axle: an arc of that radius begun
+// then takes the axle round onto the new line, the array over it. Not yet run.
+constexpr float KEPT_FAST_LINE_PLAN_DEG = 45.0f;
+constexpr float KEPT_FAST_LINE_PLAN_RADIUS_MM = IR_ARRAY_FORWARD_OFFSET_MM;
+constexpr float KEPT_FAST_LINE_PLAN_SPEED_MM_S = 300.0f;
+constexpr float KEPT_FAST_LINE_PLAN_BEFORE_MM = 200.0f;
+constexpr float KEPT_FAST_LINE_PLAN_AFTER_MM = 80.0f;
+constexpr float KEPT_FAST_LINE_PLAN_TRIGGER_ERR_MM = 18.0f;
+constexpr float KEPT_FAST_LINE_PLAN_RAMP = 0.2f;
 // From the line's end onto Section B's entry tile, against ENTRY_SPEED_MM_S (130): the robot crept
 // the last 200 mm for 1.3 s (full course, 2026-12-09). Marker B's frames are still several 10 ms
 // samples long at this speed, and a stop from it takes 31 mm at the fast run's braking. 250 ran

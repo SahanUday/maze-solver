@@ -50,7 +50,26 @@ struct LineProfileUse {
     // A turn of `tightDeg` or more over the next `steerLeadMm` is a corner: the robot is told to
     // turn at the record's rate there, and may slow its inner wheel as far as it needs. 0 = off.
     float tightDeg = 0.0f;
+    // A corner of `planDeg` or more within two steps is driven as one planned arc (`planRadiusMm`,
+    // at `planSpeedMmS`), begun when the array tells it: the line runs off to the corner's side by
+    // `planTriggerErrMm`, or is gone. The robot is down to the arc's speed `planBeforeMm` before
+    // the corner, and waits for the array from there to `planAfterMm` past it. 0 = off.
+    float planDeg = 0.0f;
+    float planRadiusMm = 0.0f;
+    float planSpeedMmS = 0.0f;
+    float planBeforeMm = 0.0f;
+    float planAfterMm = 0.0f;
+    float planTriggerErrMm = 0.0f;
+    float planRampFrac = 0.0f;
 };
+
+// A sharp corner in the record: where its heading is halfway round, and how far it turns.
+struct LineCorner {
+    float atMm = 0.0f;
+    float turnDeg = 0.0f;
+};
+
+constexpr float LINE_CORNER_STEP_DEG = 8.0f; // a step turning this much is part of a corner
 
 inline void lineProfileRecBegin(LineProfileRec &r, float distMm, float headingDeg)
 {
@@ -83,6 +102,75 @@ inline bool lineProfileUsable(const LineProfile &p, const LineProfileUse &u)
     return u.turnDps > 0.0f && p.count >= 2;
 }
 
+namespace line_profile_detail
+{
+
+inline int16_t stepTurn(const LineProfile &p, int16_t i)
+{
+    return static_cast<int16_t>(p.heading[i + 1] - p.heading[i]);
+}
+
+inline bool steep(int16_t turnUnits)
+{
+    const float deg =
+        static_cast<float>(turnUnits < 0 ? -turnUnits : turnUnits) * LINE_PROFILE_DEG_PER_UNIT;
+    return deg >= LINE_CORNER_STEP_DEG;
+}
+
+} // namespace line_profile_detail
+
+// The first sharp corner (LineProfileUse::planDeg) whose window, `planAfterMm` past it, is not yet
+// behind `alongMm`. Its steps are the run of steep ones turning the same way; it is at the point
+// its heading is halfway between the one before and the one after.
+inline bool lineProfileCornerAhead(const LineProfile &p, const LineProfileUse &u, float alongMm,
+                                   LineCorner &c)
+{
+    using namespace line_profile_detail;
+    if (!lineProfileUsable(p, u) || u.planDeg <= 0.0f) {
+        return false;
+    }
+    for (int16_t i = 0; i + 2 < p.count; ++i) {
+        const int16_t two = static_cast<int16_t>(p.heading[i + 2] - p.heading[i]);
+        if (static_cast<float>(two < 0 ? -two : two) * LINE_PROFILE_DEG_PER_UNIT < u.planDeg) {
+            continue;
+        }
+        int16_t a = i;
+        while (a + 1 < p.count && !steep(stepTurn(p, a))) {
+            ++a;
+        }
+        const bool right = stepTurn(p, a) < 0;
+        int16_t b = a;
+        while (b + 1 < p.count && steep(stepTurn(p, b)) && (stepTurn(p, b) < 0) == right) {
+            ++b;
+        }
+        const float before = static_cast<float>(p.heading[a]) * LINE_PROFILE_DEG_PER_UNIT;
+        const float after = static_cast<float>(p.heading[b]) * LINE_PROFILE_DEG_PER_UNIT;
+        const float mid = 0.5f * (before + after);
+        float at = static_cast<float>(a) * LINE_PROFILE_STEP_MM;
+        for (int16_t k = a; k < b; ++k) {
+            const float h0 = static_cast<float>(p.heading[k]) * LINE_PROFILE_DEG_PER_UNIT;
+            const float h1 = static_cast<float>(p.heading[k + 1]) * LINE_PROFILE_DEG_PER_UNIT;
+            if ((h0 - mid) * (h1 - mid) <= 0.0f && h1 != h0) {
+                at = (static_cast<float>(k) + (mid - h0) / (h1 - h0)) * LINE_PROFILE_STEP_MM;
+                break;
+            }
+        }
+        if (at + u.planAfterMm >= alongMm) {
+            c.atMm = at;
+            c.turnDeg = after - before;
+            return true;
+        }
+        i = b; // past this one
+    }
+    return false;
+}
+
+// Within a planned corner's window: from `planBeforeMm` before it to `planAfterMm` past it.
+inline bool lineProfileInPlanned(const LineCorner &c, const LineProfileUse &u, float alongMm)
+{
+    return alongMm >= c.atMm - u.planBeforeMm && alongMm <= c.atMm + u.planAfterMm;
+}
+
 // The speed allowed `alongMm` into the line: each step ahead held to `turnDps` over its turn, and
 // reached braking at `decelMmS2`. `vMaxMmS` where the record shows no bend, or is not used.
 inline float lineProfileSpeedCap(const LineProfile &p, const LineProfileUse &u, float alongMm,
@@ -92,11 +180,23 @@ inline float lineProfileSpeedCap(const LineProfile &p, const LineProfileUse &u, 
         return vMaxMmS;
     }
     float cap = vMaxMmS;
+    LineCorner corner;
+    const bool planned = lineProfileCornerAhead(p, u, alongMm, corner);
+    if (planned) {
+        // Down to the arc's speed by the window's start; the arc then holds its own.
+        const float from = corner.atMm - u.planBeforeMm;
+        const float left = from > alongMm ? from - alongMm : 0.0f;
+        const float v = sqrtf(u.planSpeedMmS * u.planSpeedMmS + 2.0f * u.decelMmS2 * left);
+        cap = v < cap ? v : cap;
+    }
     // From the step the robot is in to `aheadMm` on.
     for (int16_t i = static_cast<int16_t>(alongMm / LINE_PROFILE_STEP_MM); i + 1 < p.count; ++i) {
         const float at = static_cast<float>(i) * LINE_PROFILE_STEP_MM;
         if (at > alongMm + u.aheadMm) {
             break;
+        }
+        if (planned && lineProfileInPlanned(corner, u, at + 0.5f * LINE_PROFILE_STEP_MM)) {
+            continue; // the planned corner's own
         }
         float turn =
             static_cast<float>(p.heading[i + 1] - p.heading[i]) * LINE_PROFILE_DEG_PER_UNIT;
