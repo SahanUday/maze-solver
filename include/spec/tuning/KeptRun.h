@@ -41,7 +41,8 @@ constexpr float KEPT_SAFE_TURN_RATE_DPS = 150.0f;
 //   5  425 mm/s arcs, accelerating at 1700 (the most the level 4 runs reached). At 700 mm/s and
 //      450 mm/s arcs on a full battery (12.6 V) a left corner came out 15 deg over and the robot
 //      ran into a wall (2026-12-09). As here, clean in 8.7 s (arcs averaging 417 mm/s)
-//   6  450 mm/s arcs with level 5's straights; not yet run
+//   6  450 mm/s arcs with level 5's straights: clean in 8.5 and 8.7 s (2026-12-09), the walls at
+//      100 mm at the closest, one touch before the later start above 425 mm/s
 struct FastLevel {
     float speedMmS;      // straights; stops within the wall lead below
     float accelMmS2;     // along the straights, and out of a corner
@@ -142,8 +143,18 @@ constexpr float KEPT_FAST_ARC_RADIUS_MM = 130.0f; // 0 = half the tile pitch
 constexpr float KEPT_FAST_ARC_RAMP = 0.4f;
 // The arc begins this much after the circle's tangent point. Level 3 run, 2026-12-09: after left
 // corners the left wall read 92-100 mm against 126 centred (one touch), after right corners the
-// right 108-120; the bench's arcs came out 22-26 mm inside at 225 and 300 mm/s.
-constexpr float KEPT_FAST_ARC_ENTRY_LATE_MM = 15.0f;
+// right 108-120; the bench's arcs came out 22-26 mm inside at 225 and 300 mm/s. 15 mm kept the
+// walls at 104 mm or more up to 425 mm/s arcs (levels 4 and 5); at 450 a right corner came out
+// 4 deg over and the right wall read 100, one touch. So above 425 mm/s the start is later by
+// 0.4 mm per mm/s: 25 mm at 450.
+constexpr float KEPT_FAST_ARC_LATE_BASE_MM = 15.0f;
+constexpr float KEPT_FAST_ARC_LATE_FROM_MM_S = 425.0f;
+constexpr float KEPT_FAST_ARC_LATE_PER_MM_S = 0.4f;
+constexpr float KEPT_FAST_ARC_ENTRY_LATE_MM =
+    KEPT_FAST_ARC_LATE_BASE_MM +
+    (KEPT_FAST_ARC_SPEED_MM_S > KEPT_FAST_ARC_LATE_FROM_MM_S
+         ? KEPT_FAST_ARC_LATE_PER_MM_S * (KEPT_FAST_ARC_SPEED_MM_S - KEPT_FAST_ARC_LATE_FROM_MM_S)
+         : 0.0f);
 // The arc's references are taken this far ahead in time, for the lag of the robot's turn behind
 // them. 0 until the bench shows a value (2026-12-09: at 400 mm/s the turn ran on 16 deg past a
 // left corner's end).
