@@ -200,6 +200,7 @@ inline void keptParamsSet(MissionParams &p, bool fast)
         p.line.slowdownPct = KEPT_FAST_LINE_SLOWDOWN_PCT;
         p.line.slowdownErrMm = KEPT_FAST_LINE_SLOWDOWN_ERR_MM;
         p.line.accelMmS2 = KEPT_FAST_LINE_ACCEL_MM_S2;
+        p.line.searchRateDps = KEPT_FAST_LINE_SEARCH_RATE_DPS;
         p.lineUse.turnDps = KEPT_FAST_LINE_TURN_DPS;
         p.lineUse.minMmS = KEPT_FAST_LINE_BEND_MIN_MM_S;
         p.lineUse.decelMmS2 = KEPT_FAST_LINE_BEND_DECEL_MM_S2;

@@ -397,6 +397,8 @@ static void test_each_kept_run_has_its_own_gains_and_the_line_keeps_the_explores
         // The line's acceleration: the fast run's own, the safe run the explore's.
         TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_LINE_ACCEL_MM_S2 : LINE_ACCEL_MM_S2,
                                 p.line.accelMmS2);
+        TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_LINE_SEARCH_RATE_DPS : LINE_SEARCH_RATE_DPS,
+                                p.line.searchRateDps);
         TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_ENTRY_SPEED_MM_S : ENTRY_SPEED_MM_S,
                                 p.entry.speedMmS);
     }
