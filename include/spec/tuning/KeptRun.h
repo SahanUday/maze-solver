@@ -36,7 +36,9 @@ constexpr float KEPT_SAFE_TURN_RATE_DPS = 150.0f;
 //      (2026-12-09, eased arcs, one wall touch after a left corner)
 //   4  650 mm/s straights and 400 mm/s arcs, accelerating at what the robot reaches (1500) and
 //      braking at KEPT_FAST_DECEL_MM_S2. Braking asked at 2000, a left corner came out 16 deg over
-//      and into the wall (2026-12-09); with arcs at 350 it ran clean in 9.56 s
+//      and into the wall (2026-12-09); with arcs at 350 it ran clean in 9.56 s. As here, clean
+//      in 8.9 s (arcs averaging 390 mm/s, straights 490; one wall at 96 mm)
+//   5  700 mm/s straights and 450 mm/s arcs: the outer wheel at 772 mm/s; not yet run
 struct FastLevel {
     float speedMmS;      // straights; stops within the wall lead below
     float accelMmS2;     // along the straights, and out of a corner
@@ -47,7 +49,7 @@ struct FastLevel {
 constexpr FastLevel KEPT_FAST_LEVELS[] = {
     {350.0f, 600.0f, 175.0f, 150.0f, 600.0f},   {450.0f, 1000.0f, 225.0f, 220.0f, 900.0f},
     {500.0f, 1200.0f, 300.0f, 220.0f, 900.0f},  {600.0f, 1700.0f, 350.0f, 250.0f, 1000.0f},
-    {650.0f, 1500.0f, 400.0f, 280.0f, 1200.0f},
+    {650.0f, 1500.0f, 400.0f, 280.0f, 1200.0f}, {700.0f, 1500.0f, 450.0f, 300.0f, 1300.0f},
 };
 constexpr uint8_t KEPT_FAST_LEVEL = 2;
 static_assert(KEPT_FAST_LEVEL < sizeof(KEPT_FAST_LEVELS) / sizeof(KEPT_FAST_LEVELS[0]),
@@ -146,10 +148,10 @@ constexpr uint8_t KEPT_FAST_ARC_CHAIN_MAX = 8; // corners in a row taken as arcs
 constexpr bool KEPT_FAST_ARC_INTO_FINISH = true;
 
 // What the wheels can carry. The fastest wheel, on the straight or the outer one in an arc, leaves
-// 10% of the duty for the loops to work with (20% up to level 3; 10% for level 4's arcs): past it a
+// 5% of the duty for the loops to work with (20% up to level 3; 5% for level 5's arcs): past it a
 // wheel that falls behind has nothing to catch up with, and the arc ends off its path. The speed is
 // the feedforward run backwards.
-constexpr float KEPT_FAST_DUTY_LIMIT = 0.9f * static_cast<float>(MOTOR_PWM_TOP);
+constexpr float KEPT_FAST_DUTY_LIMIT = 0.95f * static_cast<float>(MOTOR_PWM_TOP);
 constexpr float KEPT_FAST_WHEEL_MAX_MM_S =
     (KEPT_FAST_DUTY_LIMIT / KEPT_FAST_FF_RIGHT_SCALE - KEPT_FAST_FF_FRICTION_DUTY) /
     KEPT_FAST_FF_PWM_PER_MM_S;
