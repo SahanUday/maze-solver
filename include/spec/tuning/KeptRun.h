@@ -48,6 +48,8 @@ constexpr float KEPT_SAFE_TURN_RATE_DPS = 150.0f;
 //      ran up to 864 mm/s and touched the left wall after the first corner
 //   8  level 6 with 700 mm/s straights: 9.0 s (2026-12-09), the robot up to 792 mm/s and at the
 //      walls several times
+//   9  level 6 accelerating at 2000, with braking at 1100: 8.9 s (2026-12-09), no faster than
+//      level 6; the left wheel at the wall in the first corner
 struct FastLevel {
     float speedMmS;      // straights; stops within the wall lead below
     float accelMmS2;     // along the straights, and out of a corner
@@ -65,6 +67,7 @@ constexpr FastLevel KEPT_FAST_LEVELS[] = {
     {650.0f, 1700.0f, 450.0f, 280.0f, 1200.0f}, // 6
     {750.0f, 1700.0f, 450.0f, 280.0f, 1200.0f}, // 7
     {700.0f, 1700.0f, 450.0f, 280.0f, 1200.0f}, // 8
+    {650.0f, 2000.0f, 450.0f, 280.0f, 1200.0f}, // 9
 };
 constexpr uint8_t KEPT_FAST_LEVEL = 2;
 static_assert(KEPT_FAST_LEVEL < sizeof(KEPT_FAST_LEVELS) / sizeof(KEPT_FAST_LEVELS[0]),
@@ -146,7 +149,8 @@ constexpr float KEPT_FAST_ARC_RADIUS_MM = 130.0f; // 0 = half the tile pitch
 // Bench, 2026-12-09, 300 mm/s, set C gains: a plain circle fell 13 deg behind at the entry and
 // spun the inner wheel backwards to catch up; 0.25 overturned 12.5 deg at the exit; 0.4 kept within
 // 4.7 deg with the inner wheel never reversing (225 mm/s: 4.5 deg). Same end point; 13 mm longer,
-// tightest at 83 mm in the middle. 0 = the plain circle.
+// tightest at 83 mm in the middle. 0 = the plain circle. 0.35 at level 6: 8.9 s, no faster, and the
+// first corner at the wall (2026-12-09).
 constexpr float KEPT_FAST_ARC_RAMP = 0.4f;
 // The arc begins this much after the circle's tangent point. Level 3 run, 2026-12-09: after left
 // corners the left wall read 92-100 mm against 126 centred (one touch), after right corners the
