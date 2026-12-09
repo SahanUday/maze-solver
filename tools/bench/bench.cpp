@@ -375,7 +375,9 @@ void printHelp()
     Serial.println(
         F("#                   ff: rolling yaw feedforward. m: arc when the robot is at"));
     Serial.println(
-        F("#                   the entry; v: yaw from measured speed; w: by front wall"));
+        F("#                   the entry; v: yaw from measured speed; w: by front wall;"));
+    Serial.println(F("#                   c: plain circle (no turn-rate ramp)"));
+    Serial.println(F("# rq [share]        arcs' turn-rate ramp share (0..0.49)"));
     Serial.println(F("# Gains (motors off):"));
     Serial.println(
         F("#   use e|s|f       s and t run with the explore's, safe run's or fast run's"));
@@ -888,6 +890,8 @@ void arcEnd(const __FlashStringHelper *why)
     Serial.println(why);
 }
 
+float g_arcRamp = 0.0f;
+
 void arcBeginCmd(float speed, float radius, float sweep, uint8_t tiles, float ff, const char *opts)
 {
     g_arcTiles = tiles;
@@ -899,6 +903,8 @@ void arcBeginCmd(float speed, float radius, float sweep, uint8_t tiles, float ff
     g_arcAtMeasured = opts != nullptr && strchr(opts, 'm') != nullptr;
     g_arcYawMeasured = opts != nullptr && strchr(opts, 'v') != nullptr;
     g_arcByWall = opts != nullptr && strchr(opts, 'w') != nullptr;
+    // c: the plain circle, the turn rate jumping at the ends; else the fast run's eased arc.
+    g_arcRamp = (opts != nullptr && strchr(opts, 'c') != nullptr) ? 0.0f : g_fast.step.arc.rampFrac;
     g_arcEntryFront = 0;
     g_arcLateMm = 0.0f;
     g_arcStartErr = 0.0f;
@@ -997,7 +1003,7 @@ void arcTick()
             const float entry =
                 (g_arcAtMeasured || g_arcByWall) ? g_per.motion.distMm : g_straight.targetMm;
             arcBegin(g_arc, entry, g_straight.refMm, g_straight.refSpeedMmS, g_arcSpeed,
-                     g_arcRadius, g_moveHeading0, g_arcSweep);
+                     g_arcRadius, g_moveHeading0, g_arcSweep, g_arcRamp);
             g_arcFirst = true;
             g_arcLeg = ArcLeg::Arc;
             g_arcLegStartMs = g_state.timestampMs;
@@ -1200,7 +1206,7 @@ void cmdArc(char *a1, char *a2, char *a3, char *a4, char *a5, char *a6)
     if (!parseFloat(a1, v) || !parseFloat(a2, r) || !parseFloat(a3, deg) ||
         (a4 != nullptr && !parseLong(a4, tiles)) || (ffGiven && !parseFloat(a5, ff))) {
         Serial.println(
-            F("# usage: a <mm/s> <r mm> <deg> [tiles] [ff|d] [mvw], e.g. a 175 130 90 3 d m"));
+            F("# usage: a <mm/s> <r mm> <deg> [tiles] [ff|d] [mvwc], e.g. a 175 130 90 3 d m"));
         return;
     }
     if (v < 50.0f || v > ARC_SPEED_MAX_MM_S || r < 50.0f || r > 0.5f * g_fast.step.pitchMm ||
@@ -1244,6 +1250,16 @@ void cmdStream(char *a1)
 }
 
 // `use`: which run's plan and gains `s`, `t` and `g` work on.
+// rq [share]: the arcs' turn-rate ramp (KEPT_FAST_ARC_RAMP; 0 = the plain circle).
+void cmdRamp(const char *a1)
+{
+    if (a1 != nullptr) {
+        g_fast.step.arc.rampFrac = static_cast<float>(atof(a1));
+    }
+    Serial.print(F("ramp,"));
+    Serial.println(g_fast.step.arc.rampFrac, 2);
+}
+
 void cmdUse(const char *a1)
 {
     if (a1 != nullptr && strcmp(a1, "e") == 0) {
@@ -1396,6 +1412,8 @@ void runCommand(char *line)
         cmdTurn(a1);
     } else if (strcmp(cmd, "a") == 0) {
         cmdArc(a1, a2, a3, a4, a5, a6);
+    } else if (strcmp(cmd, "rq") == 0) {
+        cmdRamp(a1);
     } else if (strcmp(cmd, "use") == 0) {
         cmdUse(a1);
     } else if (strcmp(cmd, "g") == 0) {

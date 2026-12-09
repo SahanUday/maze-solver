@@ -14,8 +14,9 @@ a `MoveStatus` (`Running`, `Done`, `Stuck`). It never touches the motors.
   `straightStep(s, plan, fb, trimDeg, dtMs, out)`. `trimDeg` is added to the held heading.
 - `Turn` - `turnBegin(t, fb, targetHeadingDeg, deltaDeg)`, `turnStep(...)`. A 180 is ambiguous
   from the headings alone, so both are given.
-- `Arc` - `arcBegin(a, entryMm, refMm, refSpeedMmS, speedMmS, radiusMm, startHeadingDeg, sweepDeg)`,
-  `arcStep(a, plan, fb, dtMs, out)`; `ArcParams` (`on`, `speedMmS`, `radiusMm`, `chainMax`) is the setting.
+- `Arc` - `arcBegin(a, entryMm, refMm, refSpeedMmS, speedMmS, radiusMm, startHeadingDeg, sweepDeg, rampFrac)`,
+  `arcStep(a, plan, fb, dtMs, out)`; `ArcParams` (`on`, `speedMmS`, `radiusMm`, `chainMax`, `rampFrac`) is the
+  setting.
   `straightBeginFrom(s, refMm, refSpeedMmS, distMm, vMax, vEnd, headingRef)` begins a straight from a
   reference already running (the move after an arc).
 - `PlanParams` - accelerations, rates, tolerances, settle time, stuck detection. From
@@ -40,6 +41,10 @@ hand [motion_control](motion_control.md) the reference, not the measurement.
   controller uses the rolling yaw feedforward. It is also `Stuck` when the gyro heading is more than
   `ARC_STUCK_HEADING_DEG` (30) from the arc's reference: a robot held by a wall turns its wheels and the odometer
   says the arc is round. [0039](../decisions/0039-corners-as-arcs-in-the-fast-run.md).
+  With `rampFrac` above 0 the turn rate rises linearly over that share of the arc, holds, and falls over the
+  same share at the end, instead of jumping to speed / radius; the arc is made longer (`targetMm`) so that it
+  ends on the circle's end point and heading. On the bench at 300 mm/s (2026-12-09) a share of 0.4 held the
+  heading within 4.7 deg, against 13 deg behind at the entry with the plain circle.
 - **Stuck:** there is no time limit per move. A move is `Stuck` when its error has set no new low
   (by `progressMin`) for `patienceMs`. Time within one `progressMin` of the tolerance is not
   counted and does not reset the count, so an oscillation that sweeps through the target still

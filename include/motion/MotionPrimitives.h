@@ -12,6 +12,7 @@
 
 #pragma once
 
+#include <math.h>
 #include <stdint.h>
 
 #include "core/MathUtil.h"
@@ -262,6 +263,10 @@ struct ArcParams {
     float speedMmS = 0.0f; // held through the corner
     float radiusMm = 0.0f; // 0 = half the tile pitch (the biggest that fits the tile)
     uint8_t chainMax = 1;  // arcs in a row, with no full tile of straight between them
+    // Share of the arc at each end over which the turn rate eases in and out (0 = a plain circle,
+    // the turn rate jumping at the ends; below 0.5). The arc is made longer so that it still ends
+    // on the circle's end point and heading.
+    float rampFrac = 0.0f;
 };
 
 struct Arc {
@@ -273,6 +278,7 @@ struct Arc {
     float radiusMm = 1.0f;
     float startHeadingDeg = 0.0f; // the heading it begins on (the grid's, not the measured one)
     float sweepDeg = 0.0f;        // signed, CCW positive: +90 a left, -90 a right
+    float rampFrac = 0.0f;        // ArcParams::rampFrac
     ProgressWatch watch;
 };
 
@@ -281,14 +287,72 @@ constexpr float ARC_RAD_TO_DEG = 57.29578f;
 // odometer alone would call the arc done. 8 deg was the most in clean host runs; not measured.
 constexpr float ARC_STUCK_HEADING_DEG = 30.0f;
 
+namespace arc_detail
+{
+
+// The share of the sweep done at `u` (0..1) of the arc: the turn rate rises linearly over the
+// first `q` of it, holds, and falls over the last `q`. q = 0: a circle.
+inline float sweepShare(float u, float q)
+{
+    if (q <= 0.0f) {
+        return u;
+    }
+    const float k = 2.0f * q * (1.0f - q);
+    if (u < q) {
+        return u * u / k;
+    }
+    if (u > 1.0f - q) {
+        return 1.0f - (1.0f - u) * (1.0f - u) / k;
+    }
+    return (u - 0.5f * q) / (1.0f - q);
+}
+
+// Its rate: d(share)/du.
+inline float sweepRate(float u, float q)
+{
+    if (q <= 0.0f) {
+        return 1.0f;
+    }
+    if (u < q) {
+        return u / (q * (1.0f - q));
+    }
+    if (u > 1.0f - q) {
+        return (1.0f - u) / (q * (1.0f - q));
+    }
+    return 1.0f / (1.0f - q);
+}
+
+// How much longer than the circle an eased arc of the same sweep must be to end on the same point:
+// the chord a profile spans per mm, the circle's over the eased one's (midpoint rule, 16 slices;
+// once per arc).
+inline float lengthScale(float sweepRad, float q)
+{
+    if (q <= 0.0f) {
+        return 1.0f;
+    }
+    constexpr uint8_t kSlices = 16;
+    float circle = 0.0f;
+    float eased = 0.0f;
+    for (uint8_t i = 0; i < kSlices; ++i) {
+        const float u = (static_cast<float>(i) + 0.5f) / kSlices;
+        circle += cosf(sweepRad * (u - 0.5f));
+        eased += cosf(sweepRad * (sweepShare(u, q) - 0.5f));
+    }
+    return eased > 0.0f ? circle / eased : 1.0f;
+}
+
+} // namespace arc_detail
+
 // `entryMm`: where on the odometer the arc begins. `refMm`, `refSpeedMmS`: the running reference.
 inline void arcBegin(Arc &a, float entryMm, float refMm, float refSpeedMmS, float speedMmS,
-                     float radiusMm, float startHeadingDeg, float sweepDeg)
+                     float radiusMm, float startHeadingDeg, float sweepDeg, float rampFrac = 0.0f)
 {
     a.radiusMm = radiusMm > 1.0f ? radiusMm : 1.0f;
     a.sweepDeg = sweepDeg;
+    a.rampFrac = rampFrac > 0.0f ? (rampFrac < 0.49f ? rampFrac : 0.49f) : 0.0f;
     a.startMm = entryMm;
-    a.targetMm = entryMm + a.radiusMm * absf(sweepDeg) / ARC_RAD_TO_DEG;
+    const float sweepRad = absf(sweepDeg) / ARC_RAD_TO_DEG;
+    a.targetMm = entryMm + a.radiusMm * sweepRad * arc_detail::lengthScale(sweepRad, a.rampFrac);
     a.refMm = refMm;
     a.refSpeedMmS = refSpeedMmS;
     a.speedMmS = speedMmS;
@@ -314,9 +378,13 @@ inline MoveStatus arcStep(Arc &a, const PlanParams &plan, const MotionFeedback &
 
     out.distRefMm = a.refMm;
     out.speedRefMmS = a.refSpeedMmS;
-    out.headingRefDeg = headingWrapDeg(a.startHeadingDeg + a.sweepDeg * done);
-    out.yawRateRefDps =
-        (over || done <= 0.0f) ? 0.0f : sweepSign * a.refSpeedMmS / a.radiusMm * ARC_RAD_TO_DEG;
+    out.headingRefDeg =
+        headingWrapDeg(a.startHeadingDeg + a.sweepDeg * arc_detail::sweepShare(done, a.rampFrac));
+    // deg/s: the sweep's rate per unit of the arc, over its length, at the reference speed.
+    out.yawRateRefDps = (over || done <= 0.0f || length <= 0.0f)
+                            ? 0.0f
+                            : sweepSign * absf(a.sweepDeg) *
+                                  arc_detail::sweepRate(done, a.rampFrac) * a.refSpeedMmS / length;
     out.pivot = false;
     out.rolling = true;
     out.newMove = false; // the reference carries on from the move into the arc

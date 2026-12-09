@@ -512,6 +512,52 @@ static void test_a_quarter_circle_turns_the_robot_a_right_angle()
     TEST_ASSERT_FLOAT_WITHIN(40.0f, 200.0f, r.sim.speedMmS);
 }
 
+// Driven along its heading reference, an arc ends where the circle does, (R, R) for a left turn,
+// whether or not its turn rate eases in. Eased, the yaw reference starts and ends near 0 instead
+// of jumping to speed / radius, and is the heading reference's rate.
+static void test_an_eased_arc_ends_where_the_circle_does()
+{
+    constexpr float R = 130.0f;
+    constexpr float V = 300.0f;
+    for (const float q : {0.0f, 0.25f, 0.4f}) {
+        Arc a;
+        arcBegin(a, 0.0f, 0.0f, V, V, R, 0.0f, 90.0f, q);
+        PlanParams plan = simPlanParams();
+        MotionFeedback fb;
+        MotionTarget t;
+        float x = 0.0f;
+        float y = 0.0f;
+        float prevRef = 0.0f;
+        float firstYaw = -1.0f;
+        float lastYaw = 0.0f;
+        constexpr float ds = 0.5f;
+        for (fb.distMm = ds; fb.distMm < a.targetMm; fb.distMm += ds) {
+            fb.headingDeg = prevRef;
+            arcStep(a, plan, fb, DT_MS, t);
+            const float h = 0.5f * (prevRef + t.headingRefDeg) / ARC_RAD_TO_DEG;
+            x += ds * cosf(h);
+            y += ds * sinf(h);
+            // deg per mm, times mm/s: the yaw reference is the heading reference's rate.
+            TEST_ASSERT_FLOAT_WITHIN(3.0f, (t.headingRefDeg - prevRef) / ds * V, t.yawRateRefDps);
+            prevRef = t.headingRefDeg;
+            if (firstYaw < 0.0f) {
+                firstYaw = t.yawRateRefDps;
+            }
+            lastYaw = t.yawRateRefDps;
+        }
+        TEST_ASSERT_FLOAT_WITHIN(1.5f, R, x);
+        TEST_ASSERT_FLOAT_WITHIN(1.5f, R, y);
+        TEST_ASSERT_FLOAT_WITHIN(0.5f, 90.0f, prevRef);
+        const float circleYaw = V / R * ARC_RAD_TO_DEG;
+        if (q > 0.0f) {
+            TEST_ASSERT_TRUE(firstYaw < 0.05f * circleYaw);
+            TEST_ASSERT_TRUE(lastYaw < 0.05f * circleYaw);
+        } else {
+            TEST_ASSERT_FLOAT_WITHIN(1.0f, circleYaw, firstYaw);
+        }
+    }
+}
+
 static void test_an_arc_that_does_not_go_round_is_stuck()
 {
     for (const float mmPerTick : {0.0f, 0.8f}) { // stalled, or wheels turning against a wall
@@ -553,6 +599,7 @@ int main()
     RUN_TEST(test_a_move_starts_without_the_previous_moves_integral);
     RUN_TEST(test_an_arc_follows_the_odometer);
     RUN_TEST(test_a_quarter_circle_turns_the_robot_a_right_angle);
+    RUN_TEST(test_an_eased_arc_ends_where_the_circle_does);
     RUN_TEST(test_an_arc_that_does_not_go_round_is_stuck);
     return UNITY_END();
 }

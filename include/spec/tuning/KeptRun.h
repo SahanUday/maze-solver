@@ -83,8 +83,10 @@ constexpr float KEPT_SAFE_KD_TURN = KD_TURN;
 constexpr float KEPT_SAFE_KI_TURN_HOLD = KI_TURN_HOLD;
 constexpr float KEPT_SAFE_KP_DISTANCE = KP_DISTANCE;
 constexpr float KEPT_SAFE_KI_DISTANCE = KI_DISTANCE;
-constexpr float KEPT_FAST_KP_TURN = KP_TURN;
-constexpr float KEPT_FAST_KD_TURN = KD_TURN;
+// Bench arcs at 300 mm/s (2026-12-09): kp 4 / kd 0.5 ended 6-13 deg off, 8 / 1 within 5, 12 / 1.5
+// within 3 at the end. Not yet run in the maze.
+constexpr float KEPT_FAST_KP_TURN = 12.0f;
+constexpr float KEPT_FAST_KD_TURN = 1.5f;
 constexpr float KEPT_FAST_KI_TURN_HOLD = KI_TURN_HOLD;
 constexpr float KEPT_FAST_KP_DISTANCE = KP_DISTANCE;
 constexpr float KEPT_FAST_KI_DISTANCE = KI_DISTANCE;
@@ -112,7 +114,13 @@ constexpr bool KEPT_FAST_ARCS = true;
 constexpr float KEPT_FAST_ARC_SPEED_MM_S = KEPT_FAST.arcSpeedMmS;
 // Half the tile: ~30 mm each side of the robot, and the slowest turn (run 2026-12-08).
 constexpr float KEPT_FAST_ARC_RADIUS_MM = 130.0f; // 0 = half the tile pitch
-constexpr uint8_t KEPT_FAST_ARC_CHAIN_MAX = 8;    // corners in a row taken as arcs
+// The turn rate eases in over the first 40% of the arc and out over the last, instead of jumping.
+// Bench, 2026-12-09, 300 mm/s, set C gains: a plain circle fell 13 deg behind at the entry and
+// spun the inner wheel backwards to catch up; 0.25 overturned 12.5 deg at the exit; 0.4 kept within
+// 4.7 deg with the inner wheel never reversing (225 mm/s: 4.5 deg). Same end point; 13 mm longer,
+// tightest at 83 mm in the middle. 0 = the plain circle.
+constexpr float KEPT_FAST_ARC_RAMP = 0.4f;
+constexpr uint8_t KEPT_FAST_ARC_CHAIN_MAX = 8; // corners in a row taken as arcs
 // The corner before Section B's finish is an arc too: the robot ends on the finish tile a little
 // off its middle, which nothing after it needs. Section A's marker tile still takes its last
 // corner from rest, so that the side walls can centre the robot for the way out.
