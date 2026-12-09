@@ -224,8 +224,11 @@ static_assert(KEPT_FAST_ARC_OUTER_MM_S <= KEPT_FAST_WHEEL_MAX_MM_S,
 // Over the strip and the gap to the line (mission/MarkerExit.h), against 130 mm/s in the other
 // runs. 220 is the speed the line itself ran at from a setting of 130 on the arena (217-221 mm/s,
 // 2026-12-08), and the line takes over from the speed the robot has. Not yet run over the gap.
-// 220 ran the course clean (full course, 2026-12-09), and so did 300.
-constexpr float KEPT_FAST_APPROACH_SPEED_MM_S = 300.0f;
+// 220 ran the course clean (full course, 2026-12-09), and so did 300. At 300 the stretch took
+// 0.30 to 1.09 s (2026-12-09): the line is found about 90 mm past Section A's walls every time,
+// but where the odometer has marker A's centre moves by up to 180 mm with Section A's corners.
+// 450 is the speed the robot comes out of the arc into the marker tile with.
+constexpr float KEPT_FAST_APPROACH_SPEED_MM_S = 450.0f;
 // Arriving on the marker's tile already facing the way out, the fast run rolls on over it at the
 // approach speed instead of stopping on its centre (0.6 s standing, full course 2026-12-09).
 constexpr bool KEPT_FAST_ROLL_OFF_MARKER = true;
