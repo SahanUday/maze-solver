@@ -74,7 +74,7 @@ constexpr FastLevel KEPT_FAST_LEVELS[] = {
     {650.0f, 2000.0f, 450.0f, 280.0f, 1200.0f}, // 9
     {650.0f, 1700.0f, 475.0f, 280.0f, 1200.0f}, // 10
 };
-constexpr uint8_t KEPT_FAST_LEVEL = 2;
+constexpr uint8_t KEPT_FAST_LEVEL = 6;
 static_assert(KEPT_FAST_LEVEL < sizeof(KEPT_FAST_LEVELS) / sizeof(KEPT_FAST_LEVELS[0]),
               "KEPT_FAST_LEVEL must name a level");
 constexpr FastLevel KEPT_FAST = KEPT_FAST_LEVELS[KEPT_FAST_LEVEL];
