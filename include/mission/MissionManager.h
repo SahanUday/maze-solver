@@ -216,7 +216,7 @@ inline void beginExit(MissionManager &ms, const MissionParams &p, const MotionFe
             // A kept run starts here from the start tile: the safe run checks the walls read there
             // against the map.
             cellExplorerDriveKept(ms.explore, ms.marker.tile, p.kept == KeptMode::Fast,
-                                  p.kept == KeptMode::Safe);
+                                  p.kept == KeptMode::Safe, p.arcIntoMarker);
         }
     } else if (ms.explore.map.heading == ms.marker.exitDir) {
         beginApproach(ms, p, fb);

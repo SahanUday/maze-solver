@@ -681,22 +681,27 @@ static void test_the_leg_between_two_arcs_is_the_late_start()
     }
 }
 
-// From rest, a corner within the cap is driven to at the arc's speed; past the cap, or with no
-// cap, at the cruise speed.
+// From rest, a corner within the cap is driven to at the arc's speed or the leg's own, if lower;
+// past the cap, or with no cap, at the cruise speed.
 static void test_a_short_leg_from_rest_keeps_to_the_arc_speed()
 {
     const struct {
         float capMm;
-        bool capped;
-    } rows[] = {{600.0f, true}, {0.0f, false}, {200.0f, false}};
+        float legSpeedMmS; // 0 = the arc's
+        float want;
+    } rows[] = {{600.0f, 0.0f, 450.0f},
+                {600.0f, 380.0f, 380.0f},
+                {0.0f, 380.0f, 650.0f},
+                {200.0f, 0.0f, 650.0f}};
     for (const auto &row : rows) {
         Rig r;
         r.p.cruiseMmS = 650.0f;
         r.p.arc = ArcParams{true, 450.0f, 0.0f, 8};
         r.p.arc.restLegCapMm = row.capMm;
+        r.p.arc.restLegSpeedMmS = row.legSpeedMmS;
         stepCellBegin(r.sc, r.p, r.sim.feedback(), 0.0f);
         stepCellContinueToArc(r.sc, r.p); // about 1.5 tiles to the entry
-        TEST_ASSERT_EQUAL_FLOAT(row.capped ? 450.0f : 650.0f, r.sc.straight.vMaxMmS);
+        TEST_ASSERT_EQUAL_FLOAT(row.want, r.sc.straight.vMaxMmS);
     }
 }
 

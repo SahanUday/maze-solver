@@ -316,7 +316,25 @@ static void test_the_way_out_is_the_edge_that_heard_nothing()
 void setUp(void) {}
 void tearDown(void) {}
 
-// Each kept run steers with its own gains (KeptRun.h); the line keeps the explore's.
+// The fast run's way back to Section A's marker tile takes the last corner as an arc when the
+// setting asks; the safe run stops and turns there.
+static void test_the_fast_run_arcs_into_the_marker_tile_and_the_safe_run_does_not()
+{
+    static MissionManager ms;
+    for (const bool fast : {false, true}) {
+        MissionParams p = missionParams();
+        keptParamsSet(p, fast);
+        missionReset(ms);
+        cellExplorerStart(ms.explore, MotionFeedback{});
+        ms.marker.tile = StoreMapA::kStart + 1;
+        mission_detail::beginExit(ms, p, MotionFeedback{});
+        TEST_ASSERT_EQUAL_MESSAGE(fast && KEPT_FAST_ARC_INTO_MARKER, ms.explore.arcIntoTarget,
+                                  fast ? "fast" : "safe");
+    }
+}
+
+// Each kept run steers with its own gains (KeptRun.h); the line keeps the explore's gains, and
+// only the fast run has its own line acceleration and entry speed.
 static void test_each_kept_run_has_its_own_gains_and_the_line_keeps_the_explores()
 {
     for (const bool fast : {false, true}) {
@@ -333,6 +351,11 @@ static void test_each_kept_run_has_its_own_gains_and_the_line_keeps_the_explores
         TEST_ASSERT_EQUAL_FLOAT(KP_TURN, p.lineControl.kpTurn);
         TEST_ASSERT_EQUAL_FLOAT(KD_TURN, p.lineControl.kdTurn);
         TEST_ASSERT_EQUAL_FLOAT(KP_DISTANCE, p.lineControl.kpDist);
+        // The line's acceleration: the fast run's own, the safe run the explore's.
+        TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_LINE_ACCEL_MM_S2 : LINE_ACCEL_MM_S2,
+                                p.line.accelMmS2);
+        TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_ENTRY_SPEED_MM_S : ENTRY_SPEED_MM_S,
+                                p.entry.speedMmS);
     }
 }
 
@@ -340,6 +363,7 @@ int main(int, char **)
 {
     UNITY_BEGIN();
     RUN_TEST(test_each_kept_run_has_its_own_gains_and_the_line_keeps_the_explores);
+    RUN_TEST(test_the_fast_run_arcs_into_the_marker_tile_and_the_safe_run_does_not);
     RUN_TEST(test_a_kept_run_resolves_its_parts_and_needs_what_the_exploring_kept);
     RUN_TEST(test_a_frozen_drive_goes_on_at_once_and_a_live_one_stands_to_read);
     RUN_TEST(test_a_drive_standing_past_its_point_on_the_target_has_arrived);

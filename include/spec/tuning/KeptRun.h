@@ -173,11 +173,19 @@ constexpr float KEPT_FAST_ARC_LEAD_MS = 0.0f;
 // From rest, a first corner within two tiles is driven to at the arc's speed, no faster: Section
 // B's first corner, from the entry tile, came in wide at levels 6 and above (2026-12-09).
 constexpr float KEPT_FAST_ARC_REST_LEG_CAP_MM = 2.0f * static_cast<float>(TILE_PITCH_MM);
+// Capped at the arc's 450 the robot still came into it at 528 mm/s (full course, 2026-12-09): it
+// runs 8-17% past its reference when it speeds up hard (704 for 650, 864 for 750). So the leg is
+// held lower, for the robot to arrive at about the arc's speed.
+constexpr float KEPT_FAST_ARC_REST_LEG_SPEED_MM_S = 380.0f;
 constexpr uint8_t KEPT_FAST_ARC_CHAIN_MAX = 8; // corners in a row taken as arcs
 // The corner before Section B's finish is an arc too: the robot ends on the finish tile a little
 // off its middle, which nothing after it needs. Section A's marker tile still takes its last
 // corner from rest, so that the side walls can centre the robot for the way out.
 constexpr bool KEPT_FAST_ARC_INTO_FINISH = true;
+// The same into Section A's marker tile: the robot stopped, pivoted and drove a tile onto it (about
+// 1.4 s, full course 2026-12-09); the leg after the arc still stops on the tile's centre, by the
+// odometer and the front wall, before the way out. Not yet run.
+constexpr bool KEPT_FAST_ARC_INTO_MARKER = true;
 
 // What the wheels can carry. The fastest wheel, on the straight or the outer one in an arc, leaves
 // 5% of the duty for the loops to work with (20% up to level 3; 5% for level 5's arcs): past it a
@@ -214,3 +222,11 @@ constexpr bool KEPT_FAST_LINE_HOLD_SPEED = LINE_HOLD_SPEED;
 constexpr float KEPT_FAST_LINE_SPEED_MM_S = LINE_SPEED_MM_S;
 constexpr uint8_t KEPT_FAST_LINE_SLOWDOWN_PCT = LINE_SLOWDOWN_PCT; // kept at the error below
 constexpr float KEPT_FAST_LINE_SLOWDOWN_ERR_MM = LINE_SLOWDOWN_ERR_MM;
+// The line has four bends where the robot all but stops (16-120 mm/s, full course 2026-12-09); at
+// LINE_ACCEL_MM_S2 it then took 1.4 s to be back at speed. Not yet run at this value.
+constexpr float KEPT_FAST_LINE_ACCEL_MM_S2 = 1000.0f;
+// From the line's end onto Section B's entry tile, against ENTRY_SPEED_MM_S (130): the robot crept
+// the last 200 mm for 1.3 s (full course, 2026-12-09). Marker B's frames are still several 10 ms
+// samples long at this speed, and a stop from it takes 31 mm at the fast run's braking. Not yet
+// run.
+constexpr float KEPT_FAST_ENTRY_SPEED_MM_S = 250.0f;

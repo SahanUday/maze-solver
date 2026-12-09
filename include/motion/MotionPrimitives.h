@@ -283,6 +283,9 @@ struct ArcParams {
     // A move from rest whose first arc's entry is no farther than this keeps to the arc's speed
     // (0 = never).
     float restLegCapMm = 0.0f;
+    // ... at this speed (0 = the arc's): below it, for a robot that runs past its reference when
+    // it speeds up hard.
+    float restLegSpeedMmS = 0.0f;
 };
 
 struct Arc {

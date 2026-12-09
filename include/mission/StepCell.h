@@ -257,9 +257,12 @@ inline bool stepCellCanBrakeToArc(const StepCell &sc, const StepCellParams &p, f
 // from the entry tile, wide (2026-12-09).
 inline void stepCellCapRestLeg(StepCell &sc, const StepCellParams &p)
 {
+    const float cap = p.arc.restLegSpeedMmS > 0.0f && p.arc.restLegSpeedMmS < stepCellArcSpeed(p)
+                          ? p.arc.restLegSpeedMmS
+                          : stepCellArcSpeed(p);
     if (sc.fromRest && sc.straight.targetMm - sc.originMm <= p.arc.restLegCapMm &&
-        sc.straight.vMaxMmS > stepCellArcSpeed(p)) {
-        sc.straight.vMaxMmS = stepCellArcSpeed(p);
+        sc.straight.vMaxMmS > cap) {
+        sc.straight.vMaxMmS = cap;
     }
 }
 
