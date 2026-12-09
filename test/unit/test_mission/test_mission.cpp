@@ -114,6 +114,32 @@ static void test_a_frozen_drive_goes_on_at_once_and_a_live_one_stands_to_read()
     }
 }
 
+// A drive that stops past its point on the target, standing still, has arrived: it does not back to
+// the point and call itself stuck (fast run, 2026-12-09: 20+ mm past from 500 mm/s).
+static void test_a_drive_standing_past_its_point_on_the_target_has_arrived()
+{
+    static MissionManager ms;
+    const MissionParams p = missionParams();
+    missionReset(ms);
+    CellExplorer &ce = ms.explore;
+    cellExplorerStart(ce, MotionFeedback{});
+    cellExplorerDriveKept(ce, ce.map.pos, true, false);
+    ce.phase = ExplorePhase::Step;
+    ce.decided = true;
+    ce.step.openAhead = true;
+    Perception pc;
+    pc.motion.distMm = 30.0f; // past the move's end, which the profile has reached
+    ce.step.straight.targetMm = 0.0f;
+    ce.step.straight.refMm = 0.0f;
+    ce.step.straight.refSpeedMmS = 0.0f;
+    MotionTarget target;
+    ExploreStatus st = ExploreStatus::Running;
+    for (int i = 0; i < 400 && st == ExploreStatus::Running; ++i) {
+        st = cellExplorerStep(ce, p, ExploreInput{}, pc, target);
+    }
+    TEST_ASSERT_EQUAL(static_cast<int>(ExploreStatus::AtTarget), static_cast<int>(st));
+}
+
 // The corner before the target is taken from rest, for the side walls to centre the robot, unless
 // the drive says the target needs no centring; a corner farther from it is an arc either way.
 static void test_the_corner_before_the_target_is_an_arc_only_when_asked()
@@ -316,6 +342,7 @@ int main(int, char **)
     RUN_TEST(test_each_kept_run_has_its_own_gains_and_the_line_keeps_the_explores);
     RUN_TEST(test_a_kept_run_resolves_its_parts_and_needs_what_the_exploring_kept);
     RUN_TEST(test_a_frozen_drive_goes_on_at_once_and_a_live_one_stands_to_read);
+    RUN_TEST(test_a_drive_standing_past_its_point_on_the_target_has_arrived);
     RUN_TEST(test_the_corner_before_the_target_is_an_arc_only_when_asked);
     RUN_TEST(test_a_failure_set_by_the_caller_cuts_the_motors);
     RUN_TEST(test_nothing_moves_until_the_start_button);

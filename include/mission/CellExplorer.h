@@ -166,7 +166,7 @@ template <uint8_t N> struct CellExplorerT {
     bool lateTaken = false; // the stop was taken from the offer: the caller is to be told
     bool crept = false;     // this step has carried on for a stop due farther on (creepOffer)
     bool braking = false;
-    uint16_t stillMs = 0; // standing still since braking
+    uint16_t stillMs = 0; // standing still since braking, or on the target
 
     float headingFixDeg = 0.0f;
     uint16_t moves = 0;
@@ -846,6 +846,17 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                         ce.decided && !ce.step.blocked; // facing on from the tile it came in by
                     ce.reversed = 0;
                     return ExploreStatus::Braked;
+                }
+            }
+            // Standing still on the target, the move's profile run out: arrived, wherever on the
+            // tile. From 500 mm/s the robot stopped 20+ mm past its point (2026-12-09), and the
+            // step, backing to it too gently to move, would have called itself stuck.
+            if (!ce.braking) {
+                const bool still = ce.targetMode && ce.map.pos == ce.target &&
+                                   ce.step.straight.refSpeedMmS == 0.0f && standingStill(fb);
+                ce.stillMs = still ? static_cast<uint16_t>(ce.stillMs + p.dtMs) : 0;
+                if (ce.stillMs >= STOP_STILL_MS) {
+                    return searchOver(ce);
                 }
             }
             // Not before an arc: the corner tile is entered when the arc is done.
