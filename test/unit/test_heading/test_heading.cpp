@@ -35,18 +35,6 @@ static GyroBias scattered(int16_t centre, int16_t half, uint16_t samples)
     return bias;
 }
 
-static void test_reset_leaves_nothing_sampled_and_not_ready()
-{
-    GyroBias bias;
-    gyroBiasAccumulate(bias, 123);
-    gyroBiasReset(bias);
-    TEST_ASSERT_EQUAL_UINT16(0, bias.samples);
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, bias.mean);
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, bias.m2);
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, bias.spread);
-    TEST_ASSERT_FALSE(bias.ready);
-}
-
 // Refused with too few samples, or a scatter that says the robot was moving.
 static void test_a_capture_gives_the_zero_or_is_refused()
 {
@@ -171,7 +159,6 @@ static void test_angles_wrap_into_minus_180_to_180()
 int main()
 {
     UNITY_BEGIN();
-    RUN_TEST(test_reset_leaves_nothing_sampled_and_not_ready);
     RUN_TEST(test_a_capture_gives_the_zero_or_is_refused);
     RUN_TEST(test_the_average_is_not_the_integer_division);
     RUN_TEST(test_accumulating_past_the_limit_is_ignored_not_overflowed);

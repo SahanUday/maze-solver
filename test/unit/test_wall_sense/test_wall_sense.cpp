@@ -134,25 +134,17 @@ static void test_filter_restarts_when_the_wall_set_changes()
 
 // ---- The integral: the offset a proportional trim cannot remove --------------------------
 
-static void test_an_offset_that_stays_makes_the_bias_grow()
+static void test_an_offset_that_stays_makes_the_bias_grow_by_ki()
 {
-    WallSteer w;
-    WallParams p = params();
-    p.ki = 0.06f;
-    for (int i = 0; i < 100; ++i) {        // 1 s at 10 mm right of centre
-        trimOf(w, state(400, 110, 90), p); // err +10
+    for (const float ki : {0.06f, 0.0f}) { // no gain, nothing learned
+        WallSteer w;
+        WallParams p = params();
+        p.ki = ki;
+        for (int i = 0; i < 100; ++i) {        // 1 s at 10 mm right of centre
+            trimOf(w, state(400, 110, 90), p); // err +10
+        }
+        TEST_ASSERT_FLOAT_WITHIN(0.05f, ki * 10.0f, w.biasDeg);
     }
-    TEST_ASSERT_FLOAT_WITHIN(0.05f, 0.06f * 10.0f * 1.0f, w.biasDeg);
-}
-
-static void test_a_zero_ki_learns_nothing()
-{
-    WallSteer w;
-    const WallParams p = params();
-    for (int i = 0; i < 100; ++i) {
-        trimOf(w, state(400, 110, 90), p);
-    }
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, w.biasDeg);
 }
 
 static void test_the_bias_is_clamped()
@@ -370,8 +362,7 @@ int main()
     RUN_TEST(test_the_centre_error_comes_from_the_walls_that_agree);
     RUN_TEST(test_trim_steers_away_from_the_near_wall_up_to_the_limit);
     RUN_TEST(test_filter_restarts_when_the_wall_set_changes);
-    RUN_TEST(test_an_offset_that_stays_makes_the_bias_grow);
-    RUN_TEST(test_a_zero_ki_learns_nothing);
+    RUN_TEST(test_an_offset_that_stays_makes_the_bias_grow_by_ki);
     RUN_TEST(test_the_bias_is_clamped);
     RUN_TEST(test_a_saturated_trim_does_not_wind_the_bias_up);
     RUN_TEST(test_the_bias_does_not_grow_with_no_wall_in_view);
