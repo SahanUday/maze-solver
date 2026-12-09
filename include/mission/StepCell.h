@@ -193,7 +193,7 @@ inline void stepCellBegin(StepCell &sc, const StepCellParams &p, const MotionFee
     sc.originMm = fb.distMm;
 }
 
-// Begin again toward the centre a blocked move was planned to reach (stepCellRemainingMm()).
+// Begin again toward the centre a blocked move was planned to reach.
 inline void stepCellResume(StepCell &sc, const StepCellParams &p, const MotionFeedback &fb,
                            float headingRefDeg)
 {
@@ -310,12 +310,6 @@ inline int stepCellCells(const StepCell &sc, const StepCellParams &p, const Moti
     return cells; // negative once backed up behind where the move began
 }
 
-// Signed distance still to the centre the move was planned to reach.
-inline float stepCellRemainingMm(const StepCell &sc, const MotionFeedback &fb)
-{
-    return sc.plannedMm - fb.distMm;
-}
-
 // Degrees to subtract from the gyro heading (headingSet(hd, hd.deg - fix)): the wall steer has
 // learned, steady on the walls, how far the heading frame is from the corridor. Taking it returns
 // 0 until the next stretch earns another.
@@ -352,16 +346,13 @@ inline bool heard(const uint8_t (&v)[3])
     return v[0] > 0 || v[1] > 0;
 }
 
-// Take in the front echo; true while the move should wait for a pair. Only an echo that
-// agrees with the one before it moves the wall, so a stray reading cannot. A wall the robot can no
-// longer stop short of the stop point for (braking distance and one echo of travel included) is a
-// safety stop: any amount, shortening only. A wall this cell's vote confirmed is a drift
-// correction, believed only while small.
-//
-// The wall is kept as a position on the odometer, so a sensor gone quiet (the dead zone below
-// ~114 mm from the axle, a dropout) does not make it vanish. A move with no agreeing pair of echoes
-// yet is held at rest until one forms; if none does within blindMs the wall is taken to be inside
-// the dead zone.
+// Take in the front echo; true while the move should wait for a pair. Only an echo that agrees
+// with the one before it moves the wall. A wall the robot can no longer stop short of the stop
+// point for (braking distance and one echo of travel included) is a safety stop, shortening only;
+// one this cell's vote confirmed is a drift correction, believed only while small.
+// The wall is kept as an odometer position, so a quiet sensor (the dead zone below ~114 mm, a
+// dropout) does not make it vanish. A move with no agreeing pair is held at rest until one forms;
+// none within blindMs puts the wall inside the dead zone.
 inline bool frontLogic(StepCell &sc, const StepCellParams &p, const MotionFeedback &fb,
                        const WallView &wv, uint16_t dtMs)
 {

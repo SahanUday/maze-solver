@@ -370,11 +370,10 @@ inline PartStatus runAProve(MissionManager &ms, const MissionParams &p, const Pe
 
 // One tick of a drive to a chosen tile: AExit's way back to the marker's tile, and a kept run's way
 // to Section B's finish. Done: standing on `goal`. A wall the safe run finds can leave no way on
-// the kept map: it then looks at the unchecked edges that could make one (Prove.h, `look`) and
-// drives on as soon as there is a way. If even those cannot make one, a wall on the map is wrong:
-// it forgets them all, once, but for the edge `shutDir` of `shutTile`, which the course has closed
-// (the way out of Section A, the way back onto the bridge), and looks again. The fast run writes no
-// wall, so its way cannot be lost so.
+// the kept map: it looks at the unchecked edges that could make one (Prove.h, `look`) and drives on
+// once there is a way. If even those cannot make one, a wall on the map is wrong: it forgets them
+// all, once, except the edge `shutDir` of `shutTile` that the course has closed, and looks again.
+// The fast run writes no wall, so its way cannot be lost so.
 template <uint8_t N>
 inline PartStatus driveToStep(MissionManager &ms, CellExplorerT<N> &ce, ProveT<N> &look,
                               const CellExplorerParams &ep, KeptMode kept,
