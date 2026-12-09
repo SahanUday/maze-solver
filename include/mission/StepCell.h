@@ -129,6 +129,8 @@ struct StepCell {
     bool arcApproach = false;
     // The corner tile has a wall straight on, so the front sensor may place the entry.
     bool arcWallAhead = true;
+    // The move began at rest on a centre (not out of an arc).
+    bool fromRest = false;
 };
 
 // The tile size the step plans with: the learned one, or the expected one before any.
@@ -191,6 +193,7 @@ inline void stepCellBegin(StepCell &sc, const StepCellParams &p, const MotionFee
 {
     step_detail::begin(sc, p, fb, headingRefDeg, stepCellPitch(sc, p));
     sc.originMm = fb.distMm;
+    sc.fromRest = true;
 }
 
 // Begin again toward the centre a blocked move was planned to reach.
@@ -249,11 +252,23 @@ inline bool stepCellCanBrakeToArc(const StepCell &sc, const StepCellParams &p, f
     return needed <= lengthMm;
 }
 
+// A move from rest whose first arc is near goes no faster than the arc: speeding up to brake again
+// within a tile or two saves almost nothing, and the robot came into Section B's first corner,
+// from the entry tile, wide (2026-12-09).
+inline void stepCellCapRestLeg(StepCell &sc, const StepCellParams &p)
+{
+    if (sc.fromRest && sc.straight.targetMm - sc.originMm <= p.arc.restLegCapMm &&
+        sc.straight.vMaxMmS > stepCellArcSpeed(p)) {
+        sc.straight.vMaxMmS = stepCellArcSpeed(p);
+    }
+}
+
 // Roll through this centre to the entry of an arc in the tile after.
 inline void stepCellContinueToArc(StepCell &sc, const StepCellParams &p)
 {
     const float add = stepCellPitch(sc, p) - stepCellArcEntryShortMm(sc, p);
     straightExtend(sc.straight, add, stepCellArcSpeed(p));
+    stepCellCapRestLeg(sc, p);
     sc.plannedMm += add;
     stepCellClearCell(sc);
     sc.arcApproach = true;
@@ -280,6 +295,8 @@ inline void stepCellBeginToArc(StepCell &sc, const StepCellParams &p, const Moti
     sc.originMm = fb.distMm;
     sc.cells = 0; // no centre is planned: the move ends short of the corner tile's
     sc.arcApproach = true;
+    sc.fromRest = true;
+    stepCellCapRestLeg(sc, p);
 }
 
 // Begin where an arc ended (`endMm`), on its reference (`refMm`). To the next arc's entry
@@ -297,6 +314,7 @@ inline void stepCellBeginAfterArc(StepCell &sc, const StepCellParams &p, const M
                       toArc ? stepCellArcSpeed(p) : 0.0f, headingRefDeg);
     sc.plannedMm = sc.straight.targetMm;
     sc.originMm = endMm - radiusMm;
+    sc.fromRest = false;
     sc.cells = toArc ? 0 : 1;
     sc.arcApproach = toArc;
 }

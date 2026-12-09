@@ -280,6 +280,9 @@ struct ArcParams {
     // How far ahead in time the heading and turn-rate references are taken: the robot's turn lags
     // what it is asked for, so asked a little early it turns on the path (0 = no look-ahead).
     float leadMs = 0.0f;
+    // A move from rest whose first arc's entry is no farther than this keeps to the arc's speed
+    // (0 = never).
+    float restLegCapMm = 0.0f;
 };
 
 struct Arc {
