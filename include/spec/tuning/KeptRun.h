@@ -238,12 +238,18 @@ constexpr bool KEPT_FAST_LINE_MEASURED_FF = true;
 // fast runs at full line speed (2026-12-09) kept the line through a 22 degree step at 480 mm/s and
 // lost it in a 26 degree kink at 650: about 170 deg/s. Without a saved line the fast run keeps
 // KEPT_FAST_LINE_SPEED_MM_S everywhere.
-constexpr float KEPT_FAST_LINE_TURN_DPS = 170.0f;
+// At 170 the S-bend, taken at 600, nearly stopped twice (2026-12-09): 140.
+constexpr float KEPT_FAST_LINE_TURN_DPS = 140.0f;
 constexpr float KEPT_FAST_LINE_BEND_MIN_MM_S = 200.0f;
 constexpr float KEPT_FAST_LINE_BEND_DECEL_MM_S2 = 800.0f;
 constexpr float KEPT_FAST_LINE_BEND_AHEAD_MM = 600.0f;
 constexpr float KEPT_FAST_LINE_BEND_EARLY_MM = 60.0f;
 constexpr float KEPT_FAST_LINE_STRAIGHT_MM_S = 650.0f;
+// The near-stops in the bends came at every speed tried (2026-12-09): the follower turns only once
+// the array sees the line run off, and its slowdown then cuts the speed. The record's turn over the
+// next STEER_LEAD_MM is added to its heading reference, so it turns as the bend begins.
+constexpr float KEPT_FAST_LINE_STEER_LEAD_MM = 60.0f;
+constexpr float KEPT_FAST_LINE_STEER_MAX_DEG = 30.0f;
 // From the line's end onto Section B's entry tile, against ENTRY_SPEED_MM_S (130): the robot crept
 // the last 200 mm for 1.3 s (full course, 2026-12-09). Marker B's frames are still several 10 ms
 // samples long at this speed, and a stop from it takes 31 mm at the fast run's braking. 250 ran

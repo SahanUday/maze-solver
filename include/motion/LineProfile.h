@@ -43,6 +43,10 @@ struct LineProfileUse {
     float aheadMm = 0.0f;     // how far ahead bends are looked for
     float earlyMm = 0.0f;     // ... and taken as this much nearer: the odometer differs run to run
     float straightMmS = 0.0f; // the speed elsewhere, with a record to use; 0 = the line's own
+    // Turning into a bend before the array sees it: the record's turn over the next `steerLeadMm`
+    // is added to the line's heading reference, at most `steerMaxDeg`. 0 = off.
+    float steerLeadMm = 0.0f;
+    float steerMaxDeg = 0.0f;
 };
 
 inline void lineProfileRecBegin(LineProfileRec &r, float distMm, float headingDeg)
@@ -105,4 +109,33 @@ inline float lineProfileSpeedCap(const LineProfile &p, const LineProfileUse &u, 
         cap = v < cap ? v : cap;
     }
     return cap;
+}
+
+// The record's heading `alongMm` into the line, between its samples; its ends past them.
+inline float lineProfileHeadingAt(const LineProfile &p, float alongMm)
+{
+    if (p.count == 0) {
+        return 0.0f;
+    }
+    const float x = alongMm < 0.0f ? 0.0f : alongMm / LINE_PROFILE_STEP_MM;
+    const uint8_t i = static_cast<uint8_t>(x);
+    if (i + 1 >= p.count) {
+        return static_cast<float>(p.heading[p.count - 1]) * LINE_PROFILE_DEG_PER_UNIT;
+    }
+    const float f = x - static_cast<float>(i);
+    return (static_cast<float>(p.heading[i]) * (1.0f - f) +
+            static_cast<float>(p.heading[i + 1]) * f) *
+           LINE_PROFILE_DEG_PER_UNIT;
+}
+
+// The turn to add to the line's heading reference `alongMm` into it: the record's over the next
+// `steerLeadMm`. 0 when not used.
+inline float lineProfileSteerAhead(const LineProfile &p, const LineProfileUse &u, float alongMm)
+{
+    if (!lineProfileUsable(p, u) || u.steerLeadMm <= 0.0f) {
+        return 0.0f;
+    }
+    const float turn =
+        lineProfileHeadingAt(p, alongMm + u.steerLeadMm) - lineProfileHeadingAt(p, alongMm);
+    return turn > u.steerMaxDeg ? u.steerMaxDeg : (turn < -u.steerMaxDeg ? -u.steerMaxDeg : turn);
 }

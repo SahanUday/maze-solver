@@ -77,10 +77,38 @@ static void test_the_speed_falls_for_a_bend_by_its_sharpness_and_rises_after()
     TEST_ASSERT_EQUAL_FLOAT(700.0f, lineProfileSpeedCap(LineProfile{}, u, 620.0f, 700.0f));
 }
 
+static void test_the_steering_leads_by_the_turn_ahead_in_the_record()
+{
+    const LineProfile p = recorded(1500.0f);
+    LineProfileUse u;
+    u.turnDps = 150.0f;
+    u.steerLeadMm = 60.0f;
+    u.steerMaxDeg = 25.0f;
+    struct Row {
+        float along, steer;
+    };
+    const Row rows[] = {
+        {300.0f, 0.0f},  // a straight ahead
+        {570.0f, 15.0f}, // the bend begins 30 mm on: half a step of it
+        {660.0f, 25.0f}, // in it, 30 degrees a step, held to the most
+        {1000.0f, 0.0f}, // past it
+        {1490.0f, 0.0f}, // past the record's end
+    };
+    for (const Row &r : rows) {
+        char msg[24];
+        snprintf(msg, sizeof msg, "at %.0f", static_cast<double>(r.along));
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, r.steer, lineProfileSteerAhead(p, u, r.along), msg);
+    }
+    LineProfileUse off = u;
+    off.steerLeadMm = 0.0f;
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, lineProfileSteerAhead(p, off, 570.0f));
+}
+
 int main(int, char **)
 {
     UNITY_BEGIN();
     RUN_TEST(test_the_record_is_the_heading_every_step_from_the_start);
     RUN_TEST(test_the_speed_falls_for_a_bend_by_its_sharpness_and_rises_after);
+    RUN_TEST(test_the_steering_leads_by_the_turn_ahead_in_the_record);
     return UNITY_END();
 }

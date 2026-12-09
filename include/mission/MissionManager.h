@@ -498,15 +498,21 @@ inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perc
                           MotionTarget &target)
 {
     LineParams lp = p.line;
-    if (lineProfileUsable(ms.lineRec.profile, p.lineUse)) {
+    const bool kept = lineProfileUsable(ms.lineRec.profile, p.lineUse);
+    const float along = pc.motion.distMm - ms.lineRec.startMm;
+    if (kept) {
         const float vMax = p.lineUse.straightMmS > 0.0f ? p.lineUse.straightMmS : lp.speedMmS;
-        lp.speedMmS = lineProfileSpeedCap(ms.lineRec.profile, p.lineUse,
-                                          pc.motion.distMm - ms.lineRec.startMm, vMax);
+        lp.speedMmS = lineProfileSpeedCap(ms.lineRec.profile, p.lineUse, along, vMax);
     } else {
         lineProfileRecPut(ms.lineRec, pc.motion.distMm, pc.motion.headingDeg);
     }
     const LineStatus ls =
         lineFollowStep(ms.line, lp, pc.motion, pc.line, pc.floor, pc.inclineCounts, p.dtMs, target);
+    if (kept && ls == LineStatus::Following && pc.line.onLine) {
+        // Into the bend ahead before the array sees it; the line's own steering corrects the rest.
+        target.headingRefDeg = headingWrapDeg(
+            target.headingRefDeg + lineProfileSteerAhead(ms.lineRec.profile, p.lineUse, along));
+    }
     if (ls != LineStatus::Searching) { // as marker A: a length along the path, not a pivot's sweep
         bridgeEntryWatch(ms.entry, p.pattern, pc);
     }
