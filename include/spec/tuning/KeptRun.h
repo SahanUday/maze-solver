@@ -42,7 +42,10 @@ constexpr float KEPT_SAFE_TURN_RATE_DPS = 150.0f;
 //      450 mm/s arcs on a full battery (12.6 V) a left corner came out 15 deg over and the robot
 //      ran into a wall (2026-12-09). As here, clean in 8.7 s (arcs averaging 417 mm/s)
 //   6  450 mm/s arcs with level 5's straights: clean in 8.5 and 8.7 s (2026-12-09), the walls at
-//      100 mm at the closest, one touch before the later start above 425 mm/s
+//      100 mm at the closest, one touch before the later start above 425 mm/s. Braking at 1200
+//      it ran off its line after a double corner (2026-12-09)
+//   7  level 6 with 750 mm/s straights: 8.8 s (2026-12-09), no faster than level 6; the robot
+//      ran up to 864 mm/s and touched the left wall after the first corner
 struct FastLevel {
     float speedMmS;      // straights; stops within the wall lead below
     float accelMmS2;     // along the straights, and out of a corner
@@ -58,6 +61,7 @@ constexpr FastLevel KEPT_FAST_LEVELS[] = {
     {650.0f, 1500.0f, 400.0f, 280.0f, 1200.0f}, // 4
     {650.0f, 1700.0f, 425.0f, 280.0f, 1200.0f}, // 5
     {650.0f, 1700.0f, 450.0f, 280.0f, 1200.0f}, // 6
+    {750.0f, 1700.0f, 450.0f, 280.0f, 1200.0f}, // 7
 };
 constexpr uint8_t KEPT_FAST_LEVEL = 2;
 static_assert(KEPT_FAST_LEVEL < sizeof(KEPT_FAST_LEVELS) / sizeof(KEPT_FAST_LEVELS[0]),
