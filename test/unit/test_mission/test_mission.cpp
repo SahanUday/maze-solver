@@ -316,6 +316,45 @@ static void test_the_way_out_is_the_edge_that_heard_nothing()
 void setUp(void) {}
 void tearDown(void) {}
 
+// Entering the target facing the way out, a drive asked to roll out passes the centre at that speed
+// instead of stopping, and is at the target once over it; facing any other way it stops.
+static void test_a_drive_facing_the_way_out_rolls_over_the_target()
+{
+    static MissionManager ms;
+    const MissionParams p = missionParams();
+    for (const bool facing : {true, false}) {
+        missionReset(ms);
+        CellExplorer &ce = ms.explore;
+        cellExplorerStart(ce, MotionFeedback{});
+        maze::markOpen(ce.map, StoreMapA::kStart, maze::Dir::East);
+        maze::explorerFace(ce.map, maze::Dir::East);
+        cellExplorerDriveKept(ce, StoreMapA::kStart + 1, true, false);
+        cellExplorerRollOut(ce, facing ? maze::Dir::East : maze::Dir::North, 300.0f);
+        // Planned as the drive plans it standing, before its first move.
+        TEST_ASSERT_TRUE(
+            maze::explorerPlanRoute(ce.map, ce.target, maze::kRouteCost, false, ce.route));
+        ce.phase = ExplorePhase::Step;
+        MotionFeedback fb;
+        straightBegin(ce.step.straight, fb, 250.0f, 600.0f, 0.0f, 0.0f);
+        TEST_ASSERT_TRUE(cell_explorer_detail::onWallsReady(ce, p));
+        TEST_ASSERT_EQUAL(facing, ce.rollingOut);
+        TEST_ASSERT_EQUAL_FLOAT(facing ? 300.0f : 0.0f, ce.step.straight.vEndMmS);
+        if (facing) {
+            // Over the centre, still rolling: at the target.
+            Perception pc;
+            pc.motion.distMm = 260.0f;
+            pc.motion.speedMmS = 300.0f;
+            ce.step.straight.refMm = 255.0f;
+            ce.step.straight.refSpeedMmS = 300.0f;
+            ce.step.openAhead = true;
+            MotionTarget target;
+            TEST_ASSERT_EQUAL(
+                static_cast<int>(ExploreStatus::AtTarget),
+                static_cast<int>(cellExplorerStep(ce, p, ExploreInput{}, pc, target)));
+        }
+    }
+}
+
 // The fast run's way back to Section A's marker tile takes the last corner as an arc when the
 // setting asks; the safe run stops and turns there.
 static void test_the_fast_run_arcs_into_the_marker_tile_and_the_safe_run_does_not()
@@ -364,6 +403,7 @@ int main(int, char **)
     UNITY_BEGIN();
     RUN_TEST(test_each_kept_run_has_its_own_gains_and_the_line_keeps_the_explores);
     RUN_TEST(test_the_fast_run_arcs_into_the_marker_tile_and_the_safe_run_does_not);
+    RUN_TEST(test_a_drive_facing_the_way_out_rolls_over_the_target);
     RUN_TEST(test_a_kept_run_resolves_its_parts_and_needs_what_the_exploring_kept);
     RUN_TEST(test_a_frozen_drive_goes_on_at_once_and_a_live_one_stands_to_read);
     RUN_TEST(test_a_drive_standing_past_its_point_on_the_target_has_arrived);

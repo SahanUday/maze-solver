@@ -109,6 +109,11 @@ template <uint8_t N> struct CellExplorerT {
     // target a little off its middle. Off, that corner is taken from rest, so that the side walls
     // can centre the robot before it stops.
     bool arcIntoTarget = false;
+    // Arriving on the target facing `rollOutDir`, roll on over its centre at `rollOutMmS` instead
+    // of stopping (0 = stop). `rollingOut`: this move does.
+    float rollOutMmS = 0.0f;
+    maze::Dir rollOutDir = maze::Dir::North;
+    bool rollingOut = false;
     // Times a reading turned a checked edge of the cell the robot stood in the other way. On a kept
     // map that is a correction: the safe run saves the corrected map for the fast run (RunSave.h).
     uint16_t edits = 0;
@@ -593,6 +598,13 @@ template <uint8_t N> inline bool onWallsReady(CellExplorerT<N> &ce, const CellEx
         ce.entered = false;
         return true;
     }
+    if (ce.targetMode && ce.rollOutMmS > 0.0f && ce.map.pos == ce.target &&
+        ce.map.heading == ce.rollOutDir && !ce.stopHere) {
+        // On the target and facing the way on: pass its centre rolling.
+        ce.step.straight.vEndMmS =
+            ce.rollOutMmS < ce.step.straight.vMaxMmS ? ce.rollOutMmS : ce.step.straight.vMaxMmS;
+        ce.rollingOut = true;
+    }
     ce.decided = true; // the step stops on this centre by itself
     return true;
 }
@@ -639,6 +651,8 @@ inline void cellExplorerDriveTo(CellExplorerT<N> &ce, typename maze::ExplorerT<N
     ce.quickest = false;
     ce.mapFrozen = false;
     ce.arcIntoTarget = false;
+    ce.rollOutMmS = 0.0f;
+    ce.rollingOut = false;
     cell_explorer_detail::beginSense(ce);
 }
 
@@ -653,6 +667,15 @@ inline void cellExplorerDriveKept(CellExplorerT<N> &ce, typename maze::ExplorerT
     ce.quickest = true;
     ce.mapFrozen = freezeMap;
     ce.arcIntoTarget = arcIntoTarget;
+}
+
+// A drive to the target that, arriving facing `dir`, passes its centre at `speedMmS` instead of
+// stopping (the fast run off Section A's marker tile). After cellExplorerDriveKept.
+template <uint8_t N>
+inline void cellExplorerRollOut(CellExplorerT<N> &ce, maze::Dir dir, float speedMmS)
+{
+    ce.rollOutDir = dir;
+    ce.rollOutMmS = speedMmS;
 }
 
 // Stop on the tile the step is heading for. No wall or planner decides this centre any more.
@@ -875,6 +898,10 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
             if (st == MoveStatus::Stuck && !ce.braking) {
                 ce.fault = MissionFault::StuckStep;
                 return ExploreStatus::Fault;
+            }
+            if (st == MoveStatus::Done && ce.rollingOut) {
+                ce.rollingOut = false; // over the target's centre, still rolling
+                return searchOver(ce);
             }
             // The robot runs ahead of its profile (15-25 mm, 2026-12-08): start the arc where the
             // robot reaches the entry, or it swings wide.

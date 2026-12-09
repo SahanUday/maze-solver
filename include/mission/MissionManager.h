@@ -217,6 +217,9 @@ inline void beginExit(MissionManager &ms, const MissionParams &p, const MotionFe
             // against the map.
             cellExplorerDriveKept(ms.explore, ms.marker.tile, p.kept == KeptMode::Fast,
                                   p.kept == KeptMode::Safe, p.arcIntoMarker);
+            if (p.rollOffMarker) {
+                cellExplorerRollOut(ms.explore, ms.marker.exitDir, p.approachSpeedMmS);
+            }
         }
     } else if (ms.explore.map.heading == ms.marker.exitDir) {
         beginApproach(ms, p, fb);

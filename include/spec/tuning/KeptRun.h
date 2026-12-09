@@ -213,6 +213,9 @@ static_assert(KEPT_FAST_ARC_OUTER_MM_S <= KEPT_FAST_WHEEL_MAX_MM_S,
 // 2026-12-08), and the line takes over from the speed the robot has. Not yet run over the gap.
 // 220 ran the course clean (full course, 2026-12-09), and so did 300.
 constexpr float KEPT_FAST_APPROACH_SPEED_MM_S = 300.0f;
+// Arriving on the marker's tile already facing the way out, the fast run rolls on over it at the
+// approach speed instead of stopping on its centre (0.6 s standing, full course 2026-12-09).
+constexpr bool KEPT_FAST_ROLL_OFF_MARKER = true;
 
 // ---- The line, in the fast run ---------------------------------------------------- [TUNED] --
 // The fast run's own copy of the line's settings, to be raised alone. They are the line's own
