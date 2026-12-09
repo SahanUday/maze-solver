@@ -512,6 +512,14 @@ inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perc
         // Into the bend ahead before the array sees it; the line's own steering corrects the rest.
         target.headingRefDeg = headingWrapDeg(
             target.headingRefDeg + lineProfileSteerAhead(ms.lineRec.profile, p.lineUse, along));
+        // A corner: turn at its rate, and let the inner wheel slow as far as that takes.
+        const float rate =
+            lineProfileCornerRate(ms.lineRec.profile, p.lineUse, along, target.speedRefMmS);
+        if (rate != 0.0f) {
+            target.yawRateRefDps = rate;
+            target.rolling = true;
+            target.forwardOnly = false;
+        }
     }
     if (ls != LineStatus::Searching) { // as marker A: a length along the path, not a pivot's sweep
         bridgeEntryWatch(ms.entry, p.pattern, pc);

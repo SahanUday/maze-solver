@@ -435,6 +435,10 @@ static void test_the_line_is_recorded_or_its_bends_slowed_for()
         // ... and turns into it before the array sees it, where the run without one goes on.
         TEST_ASSERT_TRUE_MESSAGE(kept ? t.headingRefDeg > 1.0f : t.headingRefDeg < 1.0f,
                                  kept ? "kept steer" : "none steer");
+        // ... at the corner's rate, the inner wheel free to slow.
+        TEST_ASSERT_TRUE_MESSAGE(kept ? t.yawRateRefDps > 1.0f && !t.forwardOnly
+                                      : t.yawRateRefDps == 0.0f,
+                                 kept ? "kept corner" : "none corner");
         // Only the run without one records.
         TEST_ASSERT_EQUAL_MESSAGE(kept ? 30 : 10, ms.lineRec.profile.count, kept ? "kept" : "none");
     }

@@ -205,6 +205,8 @@ inline void keptParamsSet(MissionParams &p, bool fast)
         p.lineUse.straightMmS = KEPT_FAST_LINE_STRAIGHT_MM_S;
         p.lineUse.steerLeadMm = KEPT_FAST_LINE_STEER_LEAD_MM;
         p.lineUse.steerMaxDeg = KEPT_FAST_LINE_STEER_MAX_DEG;
+        p.lineUse.tightDeg = KEPT_FAST_LINE_CORNER_DEG;
+        p.lineControl.ffPwmPerDpsRolling = KEPT_FAST_FF_PWM_PER_DPS_ROLLING;
         p.entry.speedMmS = KEPT_FAST_ENTRY_SPEED_MM_S;
     }
     keptLeadFit(p);

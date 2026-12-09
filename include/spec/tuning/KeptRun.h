@@ -250,6 +250,13 @@ constexpr float KEPT_FAST_LINE_STRAIGHT_MM_S = 650.0f;
 // next STEER_LEAD_MM is added to its heading reference, so it turns as the bend begins.
 constexpr float KEPT_FAST_LINE_STEER_LEAD_MM = 60.0f;
 constexpr float KEPT_FAST_LINE_STEER_MAX_DEG = 30.0f;
+// With that the S-bend ran well, but the robot still crept 1.2 s round the right-angle corner
+// (2026-12-09): forwardOnly keeps the inner wheel at half the drive, a 200 mm radius at the least,
+// so it ran wide until the error let it turn. Where the record turns CORNER_DEG or more over the
+// lead (the first kink and that corner, not the S-bend), the robot is told the record's turn rate,
+// on the arcs' measured yaw feedforward, and its inner wheel may slow as far as it needs. The ramp
+// is on a straight and keeps forwardOnly.
+constexpr float KEPT_FAST_LINE_CORNER_DEG = 25.0f;
 // From the line's end onto Section B's entry tile, against ENTRY_SPEED_MM_S (130): the robot crept
 // the last 200 mm for 1.3 s (full course, 2026-12-09). Marker B's frames are still several 10 ms
 // samples long at this speed, and a stop from it takes 31 mm at the fast run's braking. 250 ran

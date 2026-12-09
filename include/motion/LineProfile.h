@@ -47,6 +47,9 @@ struct LineProfileUse {
     // is added to the line's heading reference, at most `steerMaxDeg`. 0 = off.
     float steerLeadMm = 0.0f;
     float steerMaxDeg = 0.0f;
+    // A turn of `tightDeg` or more over the next `steerLeadMm` is a corner: the robot is told to
+    // turn at the record's rate there, and may slow its inner wheel as far as it needs. 0 = off.
+    float tightDeg = 0.0f;
 };
 
 inline void lineProfileRecBegin(LineProfileRec &r, float distMm, float headingDeg)
@@ -128,14 +131,27 @@ inline float lineProfileHeadingAt(const LineProfile &p, float alongMm)
            LINE_PROFILE_DEG_PER_UNIT;
 }
 
-// The turn to add to the line's heading reference `alongMm` into it: the record's over the next
-// `steerLeadMm`. 0 when not used.
-inline float lineProfileSteerAhead(const LineProfile &p, const LineProfileUse &u, float alongMm)
+// The record's turn over the next `steerLeadMm`, `alongMm` into the line. 0 when not used.
+inline float lineProfileTurnAhead(const LineProfile &p, const LineProfileUse &u, float alongMm)
 {
     if (!lineProfileUsable(p, u) || u.steerLeadMm <= 0.0f) {
         return 0.0f;
     }
-    const float turn =
-        lineProfileHeadingAt(p, alongMm + u.steerLeadMm) - lineProfileHeadingAt(p, alongMm);
+    return lineProfileHeadingAt(p, alongMm + u.steerLeadMm) - lineProfileHeadingAt(p, alongMm);
+}
+
+// The turn to add to the line's heading reference: the turn ahead, at most `steerMaxDeg`.
+inline float lineProfileSteerAhead(const LineProfile &p, const LineProfileUse &u, float alongMm)
+{
+    const float turn = lineProfileTurnAhead(p, u, alongMm);
     return turn > u.steerMaxDeg ? u.steerMaxDeg : (turn < -u.steerMaxDeg ? -u.steerMaxDeg : turn);
+}
+
+// In a corner, the turn rate to drive at `speedMmS`: the turn ahead over its length. 0 elsewhere.
+inline float lineProfileCornerRate(const LineProfile &p, const LineProfileUse &u, float alongMm,
+                                   float speedMmS)
+{
+    const float turn = lineProfileTurnAhead(p, u, alongMm);
+    const bool corner = u.tightDeg > 0.0f && (turn >= u.tightDeg || turn <= -u.tightDeg);
+    return corner ? speedMmS * turn / u.steerLeadMm : 0.0f;
 }

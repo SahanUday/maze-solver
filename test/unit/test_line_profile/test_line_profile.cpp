@@ -102,6 +102,12 @@ static void test_the_steering_leads_by_the_turn_ahead_in_the_record()
     LineProfileUse off = u;
     off.steerLeadMm = 0.0f;
     TEST_ASSERT_EQUAL_FLOAT(0.0f, lineProfileSteerAhead(p, off, 570.0f));
+
+    // A corner, 30 degrees in the next 60 mm: turned at its rate; a gentler stretch is not one.
+    u.tightDeg = 25.0f;
+    TEST_ASSERT_FLOAT_WITHIN(0.5f, 150.0f, lineProfileCornerRate(p, u, 660.0f, 300.0f));
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, lineProfileCornerRate(p, u, 570.0f, 300.0f)); // 15 degrees
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, lineProfileCornerRate(p, u, 300.0f, 300.0f));
 }
 
 int main(int, char **)
