@@ -74,7 +74,6 @@ inline MissionParams missionParams()
     c.ffScaleR = FEEDFORWARD_RIGHT_SCALE;
     c.ffPwmPerMmS = FEEDFORWARD_PWM_PER_MM_S;
     c.ffPwmPerDps = FEEDFORWARD_PWM_PER_DPS;
-    c.ffPwmPerDpsRolling = FEEDFORWARD_PWM_PER_DPS_ROLLING;
     c.ffPwmFriction = FEEDFORWARD_FRICTION_DUTY;
     c.minPwmL = CONTROL_MIN_PWM_L;
     c.minPwmR = CONTROL_MIN_PWM_R;
@@ -118,10 +117,7 @@ inline MissionParams missionParams()
     return p;
 }
 
-// The walls are sampled a braking distance before a centre, so that the decision to roll on is made
-// before the move starts to brake for it, up to the run's own limit (KEPT_SAMPLE_LEAD_MAX_MM, and
-// KEPT_FAST_SAMPLE_LEAD_MAX_MM for the fast run, whose map is not written). Call again after
-// changing the cruise speed or the acceleration.
+// Lengthen the wall sampling lead towards the braking distance, up to the run's limit.
 inline void keptLeadFit(MissionParams &p)
 {
     const float brakeMm = p.step.cruiseMmS * p.step.cruiseMmS / (2.0f * p.step.plan.accelMmS2);
@@ -141,24 +137,19 @@ inline void keptParamsSet(MissionParams &p, bool fast)
     p.step.cruiseMmS = fast ? KEPT_FAST_SPEED_MM_S : KEPT_SAFE_SPEED_MM_S;
     p.step.plan.accelMmS2 = fast ? KEPT_FAST_ACCEL_MM_S2 : KEPT_SAFE_ACCEL_MM_S2;
     p.step.plan.turnRateMaxDps = fast ? KEPT_FAST_TURN_RATE_DPS : KEPT_SAFE_TURN_RATE_DPS;
-    if (fast) {
-        p.step.plan.turnAccelDps2 = KEPT_FAST_TURN_ACCEL_DPS2;
-    }
     p.step.wall.kp = KEPT_WALL_KP;
     p.step.arc.on = fast && KEPT_FAST_ARCS;
     p.step.arc.speedMmS = KEPT_FAST_ARC_SPEED_MM_S;
     p.step.arc.radiusMm = KEPT_FAST_ARC_RADIUS_MM;
     p.step.arc.chainMax = KEPT_FAST_ARC_CHAIN_MAX;
-    // The fast run's maze moves drive on the wheels as measured; the line keeps lineControl.
+    p.line.holdSpeed = fast && KEPT_FAST_LINE_HOLD_SPEED;
     if (fast) {
+        p.step.plan.turnAccelDps2 = KEPT_FAST_TURN_ACCEL_DPS2;
+        // The maze moves drive on the wheels as measured; the line keeps lineControl.
         p.control.ffPwmPerMmS = KEPT_FAST_FF_PWM_PER_MM_S;
         p.control.ffPwmFriction = KEPT_FAST_FF_FRICTION_DUTY;
         p.control.ffScaleR = KEPT_FAST_FF_RIGHT_SCALE;
         p.control.ffPwmPerDpsRolling = KEPT_FAST_FF_PWM_PER_DPS_ROLLING;
-    }
-    // The line: the speed held by the distance loop, and slowed in a bend (fast run only).
-    p.line.holdSpeed = fast && KEPT_FAST_LINE_HOLD_SPEED;
-    if (fast) {
         p.line.speedMmS = KEPT_FAST_LINE_SPEED_MM_S;
         p.line.slowdownPct = KEPT_FAST_LINE_SLOWDOWN_PCT;
         p.line.slowdownErrMm = KEPT_FAST_LINE_SLOWDOWN_ERR_MM;

@@ -161,10 +161,7 @@ float g_moveHeading0 = 0.0f;
 int16_t g_dutyL = 0;
 int16_t g_dutyR = 0;
 
-// `a`: a straight in, one arc, a straight out, as the fast run takes a corner (ADR 0039)
-// In the maze: from rest on a tile's centre with the corner tile `tiles` ahead, in at up to the
-// fast run's straight speed, braking to the arc speed at the arc's entry (r short of the corner
-// tile's centre), the arc, then out to the centre of the tile after the corner.
+// `a`: from a tile centre, in to the corner `tiles` ahead, the arc, out to the next centre.
 constexpr float ARC_SPEED_MAX_MM_S = 400.0f;
 constexpr long ARC_TILES_DEFAULT = 2;
 constexpr long ARC_TILES_MAX = 6;
@@ -173,20 +170,17 @@ constexpr uint16_t ARC_LOG_MS = 20;
 enum class ArcLeg : uint8_t { In, Arc, Out };
 ArcLeg g_arcLeg = ArcLeg::In;
 Arc g_arc;
-PlanParams g_arcPlan;         // the move's plan, at the fast run's acceleration
-MotionControlParams g_arcCtl; // the controller, with the rolling feedforward asked for
-bool g_arcUnwind = false;     // u: the heading integral is dropped when the error changes sign
-bool g_arcAtMeasured = false; // m: into the arc when the robot reaches its entry, not the profile
-float g_arcLateMm = 0.0f;     // how far past the entry the robot was when the arc began
-float g_arcStartErr = 0.0f;   // heading ref - heading on the arc's first tick
-bool g_arcFirst = false;      // the next arc tick is its first
-bool g_arcYawMeasured =
-    false;                   // v: the arc's yaw feedforward from the measured speed, not the plan's
-bool g_arcByWall = false;    // w: into the arc when the front wall reads the entry's distance
-int16_t g_arcEntryFront = 0; // the front reading when the arc began
-// w: at a tile's centre facing a wall the front reads ~120 (2026-12-08); the arc's entry is r
-// short of the corner tile's centre. Trusted only in the last ARC_WALL_WINDOW_MM before the
-// odometer's entry (a post read past the wall reads short), else the odometer's (m) entry.
+PlanParams g_arcPlan;          // the move's plan, at the fast run's acceleration
+MotionControlParams g_arcCtl;  // the controller, with the rolling feedforward asked for
+bool g_arcAtMeasured = false;  // m: into the arc when the robot reaches its entry, not the profile
+float g_arcLateMm = 0.0f;      // how far past the entry the robot was when the arc began
+float g_arcStartErr = 0.0f;    // heading ref - heading on the arc's first tick
+bool g_arcFirst = false;       // the next arc tick is its first
+bool g_arcYawMeasured = false; // v: yaw rate from the measured speed
+bool g_arcByWall = false;      // w: into the arc by the front wall
+int16_t g_arcEntryFront = 0;   // the front reading when the arc began
+// w: the front reads ~120 at a centre facing a wall (2026-12-08). Trusted only in the last
+// ARC_WALL_WINDOW_MM before the odometer's entry.
 constexpr float ARC_FRONT_AT_CENTRE_MM = 120.0f;
 constexpr float ARC_WALL_WINDOW_MM = 60.0f;
 constexpr float ARC_WALL_LATE_MM = 30.0f;
@@ -371,18 +365,13 @@ void printHelp()
     Serial.println(F("#   s <mm> [mm/s]   closed-loop straight, signed, |mm| <= 2100"));
     Serial.println(F("#   t <deg>         closed-loop turn in place, CCW positive, |deg| <= 360"));
     Serial.println(F("#   sf <mm> [mm/s]  as s, with the fast run's plan and feedforward"));
-    Serial.println(F("#   a <mm/s> <r_mm> <deg> [tiles] [ff|d] [fum]  a maze corner, fast run's"));
     Serial.println(
-        F("#                   controller: from a tile centre, corner tile `tiles` ahead"));
+        F("#   a <mm/s> <r_mm> <deg> [tiles] [ff|d] [mvw]  a corner as the fast run's:"));
+    Serial.println(F("#                   from a tile centre, corner `tiles` ahead (2), CCW +."));
     Serial.println(
-        F("#                   (2), arc CCW +, stop on the next centre. ff: rolling yaw"));
-    Serial.println(F("#                   feedforward (d = the fast run's). u: drop the heading"));
-    Serial.println(F("#                   integral on a sign change (the arc always does);"));
+        F("#                   ff: rolling yaw feedforward. m: arc when the robot is at"));
     Serial.println(
-        F("#                   m: into the arc when the robot, not the profile, is there;"));
-    Serial.println(
-        F("#                   v: arc yaw from the measured speed; w: arc by the front"));
-    Serial.println(F("#                   wall"));
+        F("#                   the entry; v: yaw from measured speed; w: by front wall"));
     Serial.println(F("# Other: p settings, h help, x stop"));
 }
 
@@ -830,9 +819,7 @@ void moveTick()
 }
 
 // ---- `a`: a corner as the fast run takes it --------------------------------------
-// A straight in from rest that reaches the arc speed at the arc's entry, the arc (the mission's
-// arcBegin/arcStep, its heading following the odometer), and a straight out from the arc's end, as
-// stepCellBeginAfterArc() starts it. No wall steering: on open floor there is none to do.
+// The mission's arcBegin/arcStep, with no wall steering.
 
 void arcLog(const MotionTarget &t)
 {
@@ -872,7 +859,6 @@ void arcEnd(const __FlashStringHelper *why)
     printCsv(g_arcTiles);
     printCsvF(g_arcCtl.ffPwmPerDpsRolling, 2);
     Serial.print(',');
-    Serial.print(g_arcUnwind ? "u" : "");
     Serial.print(g_arcAtMeasured ? "m" : "");
     Serial.print(g_arcYawMeasured ? "v" : "");
     Serial.print(g_arcByWall ? "w" : "");
@@ -900,7 +886,6 @@ void arcBeginCmd(float speed, float radius, float sweep, uint8_t tiles, float ff
     if (ff >= 0.0f) {
         g_arcCtl.ffPwmPerDpsRolling = ff;
     }
-    g_arcUnwind = opts != nullptr && strchr(opts, 'u') != nullptr;
     g_arcAtMeasured = opts != nullptr && strchr(opts, 'm') != nullptr;
     g_arcYawMeasured = opts != nullptr && strchr(opts, 'v') != nullptr;
     g_arcByWall = opts != nullptr && strchr(opts, 'w') != nullptr;
@@ -936,11 +921,11 @@ void arcTick()
     MoveStatus st = MoveStatus::Running;
     if (g_arcLeg == ArcLeg::Arc) {
         st = arcStep(g_arc, g_arcPlan, g_per.motion, CONTROL_LOOP_PERIOD_MS, target);
-        target.unwindTurn = target.unwindTurn || g_arcUnwind;
         // v: the reference heading follows the odometer, so its rate is the measured speed's.
         if (g_arcYawMeasured && target.yawRateRefDps != 0.0f) {
             const float v = g_per.motion.speedMmS > 0.0f ? g_per.motion.speedMmS : 0.0f;
-            target.yawRateRefDps = (g_arcSweep > 0.0f ? 1.0f : -1.0f) * v / g_arcRadius * 57.29578f;
+            target.yawRateRefDps =
+                (g_arcSweep > 0.0f ? 1.0f : -1.0f) * v / g_arcRadius * ARC_RAD_TO_DEG;
         }
         if (g_arcFirst) {
             g_arcFirst = false;
@@ -1205,7 +1190,7 @@ void cmdArc(char *a1, char *a2, char *a3, char *a4, char *a5, char *a6)
     if (!parseFloat(a1, v) || !parseFloat(a2, r) || !parseFloat(a3, deg) ||
         (a4 != nullptr && !parseLong(a4, tiles)) || (ffGiven && !parseFloat(a5, ff))) {
         Serial.println(
-            F("# usage: a <mm/s> <r mm> <deg> [tiles] [ff|d] [fum], e.g. a 175 130 90 3 d um"));
+            F("# usage: a <mm/s> <r mm> <deg> [tiles] [ff|d] [mvw], e.g. a 175 130 90 3 d m"));
         return;
     }
     if (v < 50.0f || v > ARC_SPEED_MAX_MM_S || r < 50.0f || r > 0.5f * g_fast.step.pitchMm ||

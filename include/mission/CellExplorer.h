@@ -112,15 +112,13 @@ template <uint8_t N> struct CellExplorerT {
 
     StepCell step;
     Turn turn;
-    // A corner taken as an arc (ArcParams, frozen map only): the step in progress ends at its entry
-    // (`arcPending`, turning `arcTurn`: +1 left, -1 right), the arc runs in the Arc phase and ends
-    // facing `arcTo`. `arcChain` counts the arcs in a row, with no full tile between them.
+    // An arc corner (frozen map only). The step ends at its entry (`arcPending`), turning `arcTurn`
+    // (+1 left, -1 right) to face `arcTo`; `arcChain` counts arcs with no full tile between.
     Arc arc;
     bool arcPending = false;
     int8_t arcTurn = 0;
     maze::Dir arcTo = maze::Dir::North;
     uint8_t arcChain = 0;
-    uint16_t arcs = 0;
 
     // The cell being read: votes while standing, and what they said.
     uint8_t votes[3][3] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
@@ -347,18 +345,14 @@ inline bool driveStep(CellExplorerT<N> &ce, const CellExplorerParams &p, bool st
     return maze::explorerRouteNext(ce.map, ce.route, next);
 }
 
-// Corners as arcs. The route to the target is known (a frozen map is driven, not read), so the
-// corner is taken without stopping where the arc is on and the speed allows.
+// Arcs need a route known ahead: the drive on a frozen map.
 template <uint8_t N> inline bool arcsOn(const CellExplorerT<N> &ce, const CellExplorerParams &p)
 {
     return p.step.arc.on && ce.quickest && ce.mapFrozen && !ce.stopHere;
 }
 
-// Whether the planned route turns a quarter at the tile after the one ahead along `heading`, and
-// which way: +1 left, -1 right; 0 straight on, a half turn, or the target is that tile or the one
-// the turn leads into. The turn into the target is taken from rest: an arc leaves the robot half a
-// tile from the target's centre, too little for the side walls to centre it, and the marker's tile
-// sends it straight on over the gap from where it stands.
+// Whether the route turns at the tile ahead: +1 left, -1 right, 0 no arc. The turn into the target
+// is taken from rest, so the side walls can centre the robot before it stops.
 template <uint8_t N> inline int8_t cornerAfter(const CellExplorerT<N> &ce, maze::Dir heading)
 {
     typename maze::ExplorerT<N>::Index ahead = 0;
@@ -375,9 +369,8 @@ template <uint8_t N> inline int8_t cornerAfter(const CellExplorerT<N> &ce, maze:
     return next == maze::turnRight(heading) ? -1 : 0;
 }
 
-// Whether the map lets the front wall place the entry of an arc at the tile ahead: that corner tile
-// has a wall straight on, or the edge is not known. An edge checked and open (a junction) does
-// not: the wall the sensor sees is beyond the corner.
+// Whether the front wall may place the entry: not where the corner tile is known open ahead, the
+// wall seen being beyond it.
 template <uint8_t N> inline bool cornerWallAhead(const CellExplorerT<N> &ce)
 {
     typename maze::ExplorerT<N>::Index ahead = 0;
@@ -388,8 +381,7 @@ template <uint8_t N> inline bool cornerWallAhead(const CellExplorerT<N> &ce)
     return (c & maze::wallBit(ce.map.heading)) != 0 || (c & maze::checkedBit(ce.map.heading)) == 0;
 }
 
-// Begin the arc, at `entryMm` on the odometer, from the reference the move in left running
-// (`refMm`, `refSpeedMmS`).
+// Begin the arc at `entryMm` on the odometer, from the move in's running reference.
 template <uint8_t N>
 inline void beginArc(CellExplorerT<N> &ce, const CellExplorerParams &p, float entryMm, float refMm,
                      float refSpeedMmS)
@@ -413,9 +405,8 @@ template <uint8_t N> inline void resetMove(CellExplorerT<N> &ce)
     ce.crept = false;
 }
 
-// The arc has gone round: the map is in the corner tile facing out of it, and the next move starts
-// on the arc's reference, to the next arc's entry if the route turns again at once (and the chain
-// allows it), otherwise to the centre of the tile ahead. False: the map has no edge to cross.
+// The arc is round: move the map into the corner tile and start the leg out, or the next arc.
+// False: the map has no edge to cross.
 template <uint8_t N>
 inline bool finishArc(CellExplorerT<N> &ce, const CellExplorerParams &p, const MotionFeedback &fb)
 {
@@ -424,7 +415,6 @@ inline bool finishArc(CellExplorerT<N> &ce, const CellExplorerParams &p, const M
         return false;
     }
     maze::explorerFace(ce.map, ce.arcTo);
-    ++ce.arcs;
     ++ce.moves;
     if (ce.arcChain < 255) {
         ++ce.arcChain;
@@ -847,8 +837,7 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                     return ExploreStatus::Braked;
                 }
             }
-            // (Not on the way to an arc's entry: the corner tile's walls are not read, and the map
-            // enters it when the arc is done.)
+            // Not before an arc: the corner tile is entered when the arc is done.
             if (ce.step.wallsReady && !ce.decided && !ce.step.blocked && !ce.stopHere &&
                 !ce.arcPending) {
                 if (!onWallsReady(ce, p)) {
@@ -862,16 +851,14 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                 ce.fault = MissionFault::StuckStep;
                 return ExploreStatus::Fault;
             }
-            // The robot runs ahead of its profile (on the robot, 2026-12-08, by 15-25 mm at the end
-            // of a straight): into the arc where the robot reaches its entry, not where the profile
-            // does, or the arc starts late, with its heading already behind, and swings wide.
+            // The robot runs ahead of its profile (15-25 mm, 2026-12-08): start the arc where the
+            // robot reaches the entry, or it swings wide.
             if (st == MoveStatus::Running && ce.arcPending &&
                 fb.distMm >= ce.step.straight.targetMm) {
                 st = MoveStatus::Done;
             }
             if (st == MoveStatus::Done && ce.arcPending) {
-                // At the arc's entry, rolling: carry on into it. A move cut short (a wall inside
-                // the stop distance) is no entry: it stopped, and the stop is handled below.
+                // At the entry and rolling. A move cut short by a wall falls through to the stop.
                 ce.arcPending = false;
                 if (!ce.step.blocked && !ce.stopHere && ce.step.straight.vEndMmS > 0.0f) {
                     beginArc(ce, p, ce.step.straight.targetMm, ce.step.straight.refMm,

@@ -94,24 +94,8 @@ struct Straight {
     ProgressWatch watch;
 };
 
-// Start a move of `distMm` (signed) from the current position, at the measured speed.
-inline void straightBegin(Straight &s, const MotionFeedback &fb, float distMm, float vMaxMmS,
-                          float vEndMmS, float headingRefDeg)
-{
-    s.targetMm = fb.distMm + distMm;
-    s.forward = distMm >= 0.0f;
-    s.refMm = fb.distMm;
-    s.refSpeedMmS = fb.speedMmS;
-    s.vMaxMmS = vMaxMmS;
-    s.vEndMmS = vEndMmS;
-    s.headingRefDeg = headingRefDeg;
-    s.fresh = true;
-    progressBegin(s.watch, absf(distMm));
-}
-
-// Start a move of `distMm` (signed) that carries on from a reference already running: the speed and
-// position are the previous move's reference, not the measured robot's, and the controller keeps
-// its integrals. For the move that follows an arc.
+// Start a move that carries on a reference already running (after an arc): the controller keeps its
+// integrals.
 inline void straightBeginFrom(Straight &s, float refMm, float refSpeedMmS, float distMm,
                               float vMaxMmS, float vEndMmS, float headingRefDeg)
 {
@@ -124,6 +108,14 @@ inline void straightBeginFrom(Straight &s, float refMm, float refSpeedMmS, float
     s.headingRefDeg = headingRefDeg;
     s.fresh = false;
     progressBegin(s.watch, absf(distMm));
+}
+
+// Start a move of `distMm` (signed) from the current position, at the measured speed.
+inline void straightBegin(Straight &s, const MotionFeedback &fb, float distMm, float vMaxMmS,
+                          float vEndMmS, float headingRefDeg)
+{
+    straightBeginFrom(s, fb.distMm, fb.speedMmS, distMm, vMaxMmS, vEndMmS, headingRefDeg);
+    s.fresh = true;
 }
 
 // Move the finish line `addMm` on (signed like `distMm`) and change the arrival speed.
@@ -264,13 +256,10 @@ inline MoveStatus turnStep(Turn &t, const PlanParams &plan, const MotionFeedback
 
 // ---- Arc ---------------------------------------------------------------------
 
-// How a corner is taken without stopping: a circular arc of `radiusMm` through the corner tile,
-// from the centreline of the way in to the centreline of the way out, at a speed that is held all
-// the way round. Arcs are for a run on a map that is trusted (the fast run).
+// A corner taken without stopping, as a circular arc through its tile.
 struct ArcParams {
     bool on = false;
-    float speedMmS =
-        0.0f; // through the corner; the move in brakes to it, the move out starts at it
+    float speedMmS = 0.0f; // held through the corner
     float radiusMm = 0.0f; // 0 = half the tile pitch (the biggest that fits the tile)
     uint8_t chainMax = 1;  // arcs in a row, with no full tile of straight between them
 };
@@ -288,15 +277,11 @@ struct Arc {
 };
 
 constexpr float ARC_RAD_TO_DEG = 57.29578f;
-// An arc whose measured heading is this far from its reference is not going round: a robot held by
-// a wall turns its wheels on and the odometer says the arc is round. In the host (an ideal gyro)
-// the largest error in an arc of 57 clean fast runs was 8 degrees; the robot's is not measured.
+// A heading this far behind the arc's is a robot held by a wall: its wheels turn on, and the
+// odometer alone would call the arc done. 8 deg was the most in clean host runs; not measured.
 constexpr float ARC_STUCK_HEADING_DEG = 30.0f;
 
-// Begin an arc from a reference already running (the straight that came to its entry): `refMm`
-// and `refSpeedMmS` are that reference's, so nothing jumps; `entryMm` is where the arc is to
-// begin on the odometer (the straight's target). The distance it covers is radius * |sweep|; the
-// heading reference sweeps with it, the yaw rate is speed / radius.
+// `entryMm`: where on the odometer the arc begins. `refMm`, `refSpeedMmS`: the running reference.
 inline void arcBegin(Arc &a, float entryMm, float refMm, float refSpeedMmS, float speedMmS,
                      float radiusMm, float startHeadingDeg, float sweepDeg)
 {
@@ -311,11 +296,8 @@ inline void arcBegin(Arc &a, float entryMm, float refMm, float refSpeedMmS, floa
     progressBegin(a.watch, a.targetMm - entryMm);
 }
 
-// One tick. The speed reference runs on its own profile, as in a straight; the heading reference
-// and the yaw rate follow the robot's own odometer through the arc, not the reference. A robot
-// that is `lag` mm behind its reference (the controller's following error) at the entry would
-// otherwise turn `lag` mm early on the path and leave the corner that far to one side. Done once
-// the odometer has gone round.
+// The heading follows the odometer, not the speed reference: a robot lagging its reference would
+// otherwise turn early and leave the corner off to one side.
 inline MoveStatus arcStep(Arc &a, const PlanParams &plan, const MotionFeedback &fb, uint16_t dtMs,
                           MotionTarget &out)
 {
@@ -338,11 +320,8 @@ inline MoveStatus arcStep(Arc &a, const PlanParams &plan, const MotionFeedback &
     out.pivot = false;
     out.rolling = true;
     out.newMove = false; // the reference carries on from the move into the arc
-    // A heading integral built while the arc catches up holds it turning past its reference.
     out.unwindTurn = true;
 
-    // The odometer counts wheels turning, and a robot held by a wall turns them on: its heading,
-    // from the gyro, is what says the arc is going round.
     if (absf(headingWrapDeg(out.headingRefDeg - fb.headingDeg)) > ARC_STUCK_HEADING_DEG) {
         return MoveStatus::Stuck;
     }

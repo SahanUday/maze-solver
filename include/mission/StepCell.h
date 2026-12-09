@@ -59,8 +59,7 @@ struct StepCellParams {
     float pitchMinMm = TILE_PITCH_MIN_MM;
     float pitchMaxMm = TILE_PITCH_MAX_MM;
     float pitchGain = PITCH_LEARN_GAIN;
-    // Corners taken as arcs instead of a stop and a pivot (the explorer's drive to a tile on a
-    // frozen map). Off unless the caller turns it on.
+    // Off unless the caller turns it on.
     ArcParams arc;
 };
 static_assert(SIDE_EDGE_BEAM_DEG == 0.0f, "edgeBeamTan holds tan(SIDE_EDGE_BEAM_DEG): update both");
@@ -126,13 +125,9 @@ struct StepCell {
     float lastBoundaryMm = 0.0f;
     bool haveBoundary = false;
     uint16_t boundaries = 0; // since the explorer began
-    // The move ends at the entry of an arc (a corner tile's centreline, `arc.radiusMm` before its
-    // centre) and arrives at the arc's speed, not at rest. A wall ahead, or a side edge seen before
-    // the walls are sampled, moves the entry.
+    // The move ends at an arc's entry, `radius` short of the corner tile's centre, still rolling.
     bool arcApproach = false;
-    // The corner tile of that arc has a wall straight on: the wall the front sensor sees is the
-    // corner's own, and places the entry. False when the corner is open ahead (a junction): the
-    // wall seen is a tile or more beyond it, and would put the arc that much late.
+    // The corner tile has a wall straight on, so the front sensor may place the entry.
     bool arcWallAhead = true;
 };
 
@@ -225,8 +220,7 @@ inline void stepCellContinue(StepCell &sc, const StepCellParams &p)
 
 // ---- Corners as arcs -------------------------------------------------------
 
-// The radius an arc through a tile of this pitch has: the one asked for, never more than half the
-// pitch (the arc would leave the tile), or half the pitch.
+// The radius asked for, at most half the pitch (0 = half).
 inline float stepCellArcRadius(const StepCell &sc, const StepCellParams &p)
 {
     const float half = 0.5f * stepCellPitch(sc, p);
@@ -239,8 +233,7 @@ inline float stepCellArcSpeed(const StepCellParams &p)
     return p.arc.speedMmS < p.cruiseMmS ? p.arc.speedMmS : p.cruiseMmS;
 }
 
-// Whether a move running at its reference speed can still brake to the arc's speed by an entry
-// `lengthMm` on: the corner was found too late for it, and takes the stop and the pivot instead.
+// Whether the move can still brake to the arc speed within `lengthMm`.
 inline bool stepCellCanBrakeToArc(const StepCell &sc, const StepCellParams &p, float lengthMm)
 {
     const float va = stepCellArcSpeed(p);
@@ -250,9 +243,7 @@ inline bool stepCellCanBrakeToArc(const StepCell &sc, const StepCellParams &p, f
     return needed <= lengthMm;
 }
 
-// The next cell is straight on and the one after it is a corner taken as an arc: roll through this
-// centre as far as the arc's entry, `radius` short of that corner tile's centre, and arrive there
-// at the arc's speed.
+// Roll through this centre to the entry of an arc in the tile after.
 inline void stepCellContinueToArc(StepCell &sc, const StepCellParams &p)
 {
     const float add = stepCellPitch(sc, p) - stepCellArcRadius(sc, p);
@@ -260,6 +251,17 @@ inline void stepCellContinueToArc(StepCell &sc, const StepCellParams &p)
     sc.plannedMm += add;
     stepCellClearCell(sc);
     sc.arcApproach = true;
+}
+
+// How far short of a centre the move ends, and at what speed: only an arc approach has either.
+inline float stepCellEndShortMm(const StepCell &sc, const StepCellParams &p)
+{
+    return sc.arcApproach ? stepCellArcRadius(sc, p) : 0.0f;
+}
+
+inline float stepCellEndSpeed(const StepCell &sc, const StepCellParams &p)
+{
+    return sc.arcApproach ? stepCellArcSpeed(p) : 0.0f;
 }
 
 // Begin from a centre, at rest, to the entry of an arc through the next tile.
@@ -273,10 +275,8 @@ inline void stepCellBeginToArc(StepCell &sc, const StepCellParams &p, const Moti
     sc.arcApproach = true;
 }
 
-// Begin where an arc ended: `endMm` on the odometer, on the arc's reference (`refMm`, which is
-// ahead of it by the following error). `toArc`: the next corner is an arc too, `gapMm` on (the tile
-// pitch less two radii); otherwise to the centre of the tile ahead, `radius` on from where the arc
-// left the corner tile's centre.
+// Begin where an arc ended (`endMm`), on its reference (`refMm`). To the next arc's entry
+// (`toArc`) or the centre of the tile ahead.
 inline void stepCellBeginAfterArc(StepCell &sc, const StepCellParams &p, const MotionFeedback &fb,
                                   float endMm, float refMm, float refSpeedMmS, float headingRefDeg,
                                   float radiusMm, bool toArc)
@@ -409,17 +409,14 @@ inline bool frontLogic(StepCell &sc, const StepCellParams &p, const MotionFeedba
         return false;
     }
 
-    // On the way to an arc the move ends `radius` short of the corner tile's stop point, rolling at
-    // the arc's speed, so the wall ahead is that much nearer a stop and the braking is to the
-    // speed.
-    const float shortOf = sc.arcApproach ? stepCellArcRadius(sc, p) : 0.0f;
-    const float vEnd = sc.arcApproach ? stepCellArcSpeed(p) : 0.0f;
+    // On an arc approach the target is `radius` short of the stop point.
+    const float shortOf = stepCellEndShortMm(sc, p);
+    const float vEnd = stepCellEndSpeed(sc, p);
     const float v = sc.straight.refSpeedMmS > 0.0f ? sc.straight.refSpeedMmS : 0.0f;
     const float brakeMm = p.plan.accelMmS2 > 0.0f && v > vEnd
                               ? (v * v - vEnd * vEnd) / (2.0f * p.plan.accelMmS2)
                               : 0.0f;
-    // An arc's approach is not a stop: the wall places its entry as soon as its echo is steady,
-    // however far off, where a stop acts only once the wall is within braking distance.
+    // An arc's entry is placed from the first steady echo; a stop only within braking distance.
     const bool inside =
         sc.arcApproach || sc.wallMm - shortOf <= fb.distMm + brakeMm + v * p.echoMs * 0.001f;
     const bool confirmed =
@@ -435,11 +432,9 @@ inline bool frontLogic(StepCell &sc, const StepCellParams &p, const MotionFeedba
     }
     const float shift = sc.anchorMm - shortOf - sc.straight.targetMm;
     if (inside && sc.arcApproach) {
-        // The arc's entry is where the wall says, either way: its tile is not to be stopped short
-        // of. Only the corner's own wall says it, and only within half a tile of the planned entry
-        // in all: measured against the target, a smoothed anchor creeping out to a farther wall
-        // (seen past an open corner) passes the bound a step at a time and carries the arc a tile
-        // on.
+        // Either way, but only by the corner's own wall and within `believed` of the planned entry:
+        // measured from the target, a smoothed anchor creeps out to a farther wall a step at a
+        // time.
         const float fromPlan = sc.anchorMm - shortOf - sc.plannedMm;
         if (sc.arcWallAhead && fromPlan > -believed && fromPlan < believed) {
             straightRetarget(sc.straight, sc.anchorMm - shortOf, vEnd, p.plan.accelMmS2);
@@ -513,10 +508,9 @@ inline void takeEdge(StepCell &sc, const StepCellParams &p, int side, const Edge
     const float face = static_cast<float>(ev.wallMm) - p.sideFaceMm[side];
     const float reach = (face > 0.0f ? face : 0.0f) * p.edgeBeamTan;
     const float boundary = ev.distMm + p.sideForwardMm + (ev.rising ? reach : -reach);
-    // On the way to an arc the move ends `radius` short of the corner tile's centre, at the arc's
-    // speed.
-    const float shortOf = sc.arcApproach ? stepCellArcRadius(sc, p) : 0.0f;
-    const float vEnd = sc.arcApproach ? stepCellArcSpeed(p) : 0.0f;
+    // The corner tile's centre is `shortOf` past the target.
+    const float shortOf = stepCellEndShortMm(sc, p);
+    const float vEnd = stepCellEndSpeed(sc, p);
     const float expected = sc.straight.targetMm + shortOf - 0.5f * pitch;
     const float off = boundary - expected;
     if (off > p.edgeGateMm || off < -p.edgeGateMm) {

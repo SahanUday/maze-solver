@@ -28,11 +28,8 @@ struct LineParams {
     float accelMmS2 = 0.0f;
     float slowdownErrMm = 0.0f; // error at which the speed has dropped to slowdownPct; 0 = never
     uint8_t slowdownPct = 100;
-    // Hold the speed with the distance loop: the follower's reference position advances at the
-    // reference speed, instead of being the odometer, so a speed that the feedforward alone does
-    // not give is made up (a ramp, a floor that grips differently). The reference stays within
-    // `holdLagMm` of the robot so a stuck robot is not pushed ever harder. false = feedforward
-    // alone.
+    // Hold the speed with the distance loop: the reference advances at the reference speed, at most
+    // holdLagMm from the robot. false = feedforward alone.
     bool holdSpeed = false;
     float holdLagMm = 30.0f;
     float searchRateDps = 0.0f;  // spin rate while the line is lost; 0 = straight on
@@ -68,7 +65,7 @@ struct LineFollow {
     enum class Mode : uint8_t { Follow, Search, Ended, Lost, OnFloor };
     Mode mode = Mode::Follow;
     float refSpeedMmS = 0.0f;
-    float refDistMm = 0.0f;      // the reference position of a held speed (LineParams::holdSpeed)
+    float refDistMm = 0.0f;      // reference position (holdSpeed)
     float holdHeadingDeg = 0.0f; // last heading with the line in view
     float filtErrMm = 0.0f;
     bool haveErr = false;
