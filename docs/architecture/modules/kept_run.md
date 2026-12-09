@@ -60,6 +60,9 @@ The fast run's maze moves drive on the wheels' feedforward as measured on the ro
 `MissionParams::control`; the line, and the drive from its end onto Section B's entry tile, keep the explore's
 (`MissionParams::lineControl`).
 
+Each kept run steers with its own heading and distance gains (`KEPT_SAFE_*` and `KEPT_FAST_KP_TURN` and
+the like), set to the explore's until bench tests give better ones; the line keeps the explore's.
+
 The fast run has its own line settings (`KEPT_FAST_LINE_*`), set to the line's own: the speed held at 450 mm/s
 ([0041](../decisions/0041-run-the-line-at-450-mm-s-with-the-speed-held.md)). The safe run uses the line's.
 

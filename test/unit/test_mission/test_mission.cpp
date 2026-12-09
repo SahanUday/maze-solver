@@ -290,9 +290,30 @@ static void test_the_way_out_is_the_edge_that_heard_nothing()
 void setUp(void) {}
 void tearDown(void) {}
 
+// Each kept run steers with its own gains (KeptRun.h); the line keeps the explore's.
+static void test_each_kept_run_has_its_own_gains_and_the_line_keeps_the_explores()
+{
+    for (const bool fast : {false, true}) {
+        MissionParams p = missionParams();
+        keptParamsSet(p, fast);
+        TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_KP_TURN : KEPT_SAFE_KP_TURN, p.control.kpTurn);
+        TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_KD_TURN : KEPT_SAFE_KD_TURN, p.control.kdTurn);
+        TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_KI_TURN_HOLD : KEPT_SAFE_KI_TURN_HOLD,
+                                p.control.kiHold);
+        TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_KP_DISTANCE : KEPT_SAFE_KP_DISTANCE,
+                                p.control.kpDist);
+        TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_KI_DISTANCE : KEPT_SAFE_KI_DISTANCE,
+                                p.control.kiDist);
+        TEST_ASSERT_EQUAL_FLOAT(KP_TURN, p.lineControl.kpTurn);
+        TEST_ASSERT_EQUAL_FLOAT(KD_TURN, p.lineControl.kdTurn);
+        TEST_ASSERT_EQUAL_FLOAT(KP_DISTANCE, p.lineControl.kpDist);
+    }
+}
+
 int main(int, char **)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_each_kept_run_has_its_own_gains_and_the_line_keeps_the_explores);
     RUN_TEST(test_a_kept_run_resolves_its_parts_and_needs_what_the_exploring_kept);
     RUN_TEST(test_a_frozen_drive_goes_on_at_once_and_a_live_one_stands_to_read);
     RUN_TEST(test_the_corner_before_the_target_is_an_arc_only_when_asked);

@@ -9,6 +9,7 @@
 
 #include "spec/measurements/Robot.h"
 #include "spec/tuning/LineFollow.h"
+#include "spec/tuning/Motion.h"
 #include "spec/tuning/Run.h"
 
 // ---- Where the safe and the fast run begin ------------------------------------ [TUNED] --
@@ -72,6 +73,21 @@ static_assert(KEPT_FAST_SPEED_MM_S * KEPT_FAST_SPEED_MM_S / (2.0f * KEPT_FAST_AC
 // and none. The robot's own entry (2026-12-07, safe run) ran 30 mm off centre for three tiles, the
 // left tyre at the wall. Not yet tried on the robot at this gain.
 constexpr float KEPT_WALL_KP = 0.3f;
+
+// ---- The runs' own control gains -------------------------------- <<TBD CALIBRATION>> --
+// The safe and the fast run steer with their own gains, so that each can be tuned without moving
+// the explore's (tuning/Motion.h), which ran the course clean. Set to those until the bench arc and
+// straight tests (`use`, `g`) give better ones. The line keeps the explore's (lineControl).
+constexpr float KEPT_SAFE_KP_TURN = KP_TURN;
+constexpr float KEPT_SAFE_KD_TURN = KD_TURN;
+constexpr float KEPT_SAFE_KI_TURN_HOLD = KI_TURN_HOLD;
+constexpr float KEPT_SAFE_KP_DISTANCE = KP_DISTANCE;
+constexpr float KEPT_SAFE_KI_DISTANCE = KI_DISTANCE;
+constexpr float KEPT_FAST_KP_TURN = KP_TURN;
+constexpr float KEPT_FAST_KD_TURN = KD_TURN;
+constexpr float KEPT_FAST_KI_TURN_HOLD = KI_TURN_HOLD;
+constexpr float KEPT_FAST_KP_DISTANCE = KP_DISTANCE;
+constexpr float KEPT_FAST_KI_DISTANCE = KI_DISTANCE;
 
 // ---- Fast run: the wheels' feedforward --------------------------- [MEASURED] --
 // Duty each wheel ran on in the maze (maze moves only, not the line), 2026-12-08, battery full:

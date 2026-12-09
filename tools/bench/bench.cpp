@@ -71,14 +71,18 @@ constexpr uint8_t LINE_MAX = 40;
 constexpr uint8_t LABEL_MAX = 16;
 
 // ---- State -----------------------------------------------------------------
-const MissionParams g_params = missionParams(); // what the mission's moves run with
-MissionParams fastParamsMake()
+MissionParams g_params = missionParams(); // the explore's moves: `s` and `t` by default
+MissionParams keptParamsMake(bool fast)
 {
     MissionParams p = missionParams();
-    keptParamsSet(p, true);
+    keptParamsSet(p, fast);
     return p;
 }
-const MissionParams g_fast = fastParamsMake(); // the fast run's: `a` and `sf`
+MissionParams g_safe = keptParamsMake(false); // the safe run's: `s` and `t` after `use s`
+MissionParams g_fast =
+    keptParamsMake(true);         // the fast run's: `a` and `sf`, `s` and `t` after `use f`
+MissionParams *g_sel = &g_params; // what `s`, `t` and `g` work on (`use`)
+char g_selName = 'e';
 
 RobotState g_state;
 Perceiver g_pc;
@@ -372,6 +376,12 @@ void printHelp()
         F("#                   ff: rolling yaw feedforward. m: arc when the robot is at"));
     Serial.println(
         F("#                   the entry; v: yaw from measured speed; w: by front wall"));
+    Serial.println(F("# Gains (motors off):"));
+    Serial.println(
+        F("#   use e|s|f       s and t run with the explore's, safe run's or fast run's"));
+    Serial.println(F("#                   plan and gains (a and sf: always the fast run's)"));
+    Serial.println(F("#   g [kpT kdT kiH [kpD kiD]]  the gains of the set in use (a: of the fast"));
+    Serial.println(F("#                   run's when `use f`); no numbers: print them"));
     Serial.println(F("# Other: p settings, h help, x stop"));
 }
 
@@ -790,12 +800,12 @@ void moveTick()
     MotionTarget target;
     MoveStatus st;
     if (straight) {
-        st = straightStep(g_straight, g_moveFast ? g_fast.step.plan : g_params.step.plan,
+        st = straightStep(g_straight, g_moveFast ? g_fast.step.plan : g_sel->step.plan,
                           g_per.motion, 0.0f, CONTROL_LOOP_PERIOD_MS, target);
     } else {
-        st = turnStep(g_turn, g_params.step.plan, g_per.motion, CONTROL_LOOP_PERIOD_MS, target);
+        st = turnStep(g_turn, g_sel->step.plan, g_per.motion, CONTROL_LOOP_PERIOD_MS, target);
     }
-    const MotionOutput out = motionControlStep(g_mc, g_moveFast ? g_fast.control : g_params.control,
+    const MotionOutput out = motionControlStep(g_mc, g_moveFast ? g_fast.control : g_sel->control,
                                                target, g_per.motion, CONTROL_LOOP_PERIOD_MS);
     drive(out.left, out.right);
     moveLog(straight ? g_straight.refMm - g_moveDist0 : g_turn.refAngleDeg);
@@ -1233,6 +1243,72 @@ void cmdStream(char *a1)
     g_lastLogMs = 0;
 }
 
+// `use`: which run's plan and gains `s`, `t` and `g` work on.
+void cmdUse(const char *a1)
+{
+    if (a1 != nullptr && strcmp(a1, "e") == 0) {
+        g_sel = &g_params;
+    } else if (a1 != nullptr && strcmp(a1, "s") == 0) {
+        g_sel = &g_safe;
+    } else if (a1 != nullptr && strcmp(a1, "f") == 0) {
+        g_sel = &g_fast;
+    } else {
+        Serial.println(F("# usage: use e|s|f (explore, safe run, fast run)"));
+        return;
+    }
+    g_selName = a1[0];
+    Serial.print(F("# s and t now use the "));
+    Serial.println(g_selName == 'e' ? F("explore's")
+                                    : (g_selName == 's' ? F("safe run's") : F("fast run's")));
+}
+
+void printGains()
+{
+    const MotionControlParams &c = g_sel->control;
+    Serial.print(F("gains,"));
+    Serial.print(g_selName);
+    Serial.print(F(",kpTurn,"));
+    Serial.print(c.kpTurn, 2);
+    Serial.print(F(",kdTurn,"));
+    Serial.print(c.kdTurn, 2);
+    Serial.print(F(",kiHold,"));
+    Serial.print(c.kiHold, 2);
+    Serial.print(F(",kpDist,"));
+    Serial.print(c.kpDist, 2);
+    Serial.print(F(",kiDist,"));
+    Serial.println(c.kiDist, 2);
+}
+
+// `g kpT kdT kiH [kpD kiD]`: set the gains of the set in use, until reset. No numbers: print them.
+void cmdGains(const char *a1, const char *a2, const char *a3, const char *a4, const char *a5)
+{
+    if (a1 == nullptr) {
+        printGains();
+        return;
+    }
+    float kpT = 0.0f;
+    float kdT = 0.0f;
+    float kiH = 0.0f;
+    float kpD = g_sel->control.kpDist;
+    float kiD = g_sel->control.kiDist;
+    const bool ok = parseFloat(a1, kpT) && a2 != nullptr && parseFloat(a2, kdT) && a3 != nullptr &&
+                    parseFloat(a3, kiH) && (a4 == nullptr || parseFloat(a4, kpD)) &&
+                    (a5 == nullptr || parseFloat(a5, kiD));
+    if (!ok || kpT < 0.0f || kpT > 40.0f || kdT < 0.0f || kdT > 10.0f || kiH < 0.0f ||
+        kiH > 100.0f || kpD < 0.0f || kpD > 40.0f || kiD < 0.0f || kiD > 40.0f) {
+        Serial.println(F("# usage: g kpTurn kdTurn kiHold [kpDist kiDist], e.g. g 8 1 8"));
+        Serial.println(F("#   0 <= kpTurn, kpDist, kiDist <= 40, kdTurn <= 10, kiHold <= 100"));
+        return;
+    }
+    MotionControlParams &c = g_sel->control;
+    c.kpTurn = kpT;
+    c.kdTurn = kdT;
+    c.kiHold = kiH;
+    c.kpDist = kpD;
+    c.kiDist = kiD;
+    printGains();
+}
+
 void runCommand(char *line)
 {
     char *cmd = strtok(line, " \t");
@@ -1320,6 +1396,10 @@ void runCommand(char *line)
         cmdTurn(a1);
     } else if (strcmp(cmd, "a") == 0) {
         cmdArc(a1, a2, a3, a4, a5, a6);
+    } else if (strcmp(cmd, "use") == 0) {
+        cmdUse(a1);
+    } else if (strcmp(cmd, "g") == 0) {
+        cmdGains(a1, a2, a3, a4, a5);
     } else if (strcmp(cmd, "x") == 0) {
         Serial.println(F("# nothing running"));
     } else {

@@ -157,6 +157,12 @@ inline void keptParamsSet(MissionParams &p, bool fast)
     p.step.arc.speedMmS = KEPT_FAST_ARC_SPEED_MM_S;
     p.step.arc.radiusMm = KEPT_FAST_ARC_RADIUS_MM;
     p.step.arc.chainMax = KEPT_FAST_ARC_CHAIN_MAX;
+    // Each run's own gains (KeptRun.h); the line keeps lineControl.
+    p.control.kpTurn = fast ? KEPT_FAST_KP_TURN : KEPT_SAFE_KP_TURN;
+    p.control.kdTurn = fast ? KEPT_FAST_KD_TURN : KEPT_SAFE_KD_TURN;
+    p.control.kiHold = fast ? KEPT_FAST_KI_TURN_HOLD : KEPT_SAFE_KI_TURN_HOLD;
+    p.control.kpDist = fast ? KEPT_FAST_KP_DISTANCE : KEPT_SAFE_KP_DISTANCE;
+    p.control.kiDist = fast ? KEPT_FAST_KI_DISTANCE : KEPT_SAFE_KI_DISTANCE;
     if (fast) {
         p.step.plan.turnAccelDps2 = KEPT_FAST_TURN_ACCEL_DPS2;
         // The maze moves drive on the wheels as measured; the line keeps lineControl.
