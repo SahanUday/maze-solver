@@ -168,7 +168,8 @@ static void test_a_speed_run_is_set_up_from_the_kept_maps_or_refused()
                                 rl.params.lineControl.ffPwmPerMmS);
         TEST_ASSERT_TRUE(rl.params.step.sampleLeadMm <=
                          (fast ? KEPT_FAST_SAMPLE_LEAD_MAX_MM : KEPT_SAMPLE_LEAD_MAX_MM));
-        TEST_ASSERT_EQUAL(static_cast<int>(Part::AExit), static_cast<int>(rl.params.parts.first));
+        TEST_ASSERT_EQUAL(static_cast<int>(KEPT_RUN_PART_FIRST),
+                          static_cast<int>(rl.params.parts.first));
         TEST_ASSERT_TRUE(rl.mission.sectionB.finishKnown);
         TEST_ASSERT_TRUE(rl.mission.marker.exitKnown);
         TEST_ASSERT_EQUAL(StoreMapB::kStart + 1, rl.mission.sectionB.finish);

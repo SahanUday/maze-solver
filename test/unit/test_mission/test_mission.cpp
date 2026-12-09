@@ -37,7 +37,7 @@ static void test_a_kept_run_resolves_its_parts_and_needs_what_the_exploring_kept
     Part first = Part::AExplore;
     Part last = Part::AExplore;
     TEST_ASSERT_TRUE(mission_detail::resolveRange(p, first, last));
-    TEST_ASSERT_EQUAL(static_cast<int>(Part::AExit), static_cast<int>(first));
+    TEST_ASSERT_EQUAL(static_cast<int>(KEPT_RUN_PART_FIRST), static_cast<int>(first));
     TEST_ASSERT_EQUAL(static_cast<int>(Part::BExplore), static_cast<int>(last));
     p.parts.last = Part::BProve;
     TEST_ASSERT_TRUE(mission_detail::resolveRange(p, first, last));

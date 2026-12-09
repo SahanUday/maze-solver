@@ -9,6 +9,7 @@
 #include "core/RobotState.h"
 #include "mission/RunLoop.h"
 #include "motion/DriveCommand.h"
+#include "store/RunTrace.h"
 
 // Once per tick, after the mission has stepped: the status line every RUN_LOG_EVERY_MS while the
 // run is going, a line whenever the mission's phase changes, and each section's map once.
@@ -18,3 +19,11 @@ void telemetryTick(const RunLoop &run, const RobotState &state, const DriveComma
 // it had to write (the save time is a robot measurement, #54).
 void telemetrySaveBegin();
 void telemetrySaveEnd(const RunLoop &run, uint32_t elapsedMs);
+
+// The record of the run in the EEPROM (store/RunTrace.h), for a run made with no cable. Once per
+// tick: begins when the run starts, puts a sample every TRACE_EVERY_MS until it ends (a last one
+// at the end), and starts the next byte's write. Never waits for the chip.
+void telemetryTrace(RunTrace &rt, const RunLoop &run, const RobotState &state);
+
+// At boot: the record the last run left, as `trace,` lines, or `trace: none`.
+void telemetryTraceDump(const EepromPort &port);

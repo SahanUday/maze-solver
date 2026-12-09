@@ -35,6 +35,7 @@ static bool g_motorsEnabled = false;
 static bool g_haveCal = false; // a usable IR line calibration was loaded at boot
 static uint8_t g_dip = 0;      // the DIP bank, read while the run waits for its start
 static PanelStart g_start(BUTTON_WIRED);
+static RunTrace g_trace; // the record of the run, kept in the EEPROM
 
 // A save waits for the chip with the control loop stopped; this keeps the LEDs showing it.
 static void saveIdle(void *)
@@ -71,6 +72,8 @@ void setup()
     eeprom.idle = saveIdle;
     const StoreStatus stored = storeCheck(eeprom);
     runLoopSetStore(g_run, eeprom, stored);
+    runTraceInit(g_trace, eepromAvrPort());
+    telemetryTraceDump(g_trace.port);
     Serial.print(F("store: map A "));
     Serial.print(stored.mapA ? F("kept") : F("none"));
     Serial.print(F(", map B "));
@@ -144,6 +147,7 @@ static void runAlgorithm(const RobotState &state)
     }
 
     telemetryTick(g_run, state, cmd);
+    telemetryTrace(g_trace, g_run, state);
     if (saving) {
         saveMaps(); // the next tick goes on from the robot at rest
     }
