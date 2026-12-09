@@ -2,8 +2,11 @@
 //  store/RunTrace.h  --  a record of the last run, kept in the EEPROM so a run made with no cable
 //  can be read afterwards. Pure logic, no Arduino.h - testable under env:native.
 //
-//  One sample every TRACE_EVERY_MS while the run goes: time, phase, fault, moves, speed, heading
-//  and the three ultrasonic readings. The EEPROM starts a byte write and lets the CPU go on, so the
+//  One sample every TRACE_EVERY_MM of odometer while the run goes (every TRACE_IDLE_MS while it
+//  stands or turns on the spot): the odometer and the time it was reached at, phase, fault, moves,
+//  speed, heading and the three ultrasonic readings. By distance, so two runs can be laid side by
+//  side at the same place on the route and the time between two points read off.
+//  The EEPROM starts a byte write and lets the CPU go on, so the
 //  samples are written as the run drives, a byte a tick, never waiting on the chip (a map save
 //  waits, and cannot be made on the move). A sample that finds the queue still full is dropped and
 //  counted.
@@ -27,14 +30,16 @@ constexpr uint16_t TRACE_ADDR = 1024;
 constexpr uint16_t TRACE_MAGIC = 0x5452; // "RT"
 constexpr uint8_t TRACE_FORMAT = 1;
 constexpr uint16_t TRACE_HEADER_BYTES = 4; // magic (2), format, run id
-constexpr uint16_t TRACE_RECORD_BYTES = 11;
+constexpr uint16_t TRACE_RECORD_BYTES = 13;
 constexpr uint16_t TRACE_FIRST_ADDR = TRACE_ADDR + TRACE_HEADER_BYTES;
 constexpr uint16_t TRACE_RECORDS_MAX = (EEPROM_BYTES - TRACE_FIRST_ADDR) / TRACE_RECORD_BYTES;
-// 67 bytes a second of the chip's 294: well inside what a byte a tick (100 a second) can write.
-constexpr uint16_t TRACE_EVERY_MS = 150;
+// A sample every 80 mm: at 520 mm/s, the most the robot has driven, 84 bytes a second of the 100 a
+// byte-a-tick writer can start. Standing still: a sample every 300 ms.
+constexpr uint16_t TRACE_EVERY_MM = 80;
+constexpr uint16_t TRACE_IDLE_MS = 300;
 static_assert(TRACE_ADDR >= STORE_END, "the trace must not overlap the map layout");
-static_assert(TRACE_RECORD_BYTES * 1000 / TRACE_EVERY_MS <= 100,
-              "a byte a 10 ms tick must keep up with the samples");
+static_assert(TRACE_RECORD_BYTES * 520 / TRACE_EVERY_MM <= 100,
+              "a byte a 10 ms tick must keep up with the samples at the top speed");
 
 // A sample in natural units. Packed: time in 10 ms, speed in 4 mm/s, the readings in 4 mm.
 struct TraceSample {
@@ -42,6 +47,7 @@ struct TraceSample {
     uint8_t phase = 0;
     uint8_t fault = 0;
     uint8_t moves = 0;
+    uint16_t distMm = 0; // the odometer, from the run's start
     int16_t speedMmS = 0;
     int16_t headingDeg = 0;
     uint16_t usFrontMm = 0; // 0 = no echo
@@ -68,12 +74,14 @@ inline void pack(const TraceSample &s, uint8_t runId, uint8_t out[TRACE_RECORD_B
     out[4] = runId;
     int32_t sp = s.speedMmS / 4;
     sp = sp < -128 ? -128 : (sp > 127 ? 127 : sp);
-    out[5] = static_cast<uint8_t>(static_cast<int8_t>(sp));
-    out[6] = static_cast<uint8_t>(static_cast<uint16_t>(s.headingDeg) & 0xFFu);
-    out[7] = static_cast<uint8_t>(static_cast<uint16_t>(s.headingDeg) >> 8);
-    out[8] = clampU8(s.usFrontMm / 4);
-    out[9] = clampU8(s.usLeftMm / 4);
-    out[10] = clampU8(s.usRightMm / 4);
+    out[5] = static_cast<uint8_t>(s.distMm & 0xFFu);
+    out[6] = static_cast<uint8_t>(s.distMm >> 8);
+    out[7] = static_cast<uint8_t>(static_cast<int8_t>(sp));
+    out[8] = static_cast<uint8_t>(static_cast<uint16_t>(s.headingDeg) & 0xFFu);
+    out[9] = static_cast<uint8_t>(static_cast<uint16_t>(s.headingDeg) >> 8);
+    out[10] = clampU8(s.usFrontMm / 4);
+    out[11] = clampU8(s.usLeftMm / 4);
+    out[12] = clampU8(s.usRightMm / 4);
 }
 
 } // namespace run_trace_detail
@@ -232,10 +240,11 @@ inline TraceSample runTraceGet(const EepromPort &p, uint16_t i)
     s.phase = r[2] & 7u;
     s.fault = static_cast<uint8_t>(r[2] >> 3);
     s.moves = r[3];
-    s.speedMmS = static_cast<int16_t>(static_cast<int8_t>(r[5]) * 4);
-    s.headingDeg = static_cast<int16_t>(static_cast<uint16_t>(r[6] | (r[7] << 8)));
-    s.usFrontMm = static_cast<uint16_t>(r[8] * 4);
-    s.usLeftMm = static_cast<uint16_t>(r[9] * 4);
-    s.usRightMm = static_cast<uint16_t>(r[10] * 4);
+    s.distMm = static_cast<uint16_t>(r[5] | (r[6] << 8));
+    s.speedMmS = static_cast<int16_t>(static_cast<int8_t>(r[7]) * 4);
+    s.headingDeg = static_cast<int16_t>(static_cast<uint16_t>(r[8] | (r[9] << 8)));
+    s.usFrontMm = static_cast<uint16_t>(r[10] * 4);
+    s.usLeftMm = static_cast<uint16_t>(r[11] * 4);
+    s.usRightMm = static_cast<uint16_t>(r[12] * 4);
     return s;
 }

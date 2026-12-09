@@ -21,8 +21,9 @@ void telemetrySaveBegin();
 void telemetrySaveEnd(const RunLoop &run, uint32_t elapsedMs);
 
 // The record of the run in the EEPROM (store/RunTrace.h), for a run made with no cable. Once per
-// tick: begins when the run starts, puts a sample every TRACE_EVERY_MS until it ends (a last one
-// at the end), and starts the next byte's write. Never waits for the chip.
+// tick: begins when the run starts, puts a sample every TRACE_EVERY_MM of odometer (every
+// TRACE_IDLE_MS while it does not move) until it ends (a last one at the end), and starts the next
+// byte's write. Never waits for the chip.
 void telemetryTrace(RunTrace &rt, const RunLoop &run, const RobotState &state);
 
 // At boot: the record the last run left, as `trace,` lines, or `trace: none`.
