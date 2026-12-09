@@ -245,7 +245,7 @@ inline bool stepCellCanBrakeToArc(const StepCell &sc, const StepCellParams &p, f
     const float va = stepCellArcSpeed(p);
     const float v = sc.straight.refSpeedMmS;
     const float needed =
-        v > va && p.plan.accelMmS2 > 0.0f ? (v * v - va * va) / (2.0f * p.plan.accelMmS2) : 0.0f;
+        v > va && planDecel(p.plan) > 0.0f ? (v * v - va * va) / (2.0f * planDecel(p.plan)) : 0.0f;
     return needed <= lengthMm;
 }
 
@@ -404,7 +404,7 @@ inline bool frontLogic(StepCell &sc, const StepCellParams &p, const MotionFeedba
             return true;
         }
         sc.blocked = true; // no word from the front sensor: a wall in the dead zone, or a dead one
-        straightRetarget(sc.straight, fb.distMm, 0.0f, p.plan.accelMmS2);
+        straightRetarget(sc.straight, fb.distMm, 0.0f, planDecel(p.plan));
         return false;
     }
 
@@ -412,8 +412,8 @@ inline bool frontLogic(StepCell &sc, const StepCellParams &p, const MotionFeedba
     const float shortOf = stepCellEndShortMm(sc, p);
     const float vEnd = stepCellEndSpeed(sc, p);
     const float v = sc.straight.refSpeedMmS > 0.0f ? sc.straight.refSpeedMmS : 0.0f;
-    const float brakeMm = p.plan.accelMmS2 > 0.0f && v > vEnd
-                              ? (v * v - vEnd * vEnd) / (2.0f * p.plan.accelMmS2)
+    const float brakeMm = planDecel(p.plan) > 0.0f && v > vEnd
+                              ? (v * v - vEnd * vEnd) / (2.0f * planDecel(p.plan))
                               : 0.0f;
     // An arc's entry is placed from the first steady echo; a stop only within braking distance.
     const bool inside =
@@ -436,13 +436,13 @@ inline bool frontLogic(StepCell &sc, const StepCellParams &p, const MotionFeedba
         // time.
         const float fromPlan = sc.anchorMm - shortOf - sc.plannedMm;
         if (sc.arcWallAhead && fromPlan > -believed && fromPlan < believed) {
-            straightRetarget(sc.straight, sc.anchorMm - shortOf, vEnd, p.plan.accelMmS2);
+            straightRetarget(sc.straight, sc.anchorMm - shortOf, vEnd, planDecel(p.plan));
         }
     } else if (inside && shift < 0.0f) {
         sc.blocked = sc.blocked || shift <= -believed;
-        straightRetarget(sc.straight, sc.anchorMm, 0.0f, p.plan.accelMmS2);
+        straightRetarget(sc.straight, sc.anchorMm, 0.0f, planDecel(p.plan));
     } else if (confirmed && shift > -believed && shift < believed) {
-        straightRetarget(sc.straight, sc.anchorMm, 0.0f, p.plan.accelMmS2);
+        straightRetarget(sc.straight, sc.anchorMm, 0.0f, planDecel(p.plan));
     }
     return false;
 }
@@ -529,14 +529,14 @@ inline void takeEdge(StepCell &sc, const StepCellParams &p, int side, const Edge
         // The other side's edge of the same boundary: average them.
         const float mean = 0.5f * (boundary + sc.lastBoundaryMm);
         const float before = sc.straight.targetMm;
-        straightRetarget(sc.straight, before + (mean - sc.lastBoundaryMm), vEnd, p.plan.accelMmS2);
+        straightRetarget(sc.straight, before + (mean - sc.lastBoundaryMm), vEnd, planDecel(p.plan));
         sc.plannedMm += sc.straight.targetMm - before;
         sc.lastBoundaryMm = mean;
         return;
     }
     const float before = sc.straight.targetMm;
     straightRetarget(sc.straight, boundary + 0.5f * stepCellPitch(sc, p) - shortOf, vEnd,
-                     p.plan.accelMmS2);
+                     planDecel(p.plan));
     sc.plannedMm += sc.straight.targetMm - before;
     sc.lastBoundaryMm = boundary;
     sc.haveBoundary = true;

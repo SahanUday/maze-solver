@@ -394,7 +394,7 @@ inline void beginArc(CellExplorerT<N> &ce, const CellExplorerParams &p, float en
     const bool left = ce.arcTurn > 0;
     arcBegin(ce.arc, entryMm, refMm, refSpeedMmS, stepCellArcSpeed(p.step),
              stepCellArcRadius(ce.step, p.step), gridHeading(ce.h0, ce.map.heading),
-             left ? 90.0f : -90.0f, p.step.arc.rampFrac);
+             left ? 90.0f : -90.0f, p.step.arc.rampFrac, p.step.arc.leadMs);
     ce.arcTo = left ? maze::turnLeft(ce.map.heading) : maze::turnRight(ce.map.heading);
     ce.arcPending = false;
     ce.phase = ExplorePhase::Arc;
@@ -834,7 +834,7 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                 // going (rolling on through the centre, or stopping on it).
                 reconcile(ce, p.step, fb); // the tile the odometer says it is on
                 ce.braking = true;
-                straightRetarget(ce.step.straight, fb.distMm, 0.0f, p.step.plan.accelMmS2);
+                straightRetarget(ce.step.straight, fb.distMm, 0.0f, planDecel(p.step.plan));
             }
             if (ce.braking) {
                 // Where it stops does not matter, only that it has: a wheel that sticks a little

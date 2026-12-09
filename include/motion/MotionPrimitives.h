@@ -22,6 +22,7 @@
 
 struct PlanParams {
     float accelMmS2 = 0.0f;
+    float decelMmS2 = 0.0f; // braking; 0 = accelMmS2
     float turnRateMaxDps = 0.0f;
     float turnAccelDps2 = 0.0f;
     float stepToleranceMm = 0.0f;
@@ -32,6 +33,12 @@ struct PlanParams {
     float progressMinDeg = 0.0f;
     uint16_t patienceMs = 0;
 };
+
+// The rate a move brakes at.
+inline float planDecel(const PlanParams &plan)
+{
+    return plan.decelMmS2 > 0.0f ? plan.decelMmS2 : plan.accelMmS2;
+}
 
 enum class MoveStatus : uint8_t {
     Running,
@@ -160,8 +167,8 @@ inline MoveStatus straightStep(Straight &s, const PlanParams &plan, const Motion
                                float trimDeg, uint16_t dtMs, MotionTarget &out)
 {
     const float dtS = static_cast<float>(dtMs) / 1000.0f;
-    s.refSpeedMmS =
-        profileStep(s.refSpeedMmS, s.targetMm - s.refMm, s.vMaxMmS, plan.accelMmS2, s.vEndMmS, dtS);
+    s.refSpeedMmS = profileStep(s.refSpeedMmS, s.targetMm - s.refMm, s.vMaxMmS, plan.accelMmS2,
+                                s.vEndMmS, dtS, planDecel(plan));
     s.refMm += s.refSpeedMmS * dtS;
 
     out.distRefMm = s.refMm;
@@ -270,6 +277,9 @@ struct ArcParams {
     // How much later than the circle's tangent point the arc begins: the robot came out of its
     // arcs on the inside of the corner (2026-12-09), and a later start moves the exit outwards.
     float entryLateMm = 0.0f;
+    // How far ahead in time the heading and turn-rate references are taken: the robot's turn lags
+    // what it is asked for, so asked a little early it turns on the path (0 = no look-ahead).
+    float leadMs = 0.0f;
 };
 
 struct Arc {
@@ -282,6 +292,7 @@ struct Arc {
     float startHeadingDeg = 0.0f; // the heading it begins on (the grid's, not the measured one)
     float sweepDeg = 0.0f;        // signed, CCW positive: +90 a left, -90 a right
     float rampFrac = 0.0f;        // ArcParams::rampFrac
+    float leadMs = 0.0f;          // ArcParams::leadMs
     ProgressWatch watch;
 };
 
@@ -348,8 +359,10 @@ inline float lengthScale(float sweepRad, float q)
 
 // `entryMm`: where on the odometer the arc begins. `refMm`, `refSpeedMmS`: the running reference.
 inline void arcBegin(Arc &a, float entryMm, float refMm, float refSpeedMmS, float speedMmS,
-                     float radiusMm, float startHeadingDeg, float sweepDeg, float rampFrac = 0.0f)
+                     float radiusMm, float startHeadingDeg, float sweepDeg, float rampFrac = 0.0f,
+                     float leadMs = 0.0f)
 {
+    a.leadMs = leadMs > 0.0f ? leadMs : 0.0f;
     a.radiusMm = radiusMm > 1.0f ? radiusMm : 1.0f;
     a.sweepDeg = sweepDeg;
     a.rampFrac = rampFrac > 0.0f ? (rampFrac < 0.49f ? rampFrac : 0.49f) : 0.0f;
@@ -370,13 +383,19 @@ inline MoveStatus arcStep(Arc &a, const PlanParams &plan, const MotionFeedback &
 {
     const float dtS = static_cast<float>(dtMs) / 1000.0f;
     // The reference keeps its speed past the arc's end, into the move after it.
-    a.refSpeedMmS = profileStep(a.refSpeedMmS, 1e9f, a.speedMmS, plan.accelMmS2, a.speedMmS, dtS);
+    a.refSpeedMmS = profileStep(a.refSpeedMmS, 1e9f, a.speedMmS, plan.accelMmS2, a.speedMmS, dtS,
+                                planDecel(plan));
     a.refMm += a.refSpeedMmS * dtS;
 
     const float length = a.targetMm - a.startMm;
     const bool over = fb.distMm >= a.targetMm;
     float done = length > 0.0f ? (fb.distMm - a.startMm) / length : 1.0f;
     done = done > 1.0f ? 1.0f : (done < 0.0f ? 0.0f : done);
+    // Inside the arc, the references are taken `leadMs` ahead at the reference speed.
+    if (done > 0.0f && length > 0.0f) {
+        done += a.refSpeedMmS * a.leadMs / 1000.0f / length;
+        done = done > 1.0f ? 1.0f : done;
+    }
     const float sweepSign = a.sweepDeg >= 0.0f ? 1.0f : -1.0f;
 
     out.distRefMm = a.refMm;
@@ -384,7 +403,7 @@ inline MoveStatus arcStep(Arc &a, const PlanParams &plan, const MotionFeedback &
     out.headingRefDeg =
         headingWrapDeg(a.startHeadingDeg + a.sweepDeg * arc_detail::sweepShare(done, a.rampFrac));
     // deg/s: the sweep's rate per unit of the arc, over its length, at the reference speed.
-    out.yawRateRefDps = (over || done <= 0.0f || length <= 0.0f)
+    out.yawRateRefDps = (over || done <= 0.0f || done >= 1.0f || length <= 0.0f)
                             ? 0.0f
                             : sweepSign * absf(a.sweepDeg) *
                                   arc_detail::sweepRate(done, a.rampFrac) * a.refSpeedMmS / length;

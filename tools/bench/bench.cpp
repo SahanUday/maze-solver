@@ -44,7 +44,9 @@ namespace
 {
 
 // ---- Safety limits ---------------------------------------------------------
-constexpr int16_t DUTY_CAP = 600;           // any wheel, any move (MOTOR_PWM_TOP is 799)
+// Any wheel, any move: the mission's own, so the fast run's speeds can be tried (600 starved the
+// steering of a 650 mm/s approach, 2026-12-09).
+constexpr int16_t DUTY_CAP = static_cast<int16_t>(MOTOR_PWM_TOP);
 constexpr uint16_t OPEN_MAX_MS = 3000;      // an open-loop run
 constexpr uint16_t MOVE_MAX_MS = 20000;     // a closed-loop move: 2100 mm at ~110 mm/s
 constexpr float DIST_CAP_MM = 2100.0f;      // 8 tiles and a margin, from where the move began
@@ -364,7 +366,7 @@ void printHelp()
         F("#   ck              read this tile's walls and keep them as the map's start"));
     Serial.println(F("#   cc              read again and run the explorer's check against it"));
     Serial.println(F("# Motors (wheels off the floor for o, until you trust it):"));
-    Serial.println(F("#   o <L> <R> <ms>  open loop: signed duty per wheel, |duty| <= 600, "
+    Serial.println(F("#   o <L> <R> <ms>  open loop: signed duty per wheel, |duty| <= 799, "
                      "ms <= 3000"));
     Serial.println(F("#   s <mm> [mm/s]   closed-loop straight, signed, |mm| <= 2100"));
     Serial.println(F("#   t <deg>         closed-loop turn in place, CCW positive, |deg| <= 360"));
@@ -378,6 +380,7 @@ void printHelp()
         F("#                   the entry; v: yaw from measured speed; w: by front wall;"));
     Serial.println(F("#                   c: plain circle (no turn-rate ramp)"));
     Serial.println(F("# rq [share]        arcs' turn-rate ramp share (0..0.49)"));
+    Serial.println(F("# la [ms]           arcs' look-ahead in time (0 = none)"));
     Serial.println(F("# Gains (motors off):"));
     Serial.println(
         F("#   use e|s|f       s and t run with the explore's, safe run's or fast run's"));
@@ -1003,7 +1006,7 @@ void arcTick()
             const float entry =
                 (g_arcAtMeasured || g_arcByWall) ? g_per.motion.distMm : g_straight.targetMm;
             arcBegin(g_arc, entry, g_straight.refMm, g_straight.refSpeedMmS, g_arcSpeed,
-                     g_arcRadius, g_moveHeading0, g_arcSweep, g_arcRamp);
+                     g_arcRadius, g_moveHeading0, g_arcSweep, g_arcRamp, g_fast.step.arc.leadMs);
             g_arcFirst = true;
             g_arcLeg = ArcLeg::Arc;
             g_arcLegStartMs = g_state.timestampMs;
@@ -1260,6 +1263,16 @@ void cmdRamp(const char *a1)
     Serial.println(g_fast.step.arc.rampFrac, 2);
 }
 
+// la [ms]: how far ahead the arcs' references are taken (KEPT_FAST_ARC_LEAD_MS).
+void cmdLead(const char *a1)
+{
+    if (a1 != nullptr) {
+        g_fast.step.arc.leadMs = static_cast<float>(atof(a1));
+    }
+    Serial.print(F("lead_ms,"));
+    Serial.println(g_fast.step.arc.leadMs, 0);
+}
+
 void cmdUse(const char *a1)
 {
     if (a1 != nullptr && strcmp(a1, "e") == 0) {
@@ -1412,6 +1425,8 @@ void runCommand(char *line)
         cmdTurn(a1);
     } else if (strcmp(cmd, "a") == 0) {
         cmdArc(a1, a2, a3, a4, a5, a6);
+    } else if (strcmp(cmd, "la") == 0) {
+        cmdLead(a1);
     } else if (strcmp(cmd, "rq") == 0) {
         cmdRamp(a1);
     } else if (strcmp(cmd, "use") == 0) {

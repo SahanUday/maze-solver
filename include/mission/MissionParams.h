@@ -135,7 +135,7 @@ inline MissionParams missionParams()
 // Lengthen the wall sampling lead towards the braking distance, up to the run's limit.
 inline void keptLeadFit(MissionParams &p)
 {
-    const float brakeMm = p.step.cruiseMmS * p.step.cruiseMmS / (2.0f * p.step.plan.accelMmS2);
+    const float brakeMm = p.step.cruiseMmS * p.step.cruiseMmS / (2.0f * planDecel(p.step.plan));
     if (p.step.sampleLeadMm < brakeMm) {
         const float limit =
             p.kept == KeptMode::Fast ? KEPT_FAST_SAMPLE_LEAD_MAX_MM : KEPT_SAMPLE_LEAD_MAX_MM;
@@ -151,6 +151,7 @@ inline void keptParamsSet(MissionParams &p, bool fast)
     p.parts = PartRange{KEPT_RUN_PART_FIRST, Part::BExplore};
     p.step.cruiseMmS = fast ? KEPT_FAST_SPEED_MM_S : KEPT_SAFE_SPEED_MM_S;
     p.step.plan.accelMmS2 = fast ? KEPT_FAST_ACCEL_MM_S2 : KEPT_SAFE_ACCEL_MM_S2;
+    p.step.plan.decelMmS2 = fast ? KEPT_FAST_DECEL_MM_S2 : 0.0f;
     p.step.plan.turnRateMaxDps = fast ? KEPT_FAST_TURN_RATE_DPS : KEPT_SAFE_TURN_RATE_DPS;
     p.step.wall.kp = KEPT_WALL_KP;
     p.step.arc.on = fast && KEPT_FAST_ARCS;
@@ -159,6 +160,7 @@ inline void keptParamsSet(MissionParams &p, bool fast)
     p.step.arc.chainMax = KEPT_FAST_ARC_CHAIN_MAX;
     p.step.arc.rampFrac = KEPT_FAST_ARC_RAMP;
     p.step.arc.entryLateMm = KEPT_FAST_ARC_ENTRY_LATE_MM;
+    p.step.arc.leadMs = KEPT_FAST_ARC_LEAD_MS;
     // Each run's own gains (KeptRun.h); the line keeps lineControl.
     p.control.kpTurn = fast ? KEPT_FAST_KP_TURN : KEPT_SAFE_KP_TURN;
     p.control.kdTurn = fast ? KEPT_FAST_KD_TURN : KEPT_SAFE_KD_TURN;
