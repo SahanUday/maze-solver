@@ -430,8 +430,11 @@ inline bool finishArc(CellExplorerT<N> &ce, const CellExplorerParams &p, const M
     const float radius = stepCellArcRadius(ce.step, p.step);
     ce.arcTurn = ce.arcChain < p.step.arc.chainMax ? cornerAfter(ce, ce.map.heading) : 0;
     const bool toArc = ce.arcTurn != 0;
-    // Corner after corner with no straight between: the next arc begins where this one ended.
-    if (toArc && stepCellPitch(ce.step, p.step) - 2.0f * radius < 1.0f) {
+    // Corner after corner with no straight between: the next arc begins where this one ended. With
+    // a late start the leg between them is that start (two left corners in a row came out on the
+    // inside, both level 4 runs of 2026-12-09).
+    if (toArc &&
+        stepCellPitch(ce.step, p.step) - radius - stepCellArcEntryShortMm(ce.step, p.step) < 1.0f) {
         beginArc(ce, p, ce.arc.targetMm, ce.arc.refMm, ce.arc.refSpeedMmS);
         return true;
     }

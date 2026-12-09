@@ -668,6 +668,19 @@ static void test_a_side_edge_moves_the_entry_of_an_arc()
     }
 }
 
+// Between two arcs with no straight, the leg is the arc's late start: none, or that much.
+static void test_the_leg_between_two_arcs_is_the_late_start()
+{
+    for (const float late : {0.0f, 15.0f}) {
+        Rig r;
+        r.p.arc = ArcParams{true, 300.0f, 0.0f, 8}; // half the pitch: corners touch
+        r.p.arc.entryLateMm = late;
+        stepCellBeginAfterArc(r.sc, r.p, r.sim.feedback(), 500.0f, 500.0f, 300.0f, 0.0f,
+                              stepCellArcRadius(r.sc, r.p), true);
+        TEST_ASSERT_FLOAT_WITHIN(0.01f, 500.0f + late, r.sc.straight.targetMm);
+    }
+}
+
 // Through three tiles of 270 mm the boundaries move each centre and teach the tile size, and the
 // cells are still counted three.
 static void test_boundaries_along_a_run_teach_the_tile_size()
@@ -726,6 +739,7 @@ int main()
     RUN_TEST(test_a_long_reverse_learns_the_heading_error);
     RUN_TEST(test_a_side_wall_that_ends_moves_the_centre_onto_the_boundary);
     RUN_TEST(test_a_side_edge_moves_the_entry_of_an_arc);
+    RUN_TEST(test_the_leg_between_two_arcs_is_the_late_start);
     RUN_TEST(test_boundaries_along_a_run_teach_the_tile_size);
     return UNITY_END();
 }
