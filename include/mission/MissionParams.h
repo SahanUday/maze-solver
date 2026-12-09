@@ -148,7 +148,7 @@ inline void keptLeadFit(MissionParams &p)
 inline void keptParamsSet(MissionParams &p, bool fast)
 {
     p.kept = fast ? KeptMode::Fast : KeptMode::Safe;
-    p.parts = PartRange{Part::AExit, Part::BExplore};
+    p.parts = PartRange{KEPT_RUN_PART_FIRST, Part::BExplore};
     p.step.cruiseMmS = fast ? KEPT_FAST_SPEED_MM_S : KEPT_SAFE_SPEED_MM_S;
     p.step.plan.accelMmS2 = fast ? KEPT_FAST_ACCEL_MM_S2 : KEPT_SAFE_ACCEL_MM_S2;
     p.step.plan.turnRateMaxDps = fast ? KEPT_FAST_TURN_RATE_DPS : KEPT_SAFE_TURN_RATE_DPS;

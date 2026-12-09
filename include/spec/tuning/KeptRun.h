@@ -9,6 +9,14 @@
 
 #include "spec/measurements/Robot.h"
 #include "spec/tuning/LineFollow.h"
+#include "spec/tuning/Run.h"
+
+// ---- Where the safe and the fast run begin ------------------------------------ [TUNED] --
+// The competition runs the course from the way out of Section A. To test Section B alone on the
+// maps kept in the EEPROM, set BEntry, flash, and put the robot on Section B's entry tile facing
+// in, the bridge's opening behind it. Only AExit, Line, BEntry or BExplore can begin a kept run
+// (resolveRange); any other is refused before the robot moves.
+constexpr Part KEPT_RUN_PART_FIRST = Part::AExit;
 
 // ---- The safe and the fast run ------------------------------ <<TBD CALIBRATION>> --
 // The safe run is held at a speed the robot has been shown to keep; the fast run, which never

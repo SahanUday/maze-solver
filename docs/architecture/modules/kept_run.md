@@ -9,7 +9,7 @@ its setup tested by
 ## Interface
 
 - `MissionParams::kept` (`KeptMode`: `Off`, `Safe`, `Fast`). `keptParamsSet(p, fast)` sets it with the
-  run's parts (`AExit` to `BExplore`), speeds and wall centring gain (`spec/tuning/KeptRun.h`) and a wall
+  run's parts (`KEPT_RUN_PART_FIRST`, `AExit` unless set to test Section B alone, to `BExplore`), speeds and wall centring gain (`spec/tuning/KeptRun.h`) and a wall
   sampling lead lengthened towards the braking distance, up to `KEPT_SAMPLE_LEAD_MAX_MM`.
 - `keptRunRead(ms, port)` - the maps in the EEPROM into a mission fresh from `missionReset()`: map A, map B,
   the marker's tile, the way out of it and the finish. False if either map is missing or damaged, the
