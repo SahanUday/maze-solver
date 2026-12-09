@@ -234,6 +234,18 @@ inline void beginExit(MissionManager &ms, const MissionParams &p, const MotionFe
     }
 }
 
+// The kept route from Section B's entry tile to `finish` begins straight on, the way the robot
+// drives in (map North): it can roll on into it. Plans on the map's scratch; the drive plans again.
+inline bool keptFirstStepAhead(CellExplorerB &ce, const MissionParams &p, uint16_t finish)
+{
+    maze::TimedRoute route;
+    maze::Dir step = maze::Dir::South;
+    const auto goal = static_cast<SectionBMap::Index>(finish);
+    return ce.map.pos == SectionBMap::kStart && ce.map.heading == maze::Dir::North &&
+           maze::explorerPlanRoute(ce.map, goal, maze::kRouteCost, p.keepOutOfStart, route) &&
+           maze::explorerRouteNext(ce.map, route, step) && step == maze::Dir::North;
+}
+
 // Begin `next` from where the robot stands.
 inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
                       const MotionFeedback &fb)
@@ -274,6 +286,8 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
                 bridgeEntryBegin(ms.entry, p.entry, fb, ms.line.floorFromMm,
                                  bridgeEntrySquare(ms.line.holdHeadingDeg, ms.explore.h0));
                 ms.entering = true;
+                ms.entry.rollThrough =
+                    p.rollIntoB && keptFirstStepAhead(ms.exploreB, p, ms.sectionB.finish);
             } else {
                 // Placed on the entry tile, the bridge's opening behind it.
                 sectionBEnter(ms.sectionB, ms.exploreB, fb, true);
@@ -503,6 +517,11 @@ inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perc
     if (kept) {
         const float vMax = p.lineUse.straightMmS > 0.0f ? p.lineUse.straightMmS : lp.speedMmS;
         lp.speedMmS = lineProfileSpeedCap(ms.lineRec.profile, p.lineUse, along, vMax);
+        if (lineProfileCornerRate(ms.lineRec.profile, p.lineUse, along, 1.0f) != 0.0f) {
+            // A known corner: the array always sees the line far off in it, and the speed is
+            // already held to the corner's.
+            lp.slowdownErrMm = 0.0f;
+        }
     } else {
         lineProfileRecPut(ms.lineRec, pc.motion.distMm, pc.motion.headingDeg);
     }
@@ -554,17 +573,20 @@ inline PartStatus runBEntry(MissionManager &ms, const MissionParams &p, const Pe
     if (!ms.entering) {
         return PartStatus::Done;
     }
-    switch (bridgeEntryStep(ms.entry, p.entry, p.pattern, p.step.wall, p.step.plan, pc, p.dtMs,
-                            target)) {
+    const EntryStatus st =
+        bridgeEntryStep(ms.entry, p.entry, p.pattern, p.step.wall, p.step.plan, pc, p.dtMs, target);
+    switch (st) {
         case EntryStatus::Running:
             return PartStatus::Running;
-        case EntryStatus::Done: {
+        case EntryStatus::Done:
+        case EntryStatus::RolledIn: {
             ms.entering = false;
             // Map North is the way the robot drove in, not how far centring has it turned here.
             MotionFeedback square = pc.motion;
             square.headingDeg = ms.entry.drive.headingRefDeg;
             sectionBEnter(ms.sectionB, ms.exploreB, square, true);
-            return PartStatus::Done;
+            // Rolling in, Section B's first step begins in this tick, from the speed it has.
+            return st == EntryStatus::RolledIn ? PartStatus::HandOver : PartStatus::Done;
         }
         case EntryStatus::NoMarker:
             ms.fault = MissionFault::NoMarker;

@@ -45,6 +45,7 @@ struct BridgeEntryParams {
 enum class EntryStatus : uint8_t {
     Running,
     Done,     // stopped on the tile's centre, by marker B or by the side walls
+    RolledIn, // over the marker's middle, moving on (BridgeEntry::rollThrough)
     NoMarker, // the floor ran on past where the marker can be, and it was not told
     Stuck,    // the drive made no progress
 };
@@ -62,6 +63,9 @@ struct BridgeEntry {
     float wallsFromMm = 0.0f;
     float wallsSpeedMmS = 0.0f; // when both were first heard
     float wallsLastMm = 0.0f;
+    // Roll on through the marker's middle and hand over there, moving (the fast run, when its way
+    // into Section B goes straight on): no stop on the tile.
+    bool rollThrough = false;
 };
 
 // One tick of the watch for marker B, with marker A's pattern (MissionParams::pattern), read along
@@ -156,7 +160,8 @@ inline float bridgeEntryTrim(BridgeEntry &be, const BridgeEntryParams &p, const 
 }
 
 // One tick. The marker is told once the far frame is under the array, with the axle about 15 mm
-// short of the box's middle; the stop is moved onto that middle (straightRetarget, never nearer
+// short of the box's middle; rolling through, the drive ends as the axle passes that middle;
+// else the stop is moved onto it (straightRetarget, never nearer
 // than braking allows). Until then a wall ahead brings the end of the drive nearer, never farther.
 inline EntryStatus bridgeEntryStep(BridgeEntry &be, const BridgeEntryParams &p,
                                    const PatternParams &marker, const WallParams &wall,
@@ -166,15 +171,19 @@ inline EntryStatus bridgeEntryStep(BridgeEntry &be, const BridgeEntryParams &p,
     const MotionFeedback &fb = pc.motion;
     const bool walls = bridgeEntryWalls(be, p, pc);
     const bool marked = bridgeEntryWatch(be, marker, pc);
-    if (marked) {
-        straightRetarget(be.drive, be.markerCentreMm, 0.0f, plan.accelMmS2);
+    if (marked && be.rollThrough) {
+        if (fb.distMm >= be.markerCentreMm) {
+            return EntryStatus::RolledIn;
+        }
+    } else if (marked) {
+        straightRetarget(be.drive, be.markerCentreMm, 0.0f, planDecel(plan));
     } else if (walls && bridgeEntryWallStopMm(be, p) < be.drive.targetMm) {
-        straightRetarget(be.drive, bridgeEntryWallStopMm(be, p), 0.0f, plan.accelMmS2);
+        straightRetarget(be.drive, bridgeEntryWallStopMm(be, p), 0.0f, planDecel(plan));
     }
     if (!marked && pc.walls.front) {
         const float wallStopMm = fb.distMm + static_cast<float>(pc.walls.frontMm) - p.frontStopMm;
         if (wallStopMm < be.drive.targetMm) {
-            straightRetarget(be.drive, wallStopMm, 0.0f, plan.accelMmS2);
+            straightRetarget(be.drive, wallStopMm, 0.0f, planDecel(plan));
         }
     }
     const float trimDeg = bridgeEntryTrim(be, p, wall, pc);

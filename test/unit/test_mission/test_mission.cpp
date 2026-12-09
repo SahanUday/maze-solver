@@ -439,14 +439,65 @@ static void test_the_line_is_recorded_or_its_bends_slowed_for()
         TEST_ASSERT_TRUE_MESSAGE(kept ? t.yawRateRefDps > 1.0f && !t.forwardOnly
                                       : t.yawRateRefDps == 0.0f,
                                  kept ? "kept corner" : "none corner");
+        if (kept) {
+            // In the corner the line reads far off, but the speed is the corner's, not cut further.
+            pc.line.errMm = 30.0f;
+            for (int i = 0; i < 60; ++i) {
+                mission_detail::runLine(ms, p, pc, t);
+            }
+            TEST_ASSERT_TRUE(t.speedRefMmS > 250.0f);
+            pc.line.errMm = 0.0f;
+        }
         // Only the run without one records.
         TEST_ASSERT_EQUAL_MESSAGE(kept ? 30 : 10, ms.lineRec.profile.count, kept ? "kept" : "none");
+    }
+}
+
+// The fast run rolls over marker B into Section B only when its kept route goes straight on from
+// the entry tile; rolling, the entry ends as the axle passes the marker's middle, without braking.
+static void test_the_fast_run_rolls_into_section_b_when_its_way_goes_straight_on()
+{
+    MissionParams p = missionParams();
+    keptParamsSet(p, true);
+    for (const maze::Dir first : {maze::Dir::North, maze::Dir::East}) {
+        MissionManager ms;
+        missionReset(ms);
+        SectionBMap::Index finish = 0;
+        TEST_ASSERT_TRUE(SectionBMap::neighbour(SectionBMap::kStart, first, finish));
+        maze::markOpen(ms.exploreB.map, SectionBMap::kStart, first);
+        TEST_ASSERT_EQUAL(first == maze::Dir::North,
+                          mission_detail::keptFirstStepAhead(ms.exploreB, p, finish));
+    }
+
+    for (const bool roll : {false, true}) {
+        BridgeEntry be;
+        be.rollThrough = roll;
+        be.markerSeen = true;
+        be.markerCentreMm = 1000.0f;
+        Perception pc;
+        pc.motion.distMm = 900.0f;
+        pc.motion.speedMmS = 330.0f;
+        bridgeEntryBegin(be, p.entry, pc.motion, 800.0f, 0.0f);
+        MotionTarget t;
+        pc.motion.distMm = 995.0f;
+        TEST_ASSERT_EQUAL(static_cast<int>(EntryStatus::Running),
+                          static_cast<int>(bridgeEntryStep(be, p.entry, p.pattern, p.step.wall,
+                                                           p.step.plan, pc, p.dtMs, t)));
+        // Stopping, the drive now ends on the middle; rolling, it runs on to the give-up line.
+        TEST_ASSERT_TRUE_MESSAGE(roll ? be.drive.targetMm > 1100.0f : be.drive.targetMm < 1010.0f,
+                                 roll ? "roll" : "stop");
+        pc.motion.distMm = 1001.0f;
+        const EntryStatus st =
+            bridgeEntryStep(be, p.entry, p.pattern, p.step.wall, p.step.plan, pc, p.dtMs, t);
+        TEST_ASSERT_EQUAL(static_cast<int>(roll ? EntryStatus::RolledIn : EntryStatus::Running),
+                          static_cast<int>(st));
     }
 }
 
 int main(int, char **)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_the_fast_run_rolls_into_section_b_when_its_way_goes_straight_on);
     RUN_TEST(test_the_line_is_recorded_or_its_bends_slowed_for);
     RUN_TEST(test_each_kept_run_has_its_own_gains_and_the_line_keeps_the_explores);
     RUN_TEST(test_the_fast_run_arcs_into_the_marker_tile_and_the_safe_run_does_not);

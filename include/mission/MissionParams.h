@@ -42,6 +42,8 @@ struct MissionParams : CellExplorerParams, MarkerExitParams {
     bool arcIntoFinish = false;
     // ... and the last corner before Section A's marker tile (the way out).
     bool arcIntoMarker = false;
+    // ... and rolls on over marker B into Section B when its route goes straight on.
+    bool rollIntoB = false;
     // ... and rolls off the marker's tile without stopping when it arrives facing the way out.
     bool rollOffMarker = false;
     FinishSource finish; // what tells Section B's exploring the finish is reached
@@ -191,6 +193,7 @@ inline void keptParamsSet(MissionParams &p, bool fast)
         p.arcIntoFinish = KEPT_FAST_ARC_INTO_FINISH;
         p.arcIntoMarker = KEPT_FAST_ARC_INTO_MARKER;
         p.rollOffMarker = KEPT_FAST_ROLL_OFF_MARKER;
+        p.rollIntoB = KEPT_FAST_ROLL_INTO_B;
         // The line: the safe run keeps the explore's settings; the fast run has its own to raise.
         p.line.holdSpeed = KEPT_FAST_LINE_HOLD_SPEED;
         p.line.speedMmS = KEPT_FAST_LINE_SPEED_MM_S;

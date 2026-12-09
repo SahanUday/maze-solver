@@ -262,3 +262,7 @@ constexpr float KEPT_FAST_LINE_CORNER_DEG = 25.0f;
 // samples long at this speed, and a stop from it takes 31 mm at the fast run's braking. 250 ran
 // well with the explore's feedforward; 330 with the measured one is about the same real speed.
 constexpr float KEPT_FAST_ENTRY_SPEED_MM_S = 330.0f;
+// It stopped on marker B, ran past (planned at 1700, braking at 1000) and backed up: 1.1 s on the
+// tile (2026-12-09). Where the kept route goes straight on from the entry tile the fast run rolls
+// over the marker's middle into Section B's first step instead.
+constexpr bool KEPT_FAST_ROLL_INTO_B = true;
