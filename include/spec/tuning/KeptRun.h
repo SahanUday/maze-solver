@@ -120,6 +120,10 @@ constexpr float KEPT_FAST_ARC_RADIUS_MM = 130.0f; // 0 = half the tile pitch
 // 4.7 deg with the inner wheel never reversing (225 mm/s: 4.5 deg). Same end point; 13 mm longer,
 // tightest at 83 mm in the middle. 0 = the plain circle.
 constexpr float KEPT_FAST_ARC_RAMP = 0.4f;
+// The arc begins this much after the circle's tangent point. Level 3 run, 2026-12-09: after left
+// corners the left wall read 92-100 mm against 126 centred (one touch), after right corners the
+// right 108-120; the bench's arcs came out 22-26 mm inside at 225 and 300 mm/s.
+constexpr float KEPT_FAST_ARC_ENTRY_LATE_MM = 15.0f;
 constexpr uint8_t KEPT_FAST_ARC_CHAIN_MAX = 8; // corners in a row taken as arcs
 // The corner before Section B's finish is an arc too: the robot ends on the finish tile a little
 // off its middle, which nothing after it needs. Section A's marker tile still takes its last

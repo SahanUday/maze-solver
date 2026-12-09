@@ -267,6 +267,9 @@ struct ArcParams {
     // the turn rate jumping at the ends; below 0.5). The arc is made longer so that it still ends
     // on the circle's end point and heading.
     float rampFrac = 0.0f;
+    // How much later than the circle's tangent point the arc begins: the robot came out of its
+    // arcs on the inside of the corner (2026-12-09), and a later start moves the exit outwards.
+    float entryLateMm = 0.0f;
 };
 
 struct Arc {

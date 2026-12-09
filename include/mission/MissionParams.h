@@ -158,6 +158,7 @@ inline void keptParamsSet(MissionParams &p, bool fast)
     p.step.arc.radiusMm = KEPT_FAST_ARC_RADIUS_MM;
     p.step.arc.chainMax = KEPT_FAST_ARC_CHAIN_MAX;
     p.step.arc.rampFrac = KEPT_FAST_ARC_RAMP;
+    p.step.arc.entryLateMm = KEPT_FAST_ARC_ENTRY_LATE_MM;
     // Each run's own gains (KeptRun.h); the line keeps lineControl.
     p.control.kpTurn = fast ? KEPT_FAST_KP_TURN : KEPT_SAFE_KP_TURN;
     p.control.kdTurn = fast ? KEPT_FAST_KD_TURN : KEPT_SAFE_KD_TURN;

@@ -227,6 +227,12 @@ inline float stepCellArcRadius(const StepCell &sc, const StepCellParams &p)
     return p.arc.radiusMm > 0.0f && p.arc.radiusMm < half ? p.arc.radiusMm : half;
 }
 
+// How far short of the corner tile's centre the arc begins: the radius, less the late start.
+inline float stepCellArcEntryShortMm(const StepCell &sc, const StepCellParams &p)
+{
+    return stepCellArcRadius(sc, p) - p.arc.entryLateMm;
+}
+
 // The speed the move in arrives at, and the arc holds: never above the cruise speed.
 inline float stepCellArcSpeed(const StepCellParams &p)
 {
@@ -246,7 +252,7 @@ inline bool stepCellCanBrakeToArc(const StepCell &sc, const StepCellParams &p, f
 // Roll through this centre to the entry of an arc in the tile after.
 inline void stepCellContinueToArc(StepCell &sc, const StepCellParams &p)
 {
-    const float add = stepCellPitch(sc, p) - stepCellArcRadius(sc, p);
+    const float add = stepCellPitch(sc, p) - stepCellArcEntryShortMm(sc, p);
     straightExtend(sc.straight, add, stepCellArcSpeed(p));
     sc.plannedMm += add;
     stepCellClearCell(sc);
@@ -256,7 +262,7 @@ inline void stepCellContinueToArc(StepCell &sc, const StepCellParams &p)
 // How far short of a centre the move ends, and at what speed: only an arc approach has either.
 inline float stepCellEndShortMm(const StepCell &sc, const StepCellParams &p)
 {
-    return sc.arcApproach ? stepCellArcRadius(sc, p) : 0.0f;
+    return sc.arcApproach ? stepCellArcEntryShortMm(sc, p) : 0.0f;
 }
 
 inline float stepCellEndSpeed(const StepCell &sc, const StepCellParams &p)
@@ -268,7 +274,8 @@ inline float stepCellEndSpeed(const StepCell &sc, const StepCellParams &p)
 inline void stepCellBeginToArc(StepCell &sc, const StepCellParams &p, const MotionFeedback &fb,
                                float headingRefDeg)
 {
-    step_detail::begin(sc, p, fb, headingRefDeg, stepCellPitch(sc, p) - stepCellArcRadius(sc, p));
+    step_detail::begin(sc, p, fb, headingRefDeg,
+                       stepCellPitch(sc, p) - stepCellArcEntryShortMm(sc, p));
     sc.straight.vEndMmS = stepCellArcSpeed(p);
     sc.originMm = fb.distMm;
     sc.cells = 0; // no centre is planned: the move ends short of the corner tile's
@@ -282,7 +289,8 @@ inline void stepCellBeginAfterArc(StepCell &sc, const StepCellParams &p, const M
                                   float radiusMm, bool toArc)
 {
     const float pitch = stepCellPitch(sc, p);
-    const float legMm = toArc ? pitch - 2.0f * radiusMm : pitch - radiusMm;
+    const float legMm =
+        toArc ? pitch - radiusMm - stepCellArcEntryShortMm(sc, p) : pitch - radiusMm;
     const float distMm = endMm - refMm + legMm;           // from the reference to the leg's end
     step_detail::begin(sc, p, fb, headingRefDeg, distMm); // the per-cell state; the move below
     straightBeginFrom(sc.straight, refMm, refSpeedMmS, distMm, p.cruiseMmS,

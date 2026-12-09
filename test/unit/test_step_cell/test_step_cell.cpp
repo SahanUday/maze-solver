@@ -650,19 +650,22 @@ static void test_a_side_wall_that_ends_moves_the_centre_onto_the_boundary()
     }
 }
 
-// An arc is entered 100 mm short of the corner tile's centre: a side edge moves the entry, and the
-// move still arrives rolling.
+// An arc is entered 100 mm short of the corner tile's centre, less its late start: a side edge
+// moves the entry, and the move still arrives rolling.
 static void test_a_side_edge_moves_the_entry_of_an_arc()
 {
-    Rig r;
-    exactEdges(r);
-    r.p.arc = ArcParams{true, 175.0f, 100.0f, 8};
-    r.p.sampleLeadMm = 10.0f; // the walls are sampled after the edge
-    r.world.leftEndX = 110.0f;
-    stepCellBeginToArc(r.sc, r.p, r.sim.feedback(), 0.0f);
-    runMove(r);
-    TEST_ASSERT_FLOAT_WITHIN(4.0f, 135.0f, r.sc.straight.targetMm); // 110 + 125 - 100
-    TEST_ASSERT_EQUAL_FLOAT(175.0f, r.sc.straight.vEndMmS);
+    for (const float late : {0.0f, 15.0f}) {
+        Rig r;
+        exactEdges(r);
+        r.p.arc = ArcParams{true, 175.0f, 100.0f, 8};
+        r.p.arc.entryLateMm = late;
+        r.p.sampleLeadMm = 10.0f; // the walls are sampled after the edge
+        r.world.leftEndX = 110.0f;
+        stepCellBeginToArc(r.sc, r.p, r.sim.feedback(), 0.0f);
+        runMove(r);
+        TEST_ASSERT_FLOAT_WITHIN(4.0f, 135.0f + late, r.sc.straight.targetMm); // 110 + 125 - 100
+        TEST_ASSERT_EQUAL_FLOAT(175.0f, r.sc.straight.vEndMmS);
+    }
 }
 
 // Through three tiles of 270 mm the boundaries move each centre and teach the tile size, and the

@@ -577,7 +577,7 @@ template <uint8_t N> inline bool onWallsReady(CellExplorerT<N> &ce, const CellEx
             stepCellCanBrakeToArc(ce.step, p.step,
                                   ce.step.straight.targetMm - ce.step.straight.refMm +
                                       stepCellPitch(ce.step, p.step) -
-                                      stepCellArcRadius(ce.step, p.step))) {
+                                      stepCellArcEntryShortMm(ce.step, p.step))) {
             stepCellContinueToArc(ce.step, p.step); // the next tile is straight on, then an arc
             ce.step.arcWallAhead = cornerWallAhead(ce);
             ce.arcPending = true;
