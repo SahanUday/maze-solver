@@ -1,7 +1,7 @@
 # storage
 
-What the EEPROM keeps between power-ups: the IR line calibration, Section A's map and Section B's map
-with the run's finish. Pure logic in `include/store/` (`EepromPort.h`, `MapStore.h`)
+What the EEPROM keeps between power-ups: the IR line calibration, Section A's map, Section B's map
+with the run's finish, and the line's shape ([line_profile](line_profile.md)). Pure logic in `include/store/` (`EepromPort.h`, `MapStore.h`)
 and `include/mission/RunSave.h`; the robot's EEPROM in `src/app/eeprom_avr.h`; the calibration's own
 way in for `main.cpp` and the bench firmware in `src/line_cal_store.*`. Tests in `test/unit/test_store/`,
 `test/unit/test_run_save/` and `test/unit/test_run_loop/`,
@@ -17,11 +17,13 @@ against a fake EEPROM (`test/support/FakeEeprom.h`). Why it is built this way:
 | 136 | 66 | calibration | `white[8]`, `black[8]` (2 bytes each), `scale[8]` (4 bytes each) |
 | 208 | 64 | map A | 49 cell bytes, 7 visited bytes of the 7x7 map, then the marker: known (1), its tile (1), the way out known (1) and its direction (1), the proved length (2) |
 | 272, 608 | 335 each | map B, slots 0 and 1 | sequence number (2), 289 cell bytes, 37 visited bytes of the 17x17 map, then the run: finish known (1), finish tile (2), proved length (2) |
+| 944 | 75 | line | sample count (1), then `LINE_PROFILE_MAX` (72) headings, one signed byte each (2 degree steps), every 60 mm of the line |
 
 Every value is low byte first. Each block ends with a CRC-16/CCITT-FALSE (polynomial `0x1021`, from
 `0xFFFF`) over the block's format version, its id (header 1, calibration 2, map A 3, map B 4 and 5) and
-the payload, low byte first. The formats are `STORE_CAL_FORMAT`, `STORE_MAP_A_FORMAT` and
-`STORE_MAP_B_FORMAT` (1, 3 and 1; the header's is the layout version): a change inside one block bumps its
+the payload, low byte first (the line's id is 6). The formats are `STORE_CAL_FORMAT`,
+`STORE_MAP_A_FORMAT`, `STORE_MAP_B_FORMAT` and `STORE_LINE_FORMAT` (1, 3, 1 and 1; the header's is the
+layout version): a change inside one block bumps its
 format and costs only that block. `STORE_LAYOUT_VERSION` is bumped only when a block moves, and then
 every block is refused. The addresses and sizes are `constexpr` in `MapStore.h`, with
 `static_assert`s that no block overlaps another or the old record, and that the layout fits
@@ -34,6 +36,8 @@ every block is refused. The addresses and sizes are `constexpr` in `MapStore.h`,
   the robot's. `eepromUpdate()` writes a byte only if it differs.
 - `storeCheck(port)` - a `StoreStatus`: which blocks are good, and map B's newest good slot (-1 if none)
   and its sequence number. Without a good header of this version, none is.
+- `storeReadLine(port, line)`, `storeSaveLine(port, line)` - the line's block, as the maps' (a count
+  past `LINE_PROFILE_MAX` reads as damaged).
 - `storeReadCalibration(port, cal)`, `storeReadMapA(port, map)`, `storeReadMapB(port, map, run)` - the
   block into the robot's own types if it is good; false, and nothing changed, if not. A map read back
   stands on its start tile facing North, as a new one does.
@@ -70,6 +74,12 @@ good copy, with the next sequence number; that slot becomes the newest good one 
 back. Saving map A took 153-199 ms on the robot (41-54 bytes written, 2026-12-03). The path itself is not stored: it is recomputed from the map
 between the start tile and the marker's tile
 ([0032](../decisions/0032-prove-section-a-and-stop-on-the-marker-tile.md)).
+
+**The line** ([line_profile](line_profile.md)) is saved with map B at the first finish of an explore
+run, and when a safe run ends (its corrections' save, even with no map to correct), if the run recorded
+one; the safe and the fast run read it with the maps, and a missing one only leaves the fast run without
+it. Saving it beside map B is not tied to the maps' pairing: a line kept from another course is replaced
+by the next explore or safe run.
 
 **The safe run's corrections** ([kept_run](kept_run.md)). When a run set to write back (`runSaveWriteBack`) is
 `Done`, each map a reading changed (`edits`) and that still has a checked way from its start tile to its goal
