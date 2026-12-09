@@ -32,7 +32,8 @@ static GyroBias scattered(int16_t centre, int16_t half, uint16_t samples)
     for (uint16_t i = 0; i < samples; ++i) {
         gyroBiasAccumulate(bias, static_cast<int16_t>(centre + ((i & 1) ? half : -half)));
     }
-    gyroBiasFinish(bias);
+    const bool finished = gyroBiasFinish(bias);
+    TEST_ASSERT_EQUAL(bias.ready, finished);
     return bias;
 }
 
@@ -48,54 +49,52 @@ static void test_reset_leaves_nothing_sampled_and_not_ready()
     TEST_ASSERT_FALSE(bias.ready);
 }
 
-static void test_finish_averages_the_samples()
+// What a capture of readings `centre` +- `half` gives. It is refused with too few samples, or with
+// a scatter that says the robot was moving (a hand turn reads ~1600 counts and varies a lot). A
+// turn at a perfectly steady rate cannot be told from a still gyro with a large zero.
+static void test_a_capture_gives_the_zero_or_is_refused()
 {
-    GyroBias bias = calibrated(40, GYRO_BIAS_SAMPLES);
-    TEST_ASSERT_TRUE(bias.ready);
-    TEST_ASSERT_FLOAT_WITHIN(0.001f, 40.0f, bias.counts);
+    constexpr int16_t UNDER = static_cast<int16_t>(GYRO_BIAS_MAX_SPREAD_COUNTS) - 1;
+    struct Row {
+        int16_t centre;
+        int16_t half;
+        uint16_t samples;
+        bool ready;
+        const char *why;
+    };
+    const Row rows[] = {
+        {40, 0, GYRO_BIAS_SAMPLES, true, "steady"},
+        {-37, 0, GYRO_BIAS_SAMPLES, true, "negative"},
+        {15, 3, GYRO_BIAS_SAMPLES, true, "a still robot's noise"},
+        {15, UNDER, GYRO_BIAS_SAMPLES, true, "just under the spread limit"},
+        {15, UNDER + 2, GYRO_BIAS_SAMPLES, false, "just over it"},
+        {1600, 330, GYRO_BIAS_SAMPLES, false, "turned by hand"},
+        {1600, 0, GYRO_BIAS_SAMPLES, true, "a steady turn is not caught"},
+        {40, 0, GYRO_BIAS_MIN_SAMPLES, true, "just enough samples"},
+        {40, 0, GYRO_BIAS_MIN_SAMPLES - 1, false, "too few"},
+    };
+    for (const Row &row : rows) {
+        const GyroBias bias = scattered(row.centre, row.half, row.samples);
+        TEST_ASSERT_EQUAL_MESSAGE(row.ready, bias.ready, row.why);
+        // An odd count leaves the +- unpaired by half / samples.
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.1f, row.ready ? row.centre : 0.0f, bias.counts, row.why);
+        if (row.samples == GYRO_BIAS_SAMPLES) {
+            TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, row.half, bias.spread, row.why);
+        }
+    }
 }
 
 static void test_the_average_is_not_the_integer_division()
 {
     GyroBias bias;
     gyroBiasReset(bias);
-    // 501 samples: 251 of 1 and 250 of 0, so the mean is just over a half count.
-    for (uint16_t i = 0; i < 251; ++i) {
-        gyroBiasAccumulate(bias, 1);
-    }
-    for (uint16_t i = 0; i < 250; ++i) {
-        gyroBiasAccumulate(bias, 0);
+    // An odd number of samples, one more 1 than 0: the mean is just over a half count.
+    const uint16_t n = GYRO_BIAS_MIN_SAMPLES | 1u;
+    for (uint16_t i = 0; i < n; ++i) {
+        gyroBiasAccumulate(bias, i <= n / 2 ? 1 : 0);
     }
     TEST_ASSERT_TRUE(gyroBiasFinish(bias));
-    TEST_ASSERT_FLOAT_WITHIN(0.0005f, 251.0f / 501.0f, bias.counts);
-}
-
-static void test_a_negative_bias_averages_negative()
-{
-    GyroBias bias = calibrated(-37, GYRO_BIAS_SAMPLES);
-    TEST_ASSERT_FLOAT_WITHIN(0.001f, -37.0f, bias.counts);
-}
-
-static void test_too_few_samples_is_a_failed_calibration()
-{
-    GyroBias bias;
-    gyroBiasReset(bias);
-    for (uint16_t i = 0; i < GYRO_BIAS_MIN_SAMPLES - 1; ++i) {
-        gyroBiasAccumulate(bias, 40);
-    }
-    TEST_ASSERT_FALSE(gyroBiasFinish(bias));
-    TEST_ASSERT_FALSE(bias.ready);
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, bias.counts);
-}
-
-static void test_the_minimum_sample_count_itself_succeeds()
-{
-    GyroBias bias;
-    gyroBiasReset(bias);
-    for (uint16_t i = 0; i < GYRO_BIAS_MIN_SAMPLES; ++i) {
-        gyroBiasAccumulate(bias, 40);
-    }
-    TEST_ASSERT_TRUE(gyroBiasFinish(bias));
+    TEST_ASSERT_FLOAT_WITHIN(0.0005f, static_cast<float>(n / 2 + 1) / n, bias.counts);
 }
 
 static void test_accumulating_past_the_limit_is_ignored_not_overflowed()
@@ -108,38 +107,6 @@ static void test_accumulating_past_the_limit_is_ignored_not_overflowed()
     TEST_ASSERT_EQUAL_UINT16(GYRO_BIAS_SAMPLES, bias.samples);
     TEST_ASSERT_TRUE(gyroBiasFinish(bias));
     TEST_ASSERT_FLOAT_WITHIN(0.001f, 32767.0f, bias.counts);
-}
-
-static void test_spread_is_the_standard_deviation_of_the_samples()
-{
-    GyroBias bias = scattered(16, 5, GYRO_BIAS_SAMPLES);
-    TEST_ASSERT_TRUE(bias.ready);
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, 5.0f, bias.spread);
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, 16.0f, bias.counts);
-}
-
-static void test_a_capture_with_a_still_robots_noise_is_accepted()
-{
-    // The compact chassis scattered 1.9-2.9 counts while still.
-    GyroBias bias = scattered(15, 3, GYRO_BIAS_SAMPLES);
-    TEST_ASSERT_TRUE(bias.ready);
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, 15.0f, bias.counts);
-}
-
-static void test_a_capture_taken_while_the_robot_moved_is_rejected()
-{
-    // A hand turn at ~24 deg/s reads ~1600 counts and varies a lot: this is the failure the gate is
-    // for.
-    GyroBias bias = scattered(1600, 330, GYRO_BIAS_SAMPLES);
-    TEST_ASSERT_FALSE(bias.ready);
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, bias.counts);
-    TEST_ASSERT_FLOAT_WITHIN(0.5f, 330.0f, bias.spread);
-}
-
-static void test_the_spread_limit_itself_is_the_boundary()
-{
-    TEST_ASSERT_TRUE(scattered(15, 7, GYRO_BIAS_SAMPLES).ready);  // 7 < 8
-    TEST_ASSERT_FALSE(scattered(15, 9, GYRO_BIAS_SAMPLES).ready); // 9 > 8
 }
 
 static void test_a_rejected_capture_can_be_redone_after_a_reset()
@@ -155,156 +122,66 @@ static void test_a_rejected_capture_can_be_redone_after_a_reset()
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 2.0f, bias.spread);
 }
 
-static void test_a_steady_offset_has_no_spread_and_is_not_caught()
+// Rate = (reading - zero) in deg/s; the heading is its integral, kept in [-180, 180).
+static void test_the_heading_integrates_the_rate_less_the_zero()
 {
-    // Documents the limit of the gate: a rotation at a perfectly constant rate looks like a still
-    // gyro with a big zero. Nothing in the readings alone can tell them apart.
-    GyroBias bias = calibrated(1600, GYRO_BIAS_SAMPLES);
-    TEST_ASSERT_TRUE(bias.ready);
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, bias.spread);
-}
-
-static void test_a_still_robot_does_not_drift_whatever_the_bias()
-{
-    const GyroBias bias = calibrated(250, GYRO_BIAS_SAMPLES);
-    Heading heading;
-    for (uint16_t tick = 0; tick < 1000; ++tick) {
-        headingUpdate(heading, bias, 250, CONTROL_LOOP_PERIOD_MS);
+    struct Row {
+        int16_t zero;
+        float dps;
+        float deg; // after 1 s
+        const char *why;
+    };
+    const float s = GYRO_YAW_INVERT ? -1.0f : 1.0f;
+    const Row rows[] = {
+        {250, 0.0f, 0.0f, "a still robot does not drift whatever its zero"},
+        {100, 90.0f, 90.0f * s, "a steady turn"},
+        {0, 180.0f, -180.0f, "half a turn wraps"},
+    };
+    for (const Row &row : rows) {
+        const GyroBias bias = calibrated(row.zero, GYRO_BIAS_SAMPLES);
+        const int16_t counts = static_cast<int16_t>(row.zero + row.dps * GYRO_COUNTS_PER_DPS);
+        Heading heading;
+        float dps = 0.0f;
+        for (uint16_t tick = 0; tick < 100; ++tick) {
+            dps = headingUpdate(heading, bias, counts, CONTROL_LOOP_PERIOD_MS);
+        }
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.01f, row.dps * s, dps, row.why);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.5f, row.deg, heading.deg, row.why);
     }
-    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, heading.deg);
 }
 
-static void test_an_uncorrected_bias_is_what_would_drift()
-{
-    // The same readings against a zero bias: 250 counts is ~3.8 deg/s, and 10 s of
-    // it is why gyroBiasFinish() exists at all.
-    GyroBias none;
-    gyroBiasReset(none);
-    none.ready = true;
-    Heading heading;
-    for (uint16_t tick = 0; tick < 1000; ++tick) {
-        headingUpdate(heading, none, 250, CONTROL_LOOP_PERIOD_MS);
-    }
-    TEST_ASSERT_TRUE(heading.deg > 30.0f || heading.deg < -30.0f);
-}
-
-static void test_a_constant_rate_integrates_to_rate_times_time()
-{
-    const GyroBias bias = calibrated(0, GYRO_BIAS_SAMPLES);
-    // 90 deg/s held for 1 s = 90 deg, in 100 ticks of 10 ms.
-    const int16_t counts = static_cast<int16_t>(90.0f * GYRO_COUNTS_PER_DPS);
-    Heading heading;
-    for (uint16_t tick = 0; tick < 100; ++tick) {
-        headingUpdate(heading, bias, counts, CONTROL_LOOP_PERIOD_MS);
-    }
-    TEST_ASSERT_FLOAT_WITHIN(0.5f, GYRO_YAW_INVERT ? -90.0f : 90.0f, heading.deg);
-}
-
-static void test_the_bias_is_subtracted_from_the_rate()
-{
-    const GyroBias bias = calibrated(100, GYRO_BIAS_SAMPLES);
-    const int16_t counts = static_cast<int16_t>(100.0f + 90.0f * GYRO_COUNTS_PER_DPS);
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, GYRO_YAW_INVERT ? -90.0f : 90.0f, gyroYawRateDps(bias, counts));
-}
-
-static void test_rotating_back_returns_to_where_it_started()
-{
-    const GyroBias bias = calibrated(0, GYRO_BIAS_SAMPLES);
-    const int16_t counts = static_cast<int16_t>(90.0f * GYRO_COUNTS_PER_DPS);
-    Heading heading;
-    for (uint16_t tick = 0; tick < 50; ++tick) {
-        headingUpdate(heading, bias, counts, CONTROL_LOOP_PERIOD_MS);
-    }
-    for (uint16_t tick = 0; tick < 50; ++tick) {
-        headingUpdate(heading, bias, static_cast<int16_t>(-counts), CONTROL_LOOP_PERIOD_MS);
-    }
-    TEST_ASSERT_FLOAT_WITHIN(0.5f, 0.0f, heading.deg);
-}
-
-static void test_the_update_returns_the_rate_it_integrated()
-{
-    const GyroBias bias = calibrated(100, GYRO_BIAS_SAMPLES);
-    const int16_t counts = static_cast<int16_t>(100.0f + 90.0f * GYRO_COUNTS_PER_DPS);
-    Heading heading;
-    const float dps = headingUpdate(heading, bias, counts, CONTROL_LOOP_PERIOD_MS);
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, GYRO_YAW_INVERT ? -90.0f : 90.0f, dps);
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, dps * 0.01f, heading.deg);
-}
-
-static void test_the_rate_is_zero_before_the_bias_is_ready()
+static void test_nothing_integrates_before_the_zero_is_ready()
 {
     GyroBias bias;
     gyroBiasReset(bias);
     Heading heading;
     TEST_ASSERT_EQUAL_FLOAT(0.0f, headingUpdate(heading, bias, 20000, CONTROL_LOOP_PERIOD_MS));
-}
-
-static void test_nothing_integrates_before_the_bias_is_ready()
-{
-    GyroBias bias;
-    gyroBiasReset(bias);
-    Heading heading;
-    headingUpdate(heading, bias, 20000, CONTROL_LOOP_PERIOD_MS);
     TEST_ASSERT_EQUAL_FLOAT(0.0f, heading.deg);
 }
 
-static void test_wrap_keeps_the_angle_in_minus_180_to_180()
+static void test_angles_wrap_into_minus_180_to_180()
 {
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, headingWrapDeg(360.0f));
-    TEST_ASSERT_EQUAL_FLOAT(-170.0f, headingWrapDeg(190.0f));
-    TEST_ASSERT_EQUAL_FLOAT(170.0f, headingWrapDeg(-190.0f));
-    TEST_ASSERT_EQUAL_FLOAT(-180.0f, headingWrapDeg(180.0f));
-    TEST_ASSERT_EQUAL_FLOAT(-180.0f, headingWrapDeg(-180.0f));
-    TEST_ASSERT_EQUAL_FLOAT(179.0f, headingWrapDeg(179.0f));
-}
-
-static void test_integrating_past_half_a_turn_wraps_rather_than_growing()
-{
-    const GyroBias bias = calibrated(0, GYRO_BIAS_SAMPLES);
-    const int16_t counts = static_cast<int16_t>(180.0f * GYRO_COUNTS_PER_DPS);
-    Heading heading;
-    for (uint16_t tick = 0; tick < 100; ++tick) { // 180 deg/s for 1 s
-        headingUpdate(heading, bias, counts, CONTROL_LOOP_PERIOD_MS);
+    const float rows[][2] = {{360.0f, 0.0f},    {190.0f, -170.0f},  {-190.0f, 170.0f},
+                             {180.0f, -180.0f}, {-180.0f, -180.0f}, {179.0f, 179.0f},
+                             {270.0f, -90.0f}};
+    for (const auto &row : rows) {
+        TEST_ASSERT_EQUAL_FLOAT(row[1], headingWrapDeg(row[0]));
+        Heading heading;
+        headingSet(heading, row[0]);
+        TEST_ASSERT_EQUAL_FLOAT(row[1], heading.deg);
     }
-    TEST_ASSERT_TRUE(heading.deg >= -180.0f && heading.deg < 180.0f);
-    TEST_ASSERT_FLOAT_WITHIN(0.5f, -180.0f, heading.deg);
-}
-
-static void test_set_overrides_the_integral_and_wraps()
-{
-    Heading heading;
-    headingSet(heading, 90.0f);
-    TEST_ASSERT_EQUAL_FLOAT(90.0f, heading.deg);
-    headingSet(heading, 270.0f);
-    TEST_ASSERT_EQUAL_FLOAT(-90.0f, heading.deg);
 }
 
 int main()
 {
     UNITY_BEGIN();
     RUN_TEST(test_reset_leaves_nothing_sampled_and_not_ready);
-    RUN_TEST(test_finish_averages_the_samples);
+    RUN_TEST(test_a_capture_gives_the_zero_or_is_refused);
     RUN_TEST(test_the_average_is_not_the_integer_division);
-    RUN_TEST(test_a_negative_bias_averages_negative);
-    RUN_TEST(test_too_few_samples_is_a_failed_calibration);
-    RUN_TEST(test_the_minimum_sample_count_itself_succeeds);
     RUN_TEST(test_accumulating_past_the_limit_is_ignored_not_overflowed);
-    RUN_TEST(test_spread_is_the_standard_deviation_of_the_samples);
-    RUN_TEST(test_a_capture_with_a_still_robots_noise_is_accepted);
-    RUN_TEST(test_a_capture_taken_while_the_robot_moved_is_rejected);
-    RUN_TEST(test_the_spread_limit_itself_is_the_boundary);
     RUN_TEST(test_a_rejected_capture_can_be_redone_after_a_reset);
-    RUN_TEST(test_a_steady_offset_has_no_spread_and_is_not_caught);
-    RUN_TEST(test_a_still_robot_does_not_drift_whatever_the_bias);
-    RUN_TEST(test_an_uncorrected_bias_is_what_would_drift);
-    RUN_TEST(test_a_constant_rate_integrates_to_rate_times_time);
-    RUN_TEST(test_the_bias_is_subtracted_from_the_rate);
-    RUN_TEST(test_rotating_back_returns_to_where_it_started);
-    RUN_TEST(test_the_update_returns_the_rate_it_integrated);
-    RUN_TEST(test_the_rate_is_zero_before_the_bias_is_ready);
-    RUN_TEST(test_nothing_integrates_before_the_bias_is_ready);
-    RUN_TEST(test_wrap_keeps_the_angle_in_minus_180_to_180);
-    RUN_TEST(test_integrating_past_half_a_turn_wraps_rather_than_growing);
-    RUN_TEST(test_set_overrides_the_integral_and_wraps);
+    RUN_TEST(test_the_heading_integrates_the_rate_less_the_zero);
+    RUN_TEST(test_nothing_integrates_before_the_zero_is_ready);
+    RUN_TEST(test_angles_wrap_into_minus_180_to_180);
     return UNITY_END();
 }

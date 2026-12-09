@@ -25,26 +25,41 @@ static Sweep sweep(uint8_t mask, uint8_t level = 255)
     return s;
 }
 
-static void test_centred_line_has_zero_error()
+// Channel 0 is D1, the left end unless told otherwise; a line to the left is a positive error. A
+// channel that is not usable (dead, or never calibrated) is not believed either way.
+static void test_what_a_sweep_shows()
 {
-    const Sweep s = sweep(0b00011000); // channels 3 and 4
-    const LineView v = lineView(s.norm, s.mask, 0xFF, PITCH);
-    TEST_ASSERT_TRUE(v.onLine);
-    TEST_ASSERT_FLOAT_WITHIN(1e-4f, 0.0f, v.errMm);
-}
-
-static void test_line_to_the_left_is_positive()
-{
-    const Sweep s = sweep(0b00000001); // channel 0 = D1 = leftmost
-    const LineView v = lineView(s.norm, s.mask, 0xFF, PITCH);
-    TEST_ASSERT_FLOAT_WITHIN(1e-3f, 35.0f, v.errMm);
-}
-
-static void test_line_to_the_right_is_negative()
-{
-    const Sweep s = sweep(0b10000000);
-    const LineView v = lineView(s.norm, s.mask, 0xFF, PITCH);
-    TEST_ASSERT_FLOAT_WITHIN(1e-3f, -35.0f, v.errMm);
+    struct Row {
+        uint8_t dark;
+        uint8_t usable;
+        bool d1Right;
+        bool onLine;
+        bool allBlack;
+        bool allWhite;
+        float errMm;
+        const char *why;
+    };
+    const Row rows[] = {
+        {0b00011000, 0xFF, false, true, false, false, 0.0f, "centred"},
+        {0b00000001, 0xFF, false, true, false, false, 35.0f, "left"},
+        {0b10000000, 0xFF, false, true, false, false, -35.0f, "right"},
+        {0b00000001, 0xFF, true, true, false, false, -35.0f, "D1 on the right"},
+        {0xFF, 0xFF, false, false, true, false, 0.0f, "the floor"},
+        {0x00, 0xFF, false, false, false, true, 0.0f, "all white"},
+        {0b01111111, 0b01111111, false, false, true, false, 0.0f, "floor, one channel dead"},
+        {0b10000000, 0b01111111, false, false, false, true, 0.0f, "dark only on the dead one"},
+    };
+    for (const Row &row : rows) {
+        const Sweep s = sweep(row.dark);
+        const LineView v = lineView(s.norm, s.mask, row.usable, PITCH, row.d1Right);
+        TEST_ASSERT_TRUE_MESSAGE(v.valid, row.why);
+        TEST_ASSERT_EQUAL_MESSAGE(row.onLine, v.onLine, row.why);
+        TEST_ASSERT_EQUAL_MESSAGE(row.allBlack, v.allBlack, row.why);
+        TEST_ASSERT_EQUAL_MESSAGE(row.allWhite, v.allWhite, row.why);
+        if (!row.allBlack) { // on the floor there is no line to be off
+            TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1e-3f, row.errMm, v.errMm, row.why);
+        }
+    }
 }
 
 static void test_centroid_weights_by_darkness()
@@ -54,35 +69,6 @@ static void test_centroid_weights_by_darkness()
     s.norm[4] = 85;  // position -5
     const LineView v = lineView(s.norm, s.mask, 0xFF, PITCH);
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 2.5f, v.errMm); // (255*5 - 85*5) / 340
-}
-
-static void test_all_black_is_the_floor()
-{
-    const Sweep s = sweep(0xFF);
-    const LineView v = lineView(s.norm, s.mask, 0xFF, PITCH);
-    TEST_ASSERT_TRUE(v.allBlack);
-    TEST_ASSERT_FALSE(v.onLine);
-    TEST_ASSERT_FALSE(v.allWhite);
-}
-
-static void test_all_white()
-{
-    const Sweep s = sweep(0x00);
-    const LineView v = lineView(s.norm, s.mask, 0xFF, PITCH);
-    TEST_ASSERT_TRUE(v.allWhite);
-    TEST_ASSERT_FALSE(v.onLine);
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, v.errMm);
-}
-
-static void test_unusable_channels_are_ignored()
-{
-    // Channel 7 is dead (reads white always). The other seven all black still means floor.
-    const Sweep s = sweep(0b01111111);
-    const LineView v = lineView(s.norm, s.mask, 0b01111111, PITCH);
-    TEST_ASSERT_TRUE(v.allBlack);
-    // A mask bit on an unusable channel is not believed.
-    const Sweep t = sweep(0b10000000);
-    TEST_ASSERT_TRUE(lineView(t.norm, t.mask, 0b01111111, PITCH).allWhite);
 }
 
 static void test_no_usable_channels_reports_nothing()
@@ -105,27 +91,12 @@ static void test_one_usable_channel_is_enough_to_be_valid()
     TEST_ASSERT_TRUE(lineView(s.norm, s.mask, 0x01, PITCH).valid);
 }
 
-static void test_d1_on_the_right_flips_the_sign()
-{
-    const Sweep s = sweep(0b00000001); // channel 0 = D1
-    const LineView left = lineView(s.norm, s.mask, 0xFF, PITCH, false);
-    const LineView right = lineView(s.norm, s.mask, 0xFF, PITCH, true);
-    TEST_ASSERT_FLOAT_WITHIN(1e-3f, 35.0f, left.errMm);
-    TEST_ASSERT_FLOAT_WITHIN(1e-3f, -35.0f, right.errMm); // the robot's right end: negative
-}
-
 int main()
 {
     UNITY_BEGIN();
-    RUN_TEST(test_centred_line_has_zero_error);
-    RUN_TEST(test_line_to_the_left_is_positive);
-    RUN_TEST(test_line_to_the_right_is_negative);
+    RUN_TEST(test_what_a_sweep_shows);
     RUN_TEST(test_centroid_weights_by_darkness);
-    RUN_TEST(test_all_black_is_the_floor);
-    RUN_TEST(test_all_white);
-    RUN_TEST(test_unusable_channels_are_ignored);
     RUN_TEST(test_no_usable_channels_reports_nothing);
     RUN_TEST(test_one_usable_channel_is_enough_to_be_valid);
-    RUN_TEST(test_d1_on_the_right_flips_the_sign);
     return UNITY_END();
 }

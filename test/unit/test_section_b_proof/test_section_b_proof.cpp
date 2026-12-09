@@ -41,42 +41,38 @@ static BStatus runUntilSettled(SectionB &sb, CellExplorerB &ce, const CellExplor
     return st;
 }
 
-static void test_a_path_over_checked_open_edges_is_proved_at_once()
+// What the map alone settles, with nothing to look at.
+static void test_the_proof_ends_at_once_when_the_map_settles_it()
 {
-    CellExplorerB ce;
-    cellExplorerReset(ce);
-    maze::markOpen(ce.map, kStart, Dir::North);
-    SectionB sb = lookingFor(kNorthOfStart);
-    const CellExplorerParams p;
-    TEST_ASSERT_EQUAL(static_cast<int>(BStatus::Done),
-                      static_cast<int>(runUntilSettled(sb, ce, p)));
-    TEST_ASSERT_EQUAL(1, sb.proved);
-    TEST_ASSERT_EQUAL(0, sb.looks);
-}
-
-static void test_a_finish_walled_off_has_no_route()
-{
-    CellExplorerB ce;
-    cellExplorerReset(ce);
-    for (uint8_t d = 0; d < 4; ++d) {
-        maze::markWall(ce.map, kStart, static_cast<Dir>(d));
+    static const struct {
+        bool finishKnown, open;
+        BStatus want;
+        const char *why;
+    } rows[] = {{true, true, BStatus::Done, "a path over checked open edges"},
+                {true, false, BStatus::Fault, "walled off"},
+                {false, false, BStatus::Done, "no finish: nothing to prove"}};
+    for (const auto &row : rows) {
+        CellExplorerB ce;
+        cellExplorerReset(ce);
+        if (row.open) {
+            maze::markOpen(ce.map, kStart, Dir::North);
+        } else {
+            for (uint8_t d = 0; d < 4; ++d) {
+                maze::markWall(ce.map, kStart, static_cast<Dir>(d));
+            }
+        }
+        SectionB sb = lookingFor(kNorthOfStart);
+        sb.finishKnown = row.finishKnown;
+        const CellExplorerParams p;
+        TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(row.want),
+                                  static_cast<int>(runUntilSettled(sb, ce, p)), row.why);
+        TEST_ASSERT_EQUAL_MESSAGE(0, sb.looks, row.why);
+        if (row.want == BStatus::Fault) {
+            TEST_ASSERT_EQUAL(static_cast<int>(MissionFault::NoRoute), static_cast<int>(sb.fault));
+        } else if (row.finishKnown) {
+            TEST_ASSERT_EQUAL(1, sb.proved);
+        }
     }
-    SectionB sb = lookingFor(kNorthOfStart);
-    const CellExplorerParams p;
-    TEST_ASSERT_EQUAL(static_cast<int>(BStatus::Fault),
-                      static_cast<int>(runUntilSettled(sb, ce, p)));
-    TEST_ASSERT_EQUAL(static_cast<int>(MissionFault::NoRoute), static_cast<int>(sb.fault));
-}
-
-static void test_without_a_finish_there_is_nothing_to_prove()
-{
-    CellExplorerB ce;
-    cellExplorerReset(ce);
-    SectionB sb;
-    const CellExplorerParams p;
-    TEST_ASSERT_EQUAL(static_cast<int>(BStatus::Done),
-                      static_cast<int>(runUntilSettled(sb, ce, p)));
-    TEST_ASSERT_EQUAL(0, sb.looks);
 }
 
 // The edge that could shorten the path is looked at, and nothing answers: after `frontTries` looks
@@ -302,13 +298,11 @@ static void test_a_look_only_reachable_through_the_start_tile_is_not_driven_to_w
 int main()
 {
     UNITY_BEGIN();
-    RUN_TEST(test_a_path_over_checked_open_edges_is_proved_at_once);
-    RUN_TEST(test_a_finish_walled_off_has_no_route);
-    RUN_TEST(test_without_a_finish_there_is_nothing_to_prove);
+    RUN_TEST(test_the_proof_ends_at_once_when_the_map_settles_it);
     RUN_TEST(test_an_edge_nothing_answers_for_becomes_a_wall_after_the_tries);
     RUN_TEST(test_the_edge_the_robot_came_in_by_is_closed_and_closed_again_after_a_rescan);
-    RUN_TEST(test_an_edge_out_of_reach_from_one_side_is_looked_at_from_the_other);
     RUN_TEST(test_a_finish_source_is_asked_with_its_context_and_none_is_never_told);
+    RUN_TEST(test_an_edge_out_of_reach_from_one_side_is_looked_at_from_the_other);
     RUN_TEST(test_an_edge_out_of_reach_from_both_sides_ends_the_proof_unproved);
     RUN_TEST(test_a_wall_found_on_the_way_makes_the_proof_choose_again);
     RUN_TEST(test_a_silent_edge_seen_from_the_other_side_becomes_that_wall);

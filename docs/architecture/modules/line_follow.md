@@ -48,6 +48,6 @@ in 90-140 mm and held +-5 mm).
 
 ## Status
 
-17 unit tests. Tuned on the robot in PR #28 (straight line, 50 cm runs, bends at 130 mm/s); the
+Unit tested. Tuned on the robot in PR #28 (straight line, 50 cm runs, bends at 130 mm/s); the
 S-curve and the ramp itself were not part of that tuning. The end onto Section B's floor ran on the robot on
 2026-12-04.

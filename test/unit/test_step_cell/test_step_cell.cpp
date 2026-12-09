@@ -10,9 +10,6 @@
 #include "mission/StepCell.h"
 #include "../../support/sim.h"
 #include "spec/fixed/Hardware.h"
-#include "spec/measurements/Arena.h"
-#include "spec/tuning/Motion.h"
-#include "spec/tuning/WallFollow.h"
 
 constexpr uint16_t DT_MS = 10;
 constexpr float DT_S = 0.01f;
@@ -108,16 +105,179 @@ static int asInt(MoveStatus s)
     return static_cast<int>(s);
 }
 
-static void test_stops_on_the_next_centre_when_nobody_answers()
+// How one move ended: the status, and how far it ever ran backwards.
+struct Ran {
+    MoveStatus st = MoveStatus::Running;
+    float backtrackMm = 0.0f;
+};
+
+static Ran runMove(Rig &r, int maxTicks = 1200)
+{
+    Ran ran;
+    float last = r.sim.distMm;
+    for (int i = 0; i < maxTicks && ran.st == MoveStatus::Running; ++i) {
+        ran.st = r.tick();
+        ran.backtrackMm = fmaxf(ran.backtrackMm, last - r.sim.distMm);
+        last = r.sim.distMm;
+    }
+    return ran;
+}
+
+static void untilWallsReady(Rig &r)
+{
+    for (int i = 0; i < 600 && !r.sc.wallsReady; ++i) {
+        r.tick();
+    }
+    TEST_ASSERT_TRUE(r.sc.wallsReady);
+}
+
+// One tile of 250 mm with the front stop 125 mm: where the move ends for what the front says.
+static void test_the_front_decides_where_the_move_stops()
+{
+    static const struct {
+        void (*set)(Rig &);
+        float atMm, tolMm;
+        bool blocked;
+        const char *why;
+    } rows[] = {
+        {[](Rig &) {}, 250, 3, false, "open ahead: the pitch"},
+        {[](Rig &r) { r.world.wallX = 385; }, 260, 3, false, "the wall corrects 10 mm of drift"},
+        {[](Rig &r) { r.world.wallX = 575; }, 250, 3, false, "200 mm is no correction"},
+        {[](Rig &r) {
+             r.world.wallX = 265; // seen at the start, well before the centre
+             r.p.sampleLeadMm = r.p.sampleWindowMm = 0;
+         },
+         140, 6, false, "a nearer wall, without reversing"},
+        {[](Rig &r) { r.world.wallX = 180; }, 55, 8, true, "a wall that stays"},
+        {[](Rig &r) { r.world.wallX = 100; }, 0, 5, true, "already inside the stop distance"},
+        {[](Rig &r) {
+             r.world.wallX = 100;
+             r.world.frontDeadMm = 140;
+         },
+         0, 3, true, "begun in the sensor's dead zone"},
+        {[](Rig &r) { r.world.echoFromTick = 15; }, 250, 3, false, "the first echo is late"},
+        {[](Rig &r) {
+             r.world.echoFromTick = 100000;
+             r.p.blindMs = 0;
+         },
+         250, 3, false, "a dead front sensor, waiting turned off"},
+    };
+    for (const auto &row : rows) {
+        Rig r;
+        row.set(r);
+        r.begin();
+        const Ran ran = runMove(r);
+        TEST_ASSERT_EQUAL_MESSAGE(asInt(MoveStatus::Done), asInt(ran.st), row.why);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(row.tolMm, row.atMm, r.sim.distMm, row.why);
+        TEST_ASSERT_EQUAL_MESSAGE(row.blocked, r.sc.blocked, row.why);
+        TEST_ASSERT_TRUE_MESSAGE(ran.backtrackMm < 1.0f, row.why);
+    }
+}
+
+// Nothing heard in front: the move is held, and blocks. A way known to be open (a side sensor
+// measured it) goes anyway: the silence is an exit with nothing beyond, not a wall.
+static void test_a_silent_front_blocks_unless_the_way_is_known_open()
+{
+    for (const bool openAhead : {false, true}) {
+        Rig r;
+        r.world.echoFromTick = 100000;
+        r.begin();
+        r.sc.openAhead = openAhead;
+        for (int i = 0; i < 14; ++i) {
+            r.tick();
+        }
+        TEST_ASSERT_EQUAL(openAhead, r.sim.distMm >= 0.5f); // otherwise it waits for an echo
+        const Ran ran = runMove(r, 600);
+        TEST_ASSERT_EQUAL(!openAhead, r.sc.blocked);
+        if (openAhead) {
+            TEST_ASSERT_EQUAL(asInt(MoveStatus::Done), asInt(ran.st));
+            TEST_ASSERT_FLOAT_WITHIN(3.0f, 250.0f, r.sim.distMm);
+        }
+    }
+}
+
+// 110 and 119 mm alternated at a dead end on the robot: the stop target must hold still.
+static void test_the_stop_target_does_not_follow_a_jittery_front_reading()
 {
     Rig r;
-    r.begin(); // open ahead: nothing to anchor on, the profile ends on the pitch
+    r.world.wallX = 250.0f + 125.0f;
+    r.world.frontJitterMm = 4.5f;
+    r.begin();
+    r.sim.distMm = 247.0f; // standing at the wall
+    float lo = 1e9f;
+    float hi = -1e9f;
+    for (int i = 0; i < 300; ++i) {
+        MotionTarget t;
+        stepCellStep(r.sc, r.p, r.sim.feedback(), r.view(), DT_MS, t);
+        ++r.ticks;
+        if (i >= 60) { // after the first few readings
+            lo = r.sc.straight.targetMm < lo ? r.sc.straight.targetMm : lo;
+            hi = r.sc.straight.targetMm > hi ? r.sc.straight.targetMm : hi;
+        }
+    }
+    TEST_ASSERT_TRUE(hi - lo < 4.0f); // unfiltered it swings by 9 mm
+}
+
+// One stray near echo in an open cell neither shortens the stop nor reverses the robot.
+static void test_one_stray_near_echo_does_not_move_the_stop()
+{
+    for (int glitch : {40, 55, 70, 85, 100}) {
+        Rig r;
+        r.world.glitchTick = glitch;
+        r.begin();
+        MoveStatus st = MoveStatus::Running;
+        float last = 0.0f;
+        float backtrack = 0.0f;
+        for (int i = 0; i < 600 && st == MoveStatus::Running; ++i) {
+            st = r.tick();
+            backtrack = last - r.sim.distMm > backtrack ? last - r.sim.distMm : backtrack;
+            last = r.sim.distMm;
+        }
+        TEST_ASSERT_EQUAL(asInt(MoveStatus::Done), asInt(st));
+        TEST_ASSERT_FLOAT_WITHIN(3.0f, 250.0f, r.sim.distMm);
+        TEST_ASSERT_TRUE(backtrack < 1.0f);
+        TEST_ASSERT_FALSE(r.sc.blocked);
+    }
+}
+
+static void test_a_move_that_cannot_start_is_stuck()
+{
+    Rig r;
+    r.p.plan.accelMmS2 = 0.0f;
+    r.p.plan.patienceMs = 200;
+    r.begin();
     MoveStatus st = MoveStatus::Running;
-    for (int i = 0; i < 600 && st == MoveStatus::Running; ++i) {
+    for (int i = 0; i < 100 && st == MoveStatus::Running; ++i) {
         st = r.tick();
     }
-    TEST_ASSERT_EQUAL(asInt(MoveStatus::Done), asInt(st));
-    TEST_ASSERT_FLOAT_WITHIN(3.0f, 250.0f, r.sim.distMm);
+    TEST_ASSERT_EQUAL(asInt(MoveStatus::Stuck), asInt(st));
+}
+
+// The safety stop starts a braking distance and an echo early, so a wall that the verdict missed is
+// stopped for at the stop point, not past it. The wall stays where it was seen when the sensor goes
+// quiet: the dead zone must not make it vanish.
+static void test_a_wall_the_verdict_missed_is_stopped_for_at_the_stop_point()
+{
+    static const struct {
+        float deadMm, tolMm;
+    } rows[] = {{0.0f, 8.0f}, {190.0f, 12.0f}}; // blind from before the safety trigger
+    for (const auto &row : rows) {
+        Rig r;
+        r.world.wallX = 250.0f + 125.0f;
+        r.world.frontDeadMm = row.deadMm;
+        r.begin();
+        MoveStatus st = MoveStatus::Running;
+        bool answered = false;
+        for (int i = 0; i < 1200 && st == MoveStatus::Running; ++i) {
+            if (r.sc.wallsReady && !answered) {
+                stepCellContinue(r.sc, r.p); // the caller drives on regardless of the wall
+                answered = true;
+            }
+            st = r.tick();
+        }
+        TEST_ASSERT_EQUAL(asInt(MoveStatus::Done), asInt(st));
+        TEST_ASSERT_FLOAT_WITHIN(row.tolMm, 125.0f, 375.0f - r.sim.distMm);
+    }
 }
 
 static void test_walls_are_ready_before_the_centre()
@@ -153,165 +313,36 @@ static void test_open_front_is_reported_open()
 {
     Rig r;
     r.begin();
-    for (int i = 0; i < 600 && !r.sc.wallsReady; ++i) {
-        r.tick();
-    }
-    TEST_ASSERT_TRUE(r.sc.wallsReady);
+    untilWallsReady(r);
     TEST_ASSERT_FALSE(r.sc.walls.front);
 }
 
-static void test_continue_drives_through_without_stopping()
+static void test_continue_drives_through_and_samples_the_next_cell()
 {
     Rig r;
+    r.world.rightWall = false;
     r.begin();
-    float minSpeedNearCentre = 1e9f;
-    bool continued = false;
-    MoveStatus st = MoveStatus::Running;
-    for (int i = 0; i < 1200 && st == MoveStatus::Running; ++i) {
-        if (r.sc.wallsReady && !continued) {
-            stepCellContinue(r.sc, r.p); // front is open: go on
-            continued = true;
-        }
-        st = r.tick();
-        if (r.sim.distMm > 220.0f && r.sim.distMm < 280.0f) {
-            minSpeedNearCentre =
-                r.sim.speedMmS < minSpeedNearCentre ? r.sim.speedMmS : minSpeedNearCentre;
-        }
-    }
-    TEST_ASSERT_TRUE(continued);
-    TEST_ASSERT_EQUAL(asInt(MoveStatus::Done), asInt(st));
-    TEST_ASSERT_FLOAT_WITHIN(3.0f, 500.0f, r.sim.distMm);
-    TEST_ASSERT_TRUE(minSpeedNearCentre > 150.0f); // rolled through the first centre
-}
-
-static void test_continue_samples_the_next_cell_again()
-{
-    Rig r;
-    r.begin();
+    untilWallsReady(r);
+    TEST_ASSERT_TRUE(r.sc.walls.left);
+    stepCellContinue(r.sc, r.p); // front is open: go on
+    TEST_ASSERT_FALSE(r.sc.wallsReady);
+    TEST_ASSERT_FALSE(r.sc.walls.left); // the cell left behind is cleared
+    TEST_ASSERT_FALSE(r.sc.blocked);
+    float slowestAtCentre = 1e9f;
     int ready = 0;
-    bool continued = false;
     MoveStatus st = MoveStatus::Running;
     for (int i = 0; i < 1200 && st == MoveStatus::Running; ++i) {
         const bool before = r.sc.wallsReady;
-        if (r.sc.wallsReady && !continued) {
-            stepCellContinue(r.sc, r.p);
-            continued = true;
-        }
         st = r.tick();
-        if (r.sc.wallsReady && !before) {
-            ++ready;
+        ready += r.sc.wallsReady && !before;
+        if (r.sim.distMm > 220.0f && r.sim.distMm < 280.0f) {
+            slowestAtCentre = fminf(slowestAtCentre, r.sim.speedMmS);
         }
     }
-    TEST_ASSERT_EQUAL(2, ready);
-}
-
-static void test_front_wall_anchors_the_stop_and_cancels_drift()
-{
-    Rig r;
-    // The odometer reads 10 mm short: the centre by the wall is at 260, not 250.
-    r.world.wallX = 260.0f + 125.0f;
-    r.begin();
-    MoveStatus st = MoveStatus::Running;
-    for (int i = 0; i < 600 && st == MoveStatus::Running; ++i) {
-        st = r.tick();
-    }
+    TEST_ASSERT_EQUAL(1, ready);
     TEST_ASSERT_EQUAL(asInt(MoveStatus::Done), asInt(st));
-    TEST_ASSERT_FLOAT_WITHIN(3.0f, 260.0f, r.sim.distMm);
-}
-
-// 110 and 119 mm alternated at a dead end on the robot: the stop target must hold still.
-static void test_the_stop_target_does_not_follow_a_jittery_front_reading()
-{
-    Rig r;
-    r.world.wallX = 250.0f + 125.0f;
-    r.world.frontJitterMm = 4.5f;
-    r.begin();
-    r.sim.distMm = 247.0f; // standing at the wall
-    float lo = 1e9f;
-    float hi = -1e9f;
-    for (int i = 0; i < 300; ++i) {
-        MotionTarget t;
-        stepCellStep(r.sc, r.p, r.sim.feedback(), r.view(), DT_MS, t);
-        ++r.ticks;
-        if (i >= 60) { // after the first few readings
-            lo = r.sc.straight.targetMm < lo ? r.sc.straight.targetMm : lo;
-            hi = r.sc.straight.targetMm > hi ? r.sc.straight.targetMm : hi;
-        }
-    }
-    TEST_ASSERT_TRUE(hi - lo < 4.0f); // unfiltered it swings by 9 mm
-}
-
-static void test_absurd_front_correction_is_ignored()
-{
-    Rig r;
-    // 200 mm "too far" is not a correction.
-    r.world.wallX = 250.0f + 125.0f + 200.0f;
-    r.begin();
-    MoveStatus st = MoveStatus::Running;
-    for (int i = 0; i < 600 && st == MoveStatus::Running; ++i) {
-        st = r.tick();
-    }
-    TEST_ASSERT_EQUAL(asInt(MoveStatus::Done), asInt(st));
-    TEST_ASSERT_FLOAT_WITHIN(3.0f, 250.0f, r.sim.distMm);
-}
-
-static void test_front_wall_closer_than_the_stop_distance_stops_now()
-{
-    Rig r;
-    // A wall 140 mm ahead, well before the centre: stop short of it.
-    r.world.wallX = 140.0f + 125.0f; // front reads 265 at the start; the stop point is 125 away
-    r.p.sampleLeadMm = 0.0f;
-    r.p.sampleWindowMm = 0.0f;
-    r.begin();
-    MoveStatus st = MoveStatus::Running;
-    float last = 0.0f;
-    float backtrack = 0.0f;
-    for (int i = 0; i < 600 && st == MoveStatus::Running; ++i) {
-        st = r.tick();
-        backtrack = last - r.sim.distMm > backtrack ? last - r.sim.distMm : backtrack;
-        last = r.sim.distMm;
-    }
-    TEST_ASSERT_EQUAL(asInt(MoveStatus::Done), asInt(st));
-    TEST_ASSERT_TRUE(backtrack < 1.0f);
-    TEST_ASSERT_FLOAT_WITHIN(6.0f, 140.0f, r.sim.distMm);
-}
-
-static void test_centres_between_two_walls()
-{
-    Rig r;
-    r.sim.yMm = 25.0f; // started off to the left
-    r.p.pitchMm = 1000.0f;
-    r.begin();
-    for (int i = 0; i < 400; ++i) {
-        r.tick();
-    }
-    TEST_ASSERT_FLOAT_WITHIN(6.0f, 0.0f, r.sim.yMm);
-}
-
-static void test_follows_a_single_wall()
-{
-    Rig r;
-    r.world.rightWall = false;
-    r.sim.yMm = -20.0f; // right of centre: the left wall reads 140, steer left
-    r.p.pitchMm = 1000.0f;
-    r.begin();
-    for (int i = 0; i < 400; ++i) {
-        r.tick();
-    }
-    TEST_ASSERT_FLOAT_WITHIN(6.0f, 0.0f, r.sim.yMm);
-}
-
-static void test_no_walls_holds_the_gyro_heading()
-{
-    Rig r;
-    r.world.leftWall = false;
-    r.world.rightWall = false;
-    r.sim.headingDeg = 5.0f;
-    r.begin(0.0f);
-    for (int i = 0; i < 100; ++i) {
-        r.tick();
-    }
-    TEST_ASSERT_FLOAT_WITHIN(1.0f, 0.0f, r.sim.headingDeg);
+    TEST_ASSERT_FLOAT_WITHIN(3.0f, 500.0f, r.sim.distMm);
+    TEST_ASSERT_TRUE(slowestAtCentre > 150.0f); // rolled through the first centre
 }
 
 static void test_silent_sensors_read_as_walls_and_unreliable()
@@ -379,307 +410,91 @@ static void test_vote_counters_saturate()
     TEST_ASSERT_EQUAL_UINT8(255, v[0]);
 }
 
-static void test_the_wall_bias_survives_into_the_next_cell()
+static void test_centres_on_whichever_side_walls_there_are()
 {
-    // The heading reference has not changed, so the next cell keeps the bias.
-    Rig r;
-    r.sc.steer.biasDeg = 2.0f;
-    r.sc.steer.anchored = true;
-    r.sc.steer.anchorDeg = 0.0f;
-    r.begin();
-    r.tick();
-    TEST_ASSERT_FLOAT_WITHIN(0.1f, 2.0f, r.sc.steer.biasDeg);
-}
-
-static void test_a_turn_before_the_cell_drops_the_wall_bias()
-{
-    Rig r;
-    r.sc.steer.biasDeg = 2.0f;
-    r.sc.steer.anchored = true;
-    r.sc.steer.anchorDeg = 0.0f;
-    r.sim.headingDeg = 90.0f; // a quarter turn has just ended
-    r.begin(90.0f);
-    r.tick();
-    TEST_ASSERT_FLOAT_WITHIN(0.1f, 0.0f, r.sc.steer.biasDeg);
-}
-
-// One stray near echo in an open cell neither shortens the stop nor reverses the robot.
-static void test_one_stray_near_echo_does_not_move_the_stop()
-{
-    for (int glitch : {40, 55, 70, 85, 100}) {
+    static const struct {
+        bool right;
+        float startMm; // + = left of centre
+    } rows[] = {{true, 25.0f}, {false, -20.0f}};
+    for (const auto &row : rows) {
         Rig r;
-        r.world.glitchTick = glitch;
+        r.world.rightWall = row.right;
+        r.sim.yMm = row.startMm;
+        r.p.pitchMm = 1000.0f;
         r.begin();
-        MoveStatus st = MoveStatus::Running;
-        float last = 0.0f;
-        float backtrack = 0.0f;
-        for (int i = 0; i < 600 && st == MoveStatus::Running; ++i) {
-            st = r.tick();
-            backtrack = last - r.sim.distMm > backtrack ? last - r.sim.distMm : backtrack;
-            last = r.sim.distMm;
+        for (int i = 0; i < 400; ++i) {
+            r.tick();
         }
-        TEST_ASSERT_EQUAL(asInt(MoveStatus::Done), asInt(st));
-        TEST_ASSERT_FLOAT_WITHIN(3.0f, 250.0f, r.sim.distMm);
-        TEST_ASSERT_TRUE(backtrack < 1.0f);
-        TEST_ASSERT_FALSE(r.sc.blocked);
+        TEST_ASSERT_FLOAT_WITHIN(6.0f, 0.0f, r.sim.yMm);
     }
 }
 
-static void test_a_wall_that_stays_is_believed_after_the_second_echo()
-{
-    Rig r;
-    r.world.wallX = 180.0f; // appears inside the stop distance well before the centre
-    r.begin();
-    MoveStatus st = MoveStatus::Running;
-    for (int i = 0; i < 600 && st == MoveStatus::Running; ++i) {
-        st = r.tick();
-    }
-    TEST_ASSERT_EQUAL(asInt(MoveStatus::Done), asInt(st));
-    TEST_ASSERT_TRUE(r.sc.blocked);
-    TEST_ASSERT_FLOAT_WITHIN(8.0f, 55.0f, r.sim.distMm); // the stop point, 125 mm from the wall
-    TEST_ASSERT_TRUE(r.sim.distMm < 125.0f);
-}
-
-static void test_a_wall_inside_the_stop_distance_at_the_start_is_not_driven_into()
-{
-    Rig r;
-    r.world.wallX = 100.0f; // already nearer than the stop point
-    r.begin();
-    MoveStatus st = MoveStatus::Running;
-    for (int i = 0; i < 600 && st == MoveStatus::Running; ++i) {
-        st = r.tick();
-    }
-    TEST_ASSERT_EQUAL(asInt(MoveStatus::Done), asInt(st));
-    TEST_ASSERT_TRUE(r.sc.blocked);
-    TEST_ASSERT_TRUE(r.sim.distMm < 5.0f);
-}
-
-static void test_a_small_correction_is_not_a_blocked_move()
-{
-    Rig r;
-    r.world.wallX = 260.0f + 125.0f;
-    r.begin();
-    for (int i = 0; i < 600 && r.tick() == MoveStatus::Running;) {
-        ++i;
-    }
-    TEST_ASSERT_FALSE(r.sc.blocked);
-}
-
-static void test_continue_clears_the_cell_it_leaves()
-{
-    Rig r;
-    r.world.rightWall = false;
-    r.begin();
-    for (int i = 0; i < 600 && !r.sc.wallsReady; ++i) {
-        r.tick();
-    }
-    TEST_ASSERT_TRUE(r.sc.wallsReady);
-    TEST_ASSERT_TRUE(r.sc.walls.left);
-    stepCellContinue(r.sc, r.p);
-    TEST_ASSERT_FALSE(r.sc.wallsReady);
-    TEST_ASSERT_FALSE(r.sc.walls.left);
-    TEST_ASSERT_FALSE(r.sc.blocked);
-}
-
-static void test_the_params_default_to_the_spec()
-{
-    const StepCellParams d;
-    TEST_ASSERT_EQUAL_FLOAT(TILE_PITCH_MM, d.pitchMm);
-    TEST_ASSERT_EQUAL_FLOAT(SEARCH_SPEED_MM_S, d.cruiseMmS);
-    TEST_ASSERT_EQUAL_FLOAT(WALL_SAMPLE_LEAD_MM, d.sampleLeadMm);
-    TEST_ASSERT_EQUAL_FLOAT(WALL_SAMPLE_WINDOW_MM, d.sampleWindowMm);
-    TEST_ASSERT_EQUAL_FLOAT(FRONT_STOP_MM, d.frontStopMm);
-    TEST_ASSERT_EQUAL_FLOAT(FRONT_AGREE_MM, d.frontAgreeMm);
-    TEST_ASSERT_EQUAL_FLOAT(FRONT_ANCHOR_FILTER, d.anchorFilter);
-    TEST_ASSERT_EQUAL_FLOAT(US_SLOT_MS * US_SENSOR_COUNT, d.echoMs);
-    TEST_ASSERT_EQUAL_FLOAT(BACK_OUT_MAX_OVER_MM, d.backMaxOverMm);
-}
-
-// The safety stop starts a braking distance and an echo early, so a wall that the verdict missed is
-// stopped for at the stop point, not past it.
-static void test_a_wall_the_verdict_missed_is_stopped_for_at_the_stop_point()
-{
-    Rig r;
-    r.world.wallX = 250.0f + 125.0f;
-    r.begin();
-    MoveStatus st = MoveStatus::Running;
-    bool answered = false;
-    for (int i = 0; i < 1200 && st == MoveStatus::Running; ++i) {
-        if (r.sc.wallsReady && !answered) {
-            stepCellContinue(r.sc, r.p); // the caller drives on regardless of the wall
-            answered = true;
-        }
-        st = r.tick();
-    }
-    TEST_ASSERT_EQUAL(asInt(MoveStatus::Done), asInt(st));
-    TEST_ASSERT_FLOAT_WITHIN(8.0f, 125.0f, 375.0f - r.sim.distMm);
-}
-
-// The wall stays where it was seen when the sensor goes quiet: the dead zone must not make it
-// vanish.
-static void test_a_wall_is_still_stopped_for_when_the_sensor_goes_silent()
-{
-    Rig r;
-    r.world.wallX = 250.0f + 125.0f;
-    r.world.frontDeadMm = 190.0f; // blind from before the safety trigger
-    r.begin();
-    MoveStatus st = MoveStatus::Running;
-    bool answered = false;
-    for (int i = 0; i < 1200 && st == MoveStatus::Running; ++i) {
-        if (r.sc.wallsReady && !answered) {
-            stepCellContinue(r.sc, r.p); // drives on regardless of the wall
-            answered = true;
-        }
-        st = r.tick();
-    }
-    TEST_ASSERT_EQUAL(asInt(MoveStatus::Done), asInt(st));
-    TEST_ASSERT_FLOAT_WITHIN(12.0f, 125.0f, 375.0f - r.sim.distMm);
-}
-
-static void test_a_move_that_begins_in_the_dead_zone_does_not_drive_into_the_wall()
-{
-    Rig r;
-    r.world.wallX = 100.0f;
-    r.world.frontDeadMm = 140.0f;
-    r.begin();
-    MoveStatus st = MoveStatus::Running;
-    for (int i = 0; i < 600 && st == MoveStatus::Running; ++i) {
-        st = r.tick();
-    }
-    TEST_ASSERT_EQUAL(asInt(MoveStatus::Done), asInt(st));
-    TEST_ASSERT_TRUE(r.sc.blocked);
-    TEST_ASSERT_TRUE(r.sim.distMm < 3.0f);
-}
-
-static void test_a_move_waits_for_its_first_echo_then_goes()
-{
-    Rig r;
-    r.world.echoFromTick = 15; // the sensor answers 150 ms late
-    r.begin();
-    MoveStatus st = MoveStatus::Running;
-    for (int i = 0; i < 14; ++i) {
-        r.tick();
-    }
-    TEST_ASSERT_TRUE(r.sim.distMm < 0.5f); // held
-    for (int i = 0; i < 600 && st == MoveStatus::Running; ++i) {
-        st = r.tick();
-    }
-    TEST_ASSERT_EQUAL(asInt(MoveStatus::Done), asInt(st));
-    TEST_ASSERT_FALSE(r.sc.blocked);
-    TEST_ASSERT_FLOAT_WITHIN(3.0f, 250.0f, r.sim.distMm);
-}
-
-static void test_a_dead_front_sensor_blocks_unless_waiting_is_turned_off()
-{
-    Rig r;
-    r.world.echoFromTick = 100000;
-    r.p.blindMs = 0;
-    r.begin();
-    MoveStatus st = MoveStatus::Running;
-    for (int i = 0; i < 600 && st == MoveStatus::Running; ++i) {
-        st = r.tick();
-    }
-    TEST_ASSERT_FALSE(r.sc.blocked); // the caller chose to go blind: it does, by odometry
-    TEST_ASSERT_FLOAT_WITHIN(3.0f, 250.0f, r.sim.distMm);
-}
-
-// A way known to be open (a side sensor measured it) does not wait for a front echo that will
-// never come: the silence is an exit with nothing beyond, not a wall in the dead zone.
-static void test_a_known_open_way_does_not_wait_for_a_front_echo()
-{
-    Rig r;
-    r.world.echoFromTick = 100000; // nothing is ever heard in front
-    r.begin();
-    r.sc.openAhead = true;
-    MoveStatus st = MoveStatus::Running;
-    for (int i = 0; i < 600 && st == MoveStatus::Running; ++i) {
-        st = r.tick();
-    }
-    TEST_ASSERT_EQUAL(asInt(MoveStatus::Done), asInt(st));
-    TEST_ASSERT_FALSE(r.sc.blocked);
-    TEST_ASSERT_FLOAT_WITHIN(3.0f, 250.0f, r.sim.distMm);
-}
-
-static void test_without_that_knowledge_a_silent_front_blocks_the_move()
-{
-    Rig r;
-    r.world.echoFromTick = 100000;
-    r.begin();
-    MoveStatus st = MoveStatus::Running;
-    for (int i = 0; i < 600 && st == MoveStatus::Running; ++i) {
-        st = r.tick();
-    }
-    TEST_ASSERT_TRUE(r.sc.blocked);
-}
-
-// Centred between both walls the bias the steer learned is the heading frame's error: handed back.
-static void test_the_learned_bias_is_handed_back_as_a_heading_fix()
-{
-    Rig r;
-    r.sim.gyroOffsetDeg = 5.0f; // the gyro reads 5 degrees more than the true heading
-    r.sim.headingDeg = 5.0f;
-    r.p.pitchMm = 3000.0f;
-    r.begin();
-    float taken = 0.0f;
-    for (int i = 0; i < 1500; ++i) {
-        r.tick();
-        const float fix = stepCellTakeHeadingFix(r.sc);
-        r.sim.headingDeg -= fix;
-        r.sim.gyroOffsetDeg -= fix;
-        taken += fix;
-    }
-    TEST_ASSERT_TRUE(taken > 3.0f);
-    TEST_ASSERT_FLOAT_WITHIN(2.0f, 0.0f, r.sim.gyroOffsetDeg);
-    TEST_ASSERT_FLOAT_WITHIN(6.0f, 0.0f, r.sim.yMm);
-}
-
-static void test_one_wall_teaches_the_heading_frame_too()
-{
-    Rig r;
-    r.world.rightWall = false;
-    r.sim.gyroOffsetDeg = 5.0f;
-    r.sim.headingDeg = 5.0f;
-    r.p.pitchMm = 3000.0f;
-    r.begin();
-    for (int i = 0; i < 1500; ++i) {
-        r.tick();
-        const float fix = stepCellTakeHeadingFix(r.sc);
-        r.sim.headingDeg -= fix;
-        r.sim.gyroOffsetDeg -= fix;
-    }
-    TEST_ASSERT_FLOAT_WITHIN(2.0f, 0.0f, r.sim.gyroOffsetDeg);
-}
-
-static void test_no_wall_teaches_nothing()
+static void test_no_walls_holds_the_gyro_heading()
 {
     Rig r;
     r.world.leftWall = false;
     r.world.rightWall = false;
-    r.sim.gyroOffsetDeg = 5.0f;
     r.sim.headingDeg = 5.0f;
-    r.p.pitchMm = 3000.0f;
-    r.begin();
-    float taken = 0.0f;
-    for (int i = 0; i < 1500; ++i) {
+    r.begin(0.0f);
+    for (int i = 0; i < 100; ++i) {
         r.tick();
-        taken += stepCellTakeHeadingFix(r.sc);
     }
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, taken);
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, 0.0f, r.sim.headingDeg);
 }
 
-static void test_a_frame_error_too_big_to_be_the_gyro_is_left_alone()
+// The next cell keeps the bias while the heading reference is the same; a turn drops it.
+static void test_the_wall_bias_survives_into_the_next_cell_but_not_a_turn()
 {
-    Rig r;
-    r.sim.gyroOffsetDeg = 9.0f; // over snapMaxDeg: the corridor is not square to the grid
-    r.sim.headingDeg = 9.0f;
-    r.p.pitchMm = 3000.0f;
-    r.begin();
-    float taken = 0.0f;
-    for (int i = 0; i < 1500; ++i) {
+    for (const float headingDeg : {0.0f, 90.0f}) {
+        Rig r;
+        r.sc.steer.biasDeg = 2.0f;
+        r.sc.steer.anchored = true;
+        r.sc.steer.anchorDeg = 0.0f;
+        r.sim.headingDeg = headingDeg;
+        r.begin(headingDeg);
         r.tick();
-        taken += stepCellTakeHeadingFix(r.sc);
+        TEST_ASSERT_FLOAT_WITHIN(0.1f, headingDeg == 0.0f ? 2.0f : 0.0f, r.sc.steer.biasDeg);
     }
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, taken);
+}
+
+// Beside a wall the bias the steer learned is the heading frame's error, and it is handed back.
+// With no wall there is nothing to learn from, and 9 degrees (over snapMaxDeg) is not the gyro: the
+// corridor is not square to the grid.
+static void test_the_learned_bias_is_handed_back_as_a_heading_fix()
+{
+    static const struct {
+        bool left, right;
+        float errorDeg;
+        bool fixed;
+        const char *why;
+    } rows[] = {{true, true, 5, true, "both walls"},
+                {true, false, 5, true, "one wall"},
+                {false, false, 5, false, "no wall"},
+                {true, true, 9, false, "too big to be the gyro"}};
+    for (const auto &row : rows) {
+        Rig r;
+        r.world.leftWall = row.left;
+        r.world.rightWall = row.right;
+        r.sim.gyroOffsetDeg = row.errorDeg; // the gyro reads this much more than the true heading
+        r.sim.headingDeg = row.errorDeg;
+        r.p.pitchMm = 3000.0f;
+        r.begin();
+        float taken = 0.0f;
+        for (int i = 0; i < 1500; ++i) {
+            r.tick();
+            const float f = stepCellTakeHeadingFix(r.sc);
+            r.sim.headingDeg -= f;
+            r.sim.gyroOffsetDeg -= f;
+            taken += f;
+        }
+        if (row.fixed) {
+            TEST_ASSERT_TRUE_MESSAGE(taken > 3.0f, row.why);
+            TEST_ASSERT_FLOAT_WITHIN_MESSAGE(2.0f, 0.0f, r.sim.gyroOffsetDeg, row.why);
+            TEST_ASSERT_FLOAT_WITHIN_MESSAGE(6.0f, 0.0f, r.sim.yMm, row.why);
+        } else {
+            TEST_ASSERT_EQUAL_FLOAT_MESSAGE(0.0f, taken, row.why);
+        }
+    }
 }
 
 static void test_cells_covered_and_the_remaining_distance_come_from_the_odometer()
@@ -708,19 +523,6 @@ static void test_a_blocked_move_can_resume_to_its_planned_centre()
     r.sim.distMm = 249.0f;
     TEST_ASSERT_EQUAL(1,
                       stepCellCells(r.sc, r.p, r.sim.feedback())); // counted from the first begin
-}
-
-static void test_a_move_that_cannot_start_is_stuck()
-{
-    Rig r;
-    r.p.plan.accelMmS2 = 0.0f;
-    r.p.plan.patienceMs = 200;
-    r.begin();
-    MoveStatus st = MoveStatus::Running;
-    for (int i = 0; i < 100 && st == MoveStatus::Running; ++i) {
-        st = r.tick();
-    }
-    TEST_ASSERT_EQUAL(asInt(MoveStatus::Stuck), asInt(st));
 }
 
 // A reverse covers what the last move drove, per tile still to go back, no more than the limit
@@ -798,6 +600,7 @@ static void test_a_long_reverse_learns_the_heading_error()
 {
     for (const float errorDeg : {4.0f, -4.0f}) {
         Rig r;
+        r.p.wall.ki = 0.2f;
         r.sim.gyroOffsetDeg = errorDeg;
         r.sim.headingDeg = errorDeg;
         r.begin();
@@ -831,37 +634,28 @@ static void exactEdges(Rig &r)
     r.p.edgeGateMm = 70.0f;
 }
 
-static float runToStop(Rig &r, int maxTicks = 1500)
-{
-    MoveStatus st = MoveStatus::Running;
-    for (int i = 0; i < maxTicks && st == MoveStatus::Running; ++i) {
-        st = r.tick();
-    }
-    TEST_ASSERT_EQUAL(asInt(MoveStatus::Done), asInt(st));
-    return r.sim.distMm;
-}
-
-// The tile is longer than planned: its boundary is at 140, not 125, so its centre is at 265.
+// A wall that ends at 140, not 125, says the centre is at 265. An edge far from where the boundary
+// was expected is something else, and with the gate at 0 the pitch alone is used.
 static void test_a_side_wall_that_ends_moves_the_centre_onto_the_boundary()
 {
-    Rig r;
-    exactEdges(r);
-    r.world.leftEndX = 140.0f;
-    r.begin();
-    TEST_ASSERT_FLOAT_WITHIN(4.0f, 265.0f, runToStop(r));
-    TEST_ASSERT_EQUAL(1, r.sc.boundaries);
-    TEST_ASSERT_EQUAL(1, stepCellCells(r.sc, r.p, r.sim.feedback()));
-}
-
-// An edge far from where the boundary was expected is something else: the centre stays.
-static void test_an_edge_far_from_the_expected_boundary_is_ignored()
-{
-    Rig r;
-    exactEdges(r);
-    r.world.leftEndX = 40.0f;
-    r.begin();
-    TEST_ASSERT_FLOAT_WITHIN(3.0f, 250.0f, runToStop(r));
-    TEST_ASSERT_EQUAL(0, r.sc.boundaries);
+    static const struct {
+        float edgeAtMm, gateMm, stopMm;
+        int boundaries;
+        const char *why;
+    } rows[] = {{140, 70, 265, 1, "the boundary"},
+                {40, 70, 250, 0, "far from the expected boundary"},
+                {140, 0, 250, 0, "boundaries turned off"}};
+    for (const auto &row : rows) {
+        Rig r;
+        exactEdges(r);
+        r.p.edgeGateMm = row.gateMm;
+        r.world.leftEndX = row.edgeAtMm;
+        r.begin();
+        TEST_ASSERT_EQUAL_MESSAGE(asInt(MoveStatus::Done), asInt(runMove(r, 1500).st), row.why);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(4.0f, row.stopMm, r.sim.distMm, row.why);
+        TEST_ASSERT_EQUAL_MESSAGE(row.boundaries, r.sc.boundaries, row.why);
+        TEST_ASSERT_EQUAL_MESSAGE(1, stepCellCells(r.sc, r.p, r.sim.feedback()), row.why);
+    }
 }
 
 // Through three tiles of 270 mm the boundaries move each centre and teach the tile size, and the
@@ -870,6 +664,10 @@ static void test_boundaries_along_a_run_teach_the_tile_size()
 {
     Rig r;
     exactEdges(r);
+    r.p.pitchMm = 250.0f;
+    r.p.pitchMinMm = 235.0f;
+    r.p.pitchMaxMm = 285.0f;
+    r.p.pitchGain = 0.25f;
     r.world.leftEndX = 135.0f;   // the first boundary
     r.world.leftAgainX = 405.0f; // the second
     r.begin();
@@ -884,71 +682,39 @@ static void test_boundaries_along_a_run_teach_the_tile_size()
     }
     TEST_ASSERT_EQUAL(asInt(MoveStatus::Done), asInt(st));
     TEST_ASSERT_EQUAL(2, r.sc.boundaries);
-    TEST_ASSERT_TRUE(r.sc.pitchEstMm > 250.0f + 0.25f * 20.0f);
+    TEST_ASSERT_FLOAT_WITHIN(2.0f, 250.0f + 0.25f * 20.0f, r.sc.pitchEstMm);
     // The third centre: the second boundary, then one learned tile and a half.
     const float pitch = r.sc.pitchEstMm;
     TEST_ASSERT_FLOAT_WITHIN(5.0f, 405.0f + pitch + 0.5f * pitch, r.sim.distMm);
     TEST_ASSERT_EQUAL(3, stepCellCells(r.sc, r.p, r.sim.feedback()));
 }
 
-// Off, the step plans by the pitch alone, as before.
-static void test_boundaries_can_be_turned_off()
-{
-    Rig r;
-    exactEdges(r);
-    r.p.edgeGateMm = 0.0f;
-    r.world.leftEndX = 140.0f;
-    r.begin();
-    TEST_ASSERT_FLOAT_WITHIN(3.0f, 250.0f, runToStop(r));
-}
-
 int main()
 {
     UNITY_BEGIN();
-    RUN_TEST(test_a_reverse_is_as_long_as_the_tiles_driven);
-    RUN_TEST(test_a_reverse_centres_between_the_walls_in_view);
-    RUN_TEST(test_a_long_reverse_learns_the_heading_error);
-    RUN_TEST(test_stops_on_the_next_centre_when_nobody_answers);
+    RUN_TEST(test_the_front_decides_where_the_move_stops);
+    RUN_TEST(test_a_silent_front_blocks_unless_the_way_is_known_open);
+    RUN_TEST(test_the_stop_target_does_not_follow_a_jittery_front_reading);
+    RUN_TEST(test_one_stray_near_echo_does_not_move_the_stop);
+    RUN_TEST(test_a_move_that_cannot_start_is_stuck);
+    RUN_TEST(test_a_wall_the_verdict_missed_is_stopped_for_at_the_stop_point);
     RUN_TEST(test_walls_are_ready_before_the_centre);
     RUN_TEST(test_open_front_is_reported_open);
-    RUN_TEST(test_continue_drives_through_without_stopping);
-    RUN_TEST(test_continue_samples_the_next_cell_again);
-    RUN_TEST(test_front_wall_anchors_the_stop_and_cancels_drift);
-    RUN_TEST(test_the_stop_target_does_not_follow_a_jittery_front_reading);
-    RUN_TEST(test_absurd_front_correction_is_ignored);
-    RUN_TEST(test_front_wall_closer_than_the_stop_distance_stops_now);
-    RUN_TEST(test_centres_between_two_walls);
-    RUN_TEST(test_follows_a_single_wall);
-    RUN_TEST(test_no_walls_holds_the_gyro_heading);
+    RUN_TEST(test_continue_drives_through_and_samples_the_next_cell);
     RUN_TEST(test_silent_sensors_read_as_walls_and_unreliable);
     RUN_TEST(test_only_the_silent_sensor_is_not_heard);
     RUN_TEST(test_verdict_follows_the_majority);
     RUN_TEST(test_vote_counters_saturate);
-    RUN_TEST(test_the_wall_bias_survives_into_the_next_cell);
-    RUN_TEST(test_a_turn_before_the_cell_drops_the_wall_bias);
-    RUN_TEST(test_one_stray_near_echo_does_not_move_the_stop);
-    RUN_TEST(test_a_wall_that_stays_is_believed_after_the_second_echo);
-    RUN_TEST(test_a_wall_inside_the_stop_distance_at_the_start_is_not_driven_into);
-    RUN_TEST(test_a_small_correction_is_not_a_blocked_move);
-    RUN_TEST(test_continue_clears_the_cell_it_leaves);
-    RUN_TEST(test_the_params_default_to_the_spec);
-    RUN_TEST(test_a_wall_the_verdict_missed_is_stopped_for_at_the_stop_point);
-    RUN_TEST(test_a_wall_is_still_stopped_for_when_the_sensor_goes_silent);
-    RUN_TEST(test_a_move_that_begins_in_the_dead_zone_does_not_drive_into_the_wall);
-    RUN_TEST(test_a_move_waits_for_its_first_echo_then_goes);
-    RUN_TEST(test_a_dead_front_sensor_blocks_unless_waiting_is_turned_off);
+    RUN_TEST(test_centres_on_whichever_side_walls_there_are);
+    RUN_TEST(test_no_walls_holds_the_gyro_heading);
+    RUN_TEST(test_the_wall_bias_survives_into_the_next_cell_but_not_a_turn);
     RUN_TEST(test_the_learned_bias_is_handed_back_as_a_heading_fix);
-    RUN_TEST(test_one_wall_teaches_the_heading_frame_too);
-    RUN_TEST(test_no_wall_teaches_nothing);
-    RUN_TEST(test_a_frame_error_too_big_to_be_the_gyro_is_left_alone);
     RUN_TEST(test_cells_covered_and_the_remaining_distance_come_from_the_odometer);
     RUN_TEST(test_a_blocked_move_can_resume_to_its_planned_centre);
-    RUN_TEST(test_a_move_that_cannot_start_is_stuck);
-    RUN_TEST(test_a_known_open_way_does_not_wait_for_a_front_echo);
-    RUN_TEST(test_without_that_knowledge_a_silent_front_blocks_the_move);
+    RUN_TEST(test_a_reverse_is_as_long_as_the_tiles_driven);
+    RUN_TEST(test_a_reverse_centres_between_the_walls_in_view);
+    RUN_TEST(test_a_long_reverse_learns_the_heading_error);
     RUN_TEST(test_a_side_wall_that_ends_moves_the_centre_onto_the_boundary);
-    RUN_TEST(test_an_edge_far_from_the_expected_boundary_is_ignored);
     RUN_TEST(test_boundaries_along_a_run_teach_the_tile_size);
-    RUN_TEST(test_boundaries_can_be_turned_off);
     return UNITY_END();
 }

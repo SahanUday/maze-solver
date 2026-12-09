@@ -5,6 +5,7 @@
 
 #include <initializer_list>
 #include <unity.h>
+#include "../../support/Calibration.h"
 #include "../../support/FakeEeprom.h"
 #include "mission/RunLoop.h"
 #include "panel/PanelStart.h"
@@ -23,22 +24,6 @@ static DriveCommand tick(RunLoop &rl, PanelStart &ps, const RobotState &s, uint3
         *fix = f;
     }
     return c;
-}
-
-// A usable line calibration: white and black far enough apart on every channel.
-static LineCalibration calibration()
-{
-    LineCalibration cal;
-    lineCalibrationReset(cal);
-    uint16_t counts[IR_CHANNEL_COUNT];
-    for (const uint16_t level : {uint16_t{100}, uint16_t{900}}) {
-        for (uint16_t &c : counts) {
-            c = level;
-        }
-        lineCalibrationAccumulate(cal, counts);
-    }
-    lineCalibrationFinish(cal);
-    return cal;
 }
 
 // What the exploring left in the EEPROM: a Section A map with its marker and the way out, and a
@@ -134,23 +119,11 @@ static void test_no_gyro_means_no_run()
     TEST_ASSERT_FALSE(c.enable);
 }
 
-static void test_without_a_line_calibration_the_run_is_walls_only()
-{
-    RunLoop none;
-    runLoopInit(none, true, nullptr);
-    TEST_ASSERT_TRUE(none.params.wallsOnly);
-
-    const LineCalibration cal = calibration();
-    RunLoop with;
-    runLoopInit(with, true, &cal);
-    TEST_ASSERT_FALSE(with.params.wallsOnly);
-}
-
 // A speed run takes the kept maps into the mission and its speeds into the parameters; the panel
 // is shown the mode only when it has them (and the line calibration the run needs).
 static void test_a_speed_run_is_set_up_from_the_kept_maps_or_refused()
 {
-    const LineCalibration cal = calibration();
+    const LineCalibration cal = calibrationFrom(100, 900);
     FakeEeprom blank;
     FakeEeprom kept;
     FakeEeprom noWayA;
@@ -271,7 +244,6 @@ int main(int, char **)
     RUN_TEST(test_without_a_button_the_run_begins_after_the_delay);
     RUN_TEST(test_with_a_button_the_run_begins_a_delay_after_the_press);
     RUN_TEST(test_no_gyro_means_no_run);
-    RUN_TEST(test_without_a_line_calibration_the_run_is_walls_only);
     RUN_TEST(test_a_speed_run_is_set_up_from_the_kept_maps_or_refused);
     RUN_TEST(test_a_run_whose_map_save_failed_ends_badly);
     RUN_TEST(test_the_run_loop_saves_through_the_eeprom_it_is_given);

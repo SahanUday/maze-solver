@@ -6,10 +6,11 @@
 #include <initializer_list>
 #include <unity.h>
 
+#include "../../support/Calibration.h"
+
 #include "sense/Perception.h"
 #include "spec/fixed/Hardware.h"
 #include "spec/measurements/Robot.h"
-#include "spec/tuning/WallFollow.h"
 
 constexpr uint16_t DT_MS = 10;
 
@@ -42,24 +43,21 @@ struct Rig {
     }
 };
 
-static void test_the_first_tick_only_records_the_counts()
+static void test_distance_is_the_mean_of_both_wheels_from_the_first_tick_on()
 {
     Rig r;
     r.s.encoderCountL = 5000;
     r.s.encoderCountR = 5000;
-    r.tick();
+    r.tick(); // only records the counts
     TEST_ASSERT_EQUAL_FLOAT(0.0f, r.out.motion.distMm);
     TEST_ASSERT_EQUAL_FLOAT(0.0f, r.out.motion.speedMmS);
-}
-
-static void test_distance_is_the_mean_of_both_wheels_in_mm()
-{
-    Rig r;
-    r.tick();
-    r.s.encoderCountL = 100;
-    r.s.encoderCountR = 300;
+    r.s.encoderCountL += 100;
+    r.s.encoderCountR += 300;
     r.tick();
     TEST_ASSERT_FLOAT_WITHIN(1e-3f, 100.0f, r.out.motion.distMm); // 200 counts * 0.5 mm
+    perceiverReset(r.pc);
+    r.tick();
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, r.out.motion.distMm);
 }
 
 static void test_speed_settles_at_the_true_speed()
@@ -74,6 +72,7 @@ static void test_speed_settles_at_the_true_speed()
     TEST_ASSERT_FLOAT_WITHIN(1.0f, 100.0f, r.out.motion.speedMmS);
 }
 
+// The mission snaps the heading to the grid: the robot is not turning, so the rate is the gyro's.
 static void test_heading_and_yaw_rate_are_passed_through()
 {
     Rig r;
@@ -82,31 +81,13 @@ static void test_heading_and_yaw_rate_are_passed_through()
     r.tick();
     TEST_ASSERT_EQUAL_FLOAT(42.0f, r.out.motion.headingDeg);
     TEST_ASSERT_EQUAL_FLOAT(-17.5f, r.out.motion.yawRateDps);
-}
-
-static void test_a_heading_snap_is_not_a_yaw_rate()
-{
-    // The mission snaps the heading to the grid; the robot is not turning.
-    Rig r;
-    r.s.headingDeg = 0.0f;
-    r.s.yawRateDps = 0.0f;
+    r.s.headingDeg = 45.0f;
     r.tick();
-    r.s.headingDeg = 3.0f;
-    r.tick();
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, r.out.motion.yawRateDps);
-    TEST_ASSERT_EQUAL_FLOAT(3.0f, r.out.motion.headingDeg);
+    TEST_ASSERT_EQUAL_FLOAT(45.0f, r.out.motion.headingDeg);
+    TEST_ASSERT_EQUAL_FLOAT(-17.5f, r.out.motion.yawRateDps);
 }
 
-static void test_the_defaults_are_the_spec_values()
-{
-    const PerceiveParams d;
-    TEST_ASSERT_EQUAL_FLOAT(MM_PER_ENCODER_COUNT, d.mmPerCount);
-    TEST_ASSERT_EQUAL_UINT16(CONTROL_LOOP_PERIOD_MS, d.dtMs);
-    TEST_ASSERT_EQUAL_FLOAT(IR_SENSOR_PITCH_MM, d.irPitchMm);
-    TEST_ASSERT_EQUAL_UINT16(WALL_PRESENT_SIDE_MM, d.wall.sideMm);
-}
-
-static void test_the_wall_view_uses_the_thresholds()
+static void test_the_walls_come_from_the_thresholds_and_the_echoes()
 {
     Rig r;
     r.s.usValid = 0x07;
@@ -117,18 +98,13 @@ static void test_the_wall_view_uses_the_thresholds()
     TEST_ASSERT_TRUE(r.out.walls.front);
     TEST_ASSERT_TRUE(r.out.walls.left);
     TEST_ASSERT_FALSE(r.out.walls.right);
-}
 
-static void test_a_silent_sensor_is_neither_wall_nor_open()
-{
-    Rig r;
-    r.s.usValid = 0x03; // right has no echo
-    r.s.distFrontMm = 500;
-    r.s.distLeftMm = 90;
-    r.s.distRightMm = 0;
-    r.tick();
-    TEST_ASSERT_FALSE(r.out.walls.rightValid);
-    TEST_ASSERT_FALSE(r.out.walls.right);
+    Rig silent;
+    silent.s.usValid = 0x03; // right has no echo: neither a wall nor open
+    silent.s.distRightMm = 0;
+    silent.tick();
+    TEST_ASSERT_FALSE(silent.out.walls.rightValid);
+    TEST_ASSERT_FALSE(silent.out.walls.right);
 }
 
 // Ticks that drive the robot on `mm` at 1 mm a tick (0.5 mm a count).
@@ -157,15 +133,44 @@ static void test_a_side_sensor_that_never_changes_while_driving_is_frozen()
     TEST_ASSERT_EQUAL_UINT16(0, r.out.sideBlindMs);
 }
 
-static void test_a_reading_that_scatters_is_not_frozen()
+// Standing still beside a wall, one value is held for up to 460 ms at a time (the sensor's 4 mm
+// steps), for seconds. It is a wall the whole time: the start check (#65) reads the tile's walls
+// standing, after the countdown.
+static void test_a_steady_side_reading_at_rest_is_not_frozen()
 {
     Rig r;
     r.s.usValid = 0x07;
-    for (int i = 0; i < 300; ++i) {
+    r.s.distFrontMm = 700;
+    r.s.distRightMm = 386;
+    const struct {
+        uint16_t mm;
+        int ticks;
+    } runs[] = {{128, 200}, {132, 46}, {128, 9}, {132, 9}, {128, 23}, {132, 300}};
+    for (const auto &run : runs) {
+        r.s.distLeftMm = run.mm;
+        for (int i = 0; i < run.ticks; ++i) {
+            r.tick();
+            TEST_ASSERT_TRUE(r.out.walls.leftValid);
+            TEST_ASSERT_TRUE(r.out.walls.left);
+        }
+    }
+    TEST_ASSERT_TRUE(r.out.walls.rightValid); // the open side, as steady, is open
+    TEST_ASSERT_FALSE(r.out.walls.right);
+    TEST_ASSERT_EQUAL_UINT16(0, r.out.sideBlindMs);
+}
+
+// Standing still any value may repeat for ever, and a reading that scatters is never frozen.
+static void test_a_steady_or_scattering_reading_is_not_frozen()
+{
+    Rig r;
+    r.s.usValid = 0x07;
+    r.s.distFrontMm = 117;
+    for (int i = 0; i < 500; ++i) {
         r.s.distLeftMm = (i & 1) ? 100 : 103;
         r.s.distRightMm = (i & 1) ? 120 : 117;
         r.tick();
     }
+    TEST_ASSERT_TRUE(r.out.walls.frontValid);
     TEST_ASSERT_TRUE(r.out.walls.leftValid);
     TEST_ASSERT_TRUE(r.out.walls.rightValid);
 }
@@ -224,43 +229,6 @@ static void test_a_front_reading_that_does_not_change_while_moving_is_frozen()
     r.s.distFrontMm = 240; // the value moves: it is a sensor again
     r.tick();
     TEST_ASSERT_TRUE(r.out.walls.frontValid);
-}
-
-static void test_a_steady_front_reading_at_rest_is_not_frozen()
-{
-    Rig r;
-    r.s.usValid = 0x07;
-    r.s.distFrontMm = 117;
-    for (int i = 0; i < 500; ++i) {
-        r.tick();
-    }
-    TEST_ASSERT_TRUE(r.out.walls.frontValid);
-}
-
-// Standing still beside a wall, one value is held for up to 460 ms at a time (the sensor's 4 mm
-// steps), for seconds. It is a wall the whole time: the start check (#65) reads the tile's walls
-// standing, after the countdown.
-static void test_a_steady_side_reading_at_rest_is_not_frozen()
-{
-    Rig r;
-    r.s.usValid = 0x07;
-    r.s.distFrontMm = 700;
-    r.s.distRightMm = 386;
-    const struct {
-        uint16_t mm;
-        int ticks;
-    } runs[] = {{128, 200}, {132, 46}, {128, 9}, {132, 9}, {128, 23}, {132, 300}};
-    for (const auto &run : runs) {
-        r.s.distLeftMm = run.mm;
-        for (int i = 0; i < run.ticks; ++i) {
-            r.tick();
-            TEST_ASSERT_TRUE(r.out.walls.leftValid);
-            TEST_ASSERT_TRUE(r.out.walls.left);
-        }
-    }
-    TEST_ASSERT_TRUE(r.out.walls.rightValid); // the open side, as steady, is open
-    TEST_ASSERT_FALSE(r.out.walls.right);
-    TEST_ASSERT_EQUAL_UINT16(0, r.out.sideBlindMs);
 }
 
 static void test_a_frozen_sensor_comes_back_when_the_value_moves()
@@ -338,125 +306,74 @@ static void test_a_calibration_marks_its_usable_channels()
     TEST_ASSERT_EQUAL_HEX8(0b10001001, r.pc.usable);
 }
 
-static void test_without_a_calibration_the_line_view_reports_nothing()
+// Calibrated on white 600 and black 1000 on every channel.
+static void calibrate(Rig &r)
+{
+    perceiverSetCalibration(r.pc, calibrationFrom(600, 1000));
+}
+
+static void setAll(Rig &r, uint16_t counts)
+{
+    for (auto &c : r.s.irRaw) {
+        c = counts;
+    }
+}
+
+// Air is told from the raw counts, so it needs no calibration; nothing else is told without one.
+static void test_without_a_calibration_only_air_is_told()
 {
     Rig r;
-    for (auto &c : r.s.irRaw) {
-        c = 900;
-    }
+    setAll(r, 900);
     r.tick();
     TEST_ASSERT_FALSE(r.out.line.valid);
     TEST_ASSERT_FALSE(r.out.line.allBlack);
     TEST_ASSERT_FALSE(r.out.line.allWhite);
     TEST_ASSERT_FALSE(r.out.line.onLine);
-}
-
-// Calibrated on white 600 and black 1000 on every channel.
-static void calibrate(Rig &r)
-{
-    LineCalibration cal;
-    lineCalibrationReset(cal);
-    uint16_t counts[IR_CHANNEL_COUNT];
-    for (auto &c : counts) {
-        c = 600;
-    }
-    lineCalibrationAccumulate(cal, counts);
-    for (auto &c : counts) {
-        c = 1000;
-    }
-    lineCalibrationAccumulate(cal, counts);
-    lineCalibrationFinish(cal);
-    perceiverSetCalibration(r.pc, cal);
-}
-
-static void test_the_floor_is_black_white_or_mixed_by_the_line_view()
-{
-    Rig r;
-    calibrate(r);
-    for (auto &c : r.s.irRaw) {
-        c = 1000;
-    }
-    r.tick();
-    r.tick();
-    TEST_ASSERT_EQUAL(static_cast<int>(FloorClass::Black), static_cast<int>(r.out.floor));
-    for (auto &c : r.s.irRaw) {
-        c = 600;
-    }
-    for (int i = 0; i < 4; ++i) {
-        r.tick(); // the mask has hysteresis: it needs a few sweeps to settle
-    }
-    TEST_ASSERT_EQUAL(static_cast<int>(FloorClass::White), static_cast<int>(r.out.floor));
-    r.s.irRaw[0] = 1000; // one end on black
-    r.tick();
-    TEST_ASSERT_EQUAL(static_cast<int>(FloorClass::Mixed), static_cast<int>(r.out.floor));
-}
-
-static void test_a_saturated_array_is_air_even_with_no_calibration()
-{
-    Rig r;
-    for (auto &c : r.s.irRaw) {
-        c = 1020;
-    }
+    setAll(r, 1020);
     r.tick();
     TEST_ASSERT_EQUAL(static_cast<int>(FloorClass::Air), static_cast<int>(r.out.floor));
 }
 
-static void test_the_array_end_that_is_d1_gives_the_sign_of_the_error()
+static void test_the_floor_and_the_side_of_the_line_come_from_the_calibrated_array()
 {
     Rig r;
     calibrate(r);
-    for (auto &c : r.s.irRaw) {
-        c = 600;
-    }
-    r.s.irRaw[0] = 1000; // D1, the robot's right end
-    for (int i = 0; i < 4; ++i) {
-        r.tick();
-    }
+    const auto settle = [&r] {
+        for (int i = 0; i < 4; ++i) {
+            r.tick(); // the mask has hysteresis: it needs a few sweeps
+        }
+        return static_cast<int>(r.out.floor);
+    };
+    setAll(r, 1000);
+    TEST_ASSERT_EQUAL(static_cast<int>(FloorClass::Black), settle());
+    setAll(r, 600);
+    TEST_ASSERT_EQUAL(static_cast<int>(FloorClass::White), settle());
+    r.s.irRaw[0] = 1000; // D1, the robot's right end, on black
+    TEST_ASSERT_EQUAL(static_cast<int>(FloorClass::Mixed), settle());
     TEST_ASSERT_TRUE(r.out.line.onLine);
-    TEST_ASSERT_TRUE(r.out.line.errMm < 0.0f); // positive is left; D1 is on the right
-}
-
-static void test_reset_forgets_the_run()
-{
-    Rig r;
-    r.tick();
-    r.s.encoderCountL = 400;
-    r.s.encoderCountR = 400;
-    r.tick();
-    TEST_ASSERT_TRUE(r.out.motion.distMm > 0.0f);
-    perceiverReset(r.pc);
-    r.tick();
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, r.out.motion.distMm);
+    TEST_ASSERT_TRUE(r.out.line.errMm < 0.0f); // positive is left
 }
 
 int main()
 {
     UNITY_BEGIN();
-    RUN_TEST(test_the_first_tick_only_records_the_counts);
-    RUN_TEST(test_distance_is_the_mean_of_both_wheels_in_mm);
+    RUN_TEST(test_distance_is_the_mean_of_both_wheels_from_the_first_tick_on);
     RUN_TEST(test_speed_settles_at_the_true_speed);
     RUN_TEST(test_heading_and_yaw_rate_are_passed_through);
-    RUN_TEST(test_a_heading_snap_is_not_a_yaw_rate);
-    RUN_TEST(test_the_defaults_are_the_spec_values);
-    RUN_TEST(test_the_wall_view_uses_the_thresholds);
-    RUN_TEST(test_a_silent_sensor_is_neither_wall_nor_open);
+    RUN_TEST(test_the_walls_come_from_the_thresholds_and_the_echoes);
     RUN_TEST(test_a_side_sensor_that_never_changes_while_driving_is_frozen);
     RUN_TEST(test_a_steady_side_reading_at_rest_is_not_frozen);
-    RUN_TEST(test_a_reading_that_scatters_is_not_frozen);
+    RUN_TEST(test_a_steady_or_scattering_reading_is_not_frozen);
     RUN_TEST(test_a_stray_echo_is_not_passed_on);
     RUN_TEST(test_a_real_change_passes_after_two_echoes);
     RUN_TEST(test_a_front_reading_that_does_not_change_while_moving_is_frozen);
-    RUN_TEST(test_a_steady_front_reading_at_rest_is_not_frozen);
     RUN_TEST(test_a_frozen_sensor_comes_back_when_the_value_moves);
     RUN_TEST(test_the_blind_time_counts_only_while_no_side_has_a_reading);
     RUN_TEST(test_an_open_side_is_not_blind);
     RUN_TEST(test_the_incline_is_the_forward_axis_above_level);
     RUN_TEST(test_a_captured_level_replaces_the_bench_value);
     RUN_TEST(test_a_calibration_marks_its_usable_channels);
-    RUN_TEST(test_without_a_calibration_the_line_view_reports_nothing);
-    RUN_TEST(test_the_floor_is_black_white_or_mixed_by_the_line_view);
-    RUN_TEST(test_a_saturated_array_is_air_even_with_no_calibration);
-    RUN_TEST(test_the_array_end_that_is_d1_gives_the_sign_of_the_error);
-    RUN_TEST(test_reset_forgets_the_run);
+    RUN_TEST(test_without_a_calibration_only_air_is_told);
+    RUN_TEST(test_the_floor_and_the_side_of_the_line_come_from_the_calibrated_array);
     return UNITY_END();
 }

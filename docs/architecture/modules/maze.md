@@ -107,7 +107,7 @@ Host tests (`env:native`, `env:native_san`). A simulator runs the photo maze fro
 moves, and still does with 40 % of the side readings missed (5 seeds each). Every checked edge in
 the map is what the maze has there. The start tile is re-entered in 10 of the 60 runs that do not
 start on the white tile, all starts whose only way on goes through it. Ignoring walls in the planner
-fails six tests.
+fails the maze tests.
 
 The maze in the test was read from the photograph of the arena and its eight wall edges checked
 against it; it has not been measured in the arena. It ran on the robot as part of the Section A run

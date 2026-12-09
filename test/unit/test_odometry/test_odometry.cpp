@@ -15,28 +15,33 @@ static void test_first_update_only_primes()
     TEST_ASSERT_EQUAL_FLOAT(0.0f, o.speedMmS);
 }
 
-static void test_distance_is_mean_of_wheels()
+// One step from zero: distance is the mean of the wheels; speed needs a time step.
+static void test_one_step_of_the_wheels()
 {
-    Odometry o;
-    odometryUpdate(o, 0, 0, 0.5f, 10);
-    odometryUpdate(o, 100, 60, 0.5f, 10); // mean 80 counts * 0.5
-    TEST_ASSERT_FLOAT_WITHIN(1e-4f, 40.0f, o.distMm);
-}
-
-static void test_pivot_adds_no_distance()
-{
-    Odometry o;
-    odometryUpdate(o, 0, 0, 0.5f, 10);
-    odometryUpdate(o, -50, 50, 0.5f, 10);
-    TEST_ASSERT_FLOAT_WITHIN(1e-4f, 0.0f, o.distMm);
-}
-
-static void test_reverse_is_negative()
-{
-    Odometry o;
-    odometryUpdate(o, 0, 0, 1.0f, 10);
-    odometryUpdate(o, -10, -10, 1.0f, 10);
-    TEST_ASSERT_FLOAT_WITHIN(1e-4f, -10.0f, o.distMm);
+    struct Row {
+        int32_t left;
+        int32_t right;
+        float mmPerCount;
+        uint16_t dtMs;
+        float mm;
+        const char *why;
+    };
+    const Row rows[] = {
+        {100, 60, 0.5f, 10, 40.0f, "the mean of both"},
+        {-50, 50, 0.5f, 10, 0.0f, "a pivot goes nowhere"},
+        {-10, -10, 1.0f, 10, -10.0f, "reverse"},
+        {1000, 1000, 0.0f, 10, 0.0f, "no scale"},
+        {10, 10, 1.0f, 0, 10.0f, "no time step"},
+    };
+    for (const Row &row : rows) {
+        Odometry o;
+        odometryUpdate(o, 0, 0, row.mmPerCount, 10);
+        odometryUpdate(o, row.left, row.right, row.mmPerCount, row.dtMs);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1e-4f, row.mm, o.distMm, row.why);
+        if (row.dtMs == 0) {
+            TEST_ASSERT_EQUAL_FLOAT_MESSAGE(0.0f, o.speedMmS, row.why);
+        }
+    }
 }
 
 static void test_speed_converges_to_the_true_speed()
@@ -50,24 +55,6 @@ static void test_speed_converges_to_the_true_speed()
         odometryUpdate(o, c, c, 1.0f, 10);
     }
     TEST_ASSERT_FLOAT_WITHIN(0.5f, 200.0f, o.speedMmS);
-}
-
-static void test_zero_scale_means_not_moving()
-{
-    Odometry o;
-    odometryUpdate(o, 0, 0, 0.0f, 10);
-    odometryUpdate(o, 1000, 1000, 0.0f, 10);
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, o.distMm);
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, o.speedMmS);
-}
-
-static void test_zero_dt_keeps_distance_but_not_speed()
-{
-    Odometry o;
-    odometryUpdate(o, 0, 0, 1.0f, 10);
-    odometryUpdate(o, 10, 10, 1.0f, 0);
-    TEST_ASSERT_FLOAT_WITHIN(1e-4f, 10.0f, o.distMm);
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, o.speedMmS);
 }
 
 static void test_distance_does_not_drift_over_a_long_run()
@@ -114,12 +101,8 @@ int main()
 {
     UNITY_BEGIN();
     RUN_TEST(test_first_update_only_primes);
-    RUN_TEST(test_distance_is_mean_of_wheels);
-    RUN_TEST(test_pivot_adds_no_distance);
-    RUN_TEST(test_reverse_is_negative);
+    RUN_TEST(test_one_step_of_the_wheels);
     RUN_TEST(test_speed_converges_to_the_true_speed);
-    RUN_TEST(test_zero_scale_means_not_moving);
-    RUN_TEST(test_zero_dt_keeps_distance_but_not_speed);
     RUN_TEST(test_distance_does_not_drift_over_a_long_run);
     RUN_TEST(test_the_counts_may_wrap_around_int32);
     RUN_TEST(test_reset_clears_everything);

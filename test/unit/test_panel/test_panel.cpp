@@ -6,6 +6,8 @@
 #include <stdio.h>
 #include <unity.h>
 
+#include "spec/tuning/Panel.h"
+
 #include "panel/PanelLeds.h"
 #include "panel/PanelMode.h"
 #include "panel/PanelStart.h"
@@ -50,6 +52,11 @@ static void test_decode_all_sixteen_settings()
 // What the two LEDs show, at times that fall on and off the edges of each pattern.
 static void test_led_patterns()
 {
+    constexpr uint32_t ON = PANEL_CODE_ON_MS;
+    constexpr uint32_t BLINK = ON + PANEL_CODE_OFF_MS; // one blink of a mode's code
+    constexpr uint32_t CODE1 = BLINK + PANEL_CODE_PAUSE_MS;
+    constexpr uint32_t BEAT = PANEL_HEARTBEAT_HALF_PERIOD_MS;
+    constexpr uint32_t FAST = PANEL_FAST_BLINK_HALF_PERIOD_MS;
     static const struct {
         PanelRun run;
         PanelMode mode;
@@ -58,35 +65,35 @@ static void test_led_patterns()
         bool status;
         bool error;
     } rows[] = {
-        // Waiting, explore (CODE 1: on 0-149, off to 399, pause to 1599, repeat).
+        // Waiting, explore (one blink, a pause, repeat).
         {PanelRun::Waiting, PanelMode::Explore, false, 0, true, false},
-        {PanelRun::Waiting, PanelMode::Explore, false, 149, true, false},
-        {PanelRun::Waiting, PanelMode::Explore, false, 150, false, false},
-        {PanelRun::Waiting, PanelMode::Explore, false, 400, false, false},
-        {PanelRun::Waiting, PanelMode::Explore, false, 1599, false, false},
-        {PanelRun::Waiting, PanelMode::Explore, false, 1600, true, false},
-        // The same with no usable calibration: the error LED beats (500 ms on, 500 ms off).
+        {PanelRun::Waiting, PanelMode::Explore, false, ON - 1, true, false},
+        {PanelRun::Waiting, PanelMode::Explore, false, ON, false, false},
+        {PanelRun::Waiting, PanelMode::Explore, false, BLINK, false, false},
+        {PanelRun::Waiting, PanelMode::Explore, false, CODE1 - 1, false, false},
+        {PanelRun::Waiting, PanelMode::Explore, false, CODE1, true, false},
+        // The same with no usable calibration: the error LED beats (a heartbeat).
         {PanelRun::Waiting, PanelMode::Explore, true, 0, true, true},
-        {PanelRun::Waiting, PanelMode::Explore, true, 500, false, false},
-        {PanelRun::Waiting, PanelMode::Explore, true, 1000, false, true},
+        {PanelRun::Waiting, PanelMode::Explore, true, BEAT, false, false},
+        {PanelRun::Waiting, PanelMode::Explore, true, 2 * BEAT, false, true},
         // Waiting with a refused or not-built mode: status off, error FAST BLINK.
         {PanelRun::Waiting, PanelMode::Refused, false, 0, false, true},
-        {PanelRun::Waiting, PanelMode::Refused, false, 100, false, false},
-        {PanelRun::Waiting, PanelMode::Calibrate, false, 99, false, true},
+        {PanelRun::Waiting, PanelMode::Refused, false, FAST, false, false},
+        {PanelRun::Waiting, PanelMode::Calibrate, false, FAST - 1, false, true},
         // The safe run blinks twice, the fast run three times.
-        {PanelRun::Waiting, PanelMode::SpeedSafe, false, 400, true, false},
-        {PanelRun::Waiting, PanelMode::SpeedSafe, false, 800, false, false},
-        {PanelRun::Waiting, PanelMode::SpeedFast, false, 800, true, false},
-        {PanelRun::Waiting, PanelMode::SpeedFast, false, 1200, false, false},
-        {PanelRun::Waiting, PanelMode::Calibrate, true, 200, false, true},
+        {PanelRun::Waiting, PanelMode::SpeedSafe, false, BLINK, true, false},
+        {PanelRun::Waiting, PanelMode::SpeedSafe, false, 2 * BLINK, false, false},
+        {PanelRun::Waiting, PanelMode::SpeedFast, false, 2 * BLINK, true, false},
+        {PanelRun::Waiting, PanelMode::SpeedFast, false, 3 * BLINK, false, false},
+        {PanelRun::Waiting, PanelMode::Calibrate, true, 2 * FAST, false, true},
         // Countdown after the press: the status LED blinks fast, the error LED is off.
         {PanelRun::Countdown, PanelMode::Explore, true, 0, true, false},
-        {PanelRun::Countdown, PanelMode::Explore, false, 100, false, false},
-        {PanelRun::Countdown, PanelMode::SpeedSafe, false, 200, true, false},
+        {PanelRun::Countdown, PanelMode::Explore, false, FAST, false, false},
+        {PanelRun::Countdown, PanelMode::SpeedSafe, false, 2 * FAST, true, false},
         // Running: the status LED beats, the error LED is off.
         {PanelRun::Running, PanelMode::Explore, false, 0, true, false},
-        {PanelRun::Running, PanelMode::Explore, true, 499, true, false},
-        {PanelRun::Running, PanelMode::Explore, false, 500, false, false},
+        {PanelRun::Running, PanelMode::Explore, true, BEAT - 1, true, false},
+        {PanelRun::Running, PanelMode::Explore, false, BEAT, false, false},
         // Saving the maps (robot standing still, do not touch): both LEDs solid, at any time, so a
         // save of a few tens of milliseconds can be seen. What follows tells how it went: the
         // status
@@ -112,25 +119,6 @@ static void test_led_patterns()
         snprintf(msg, sizeof msg, "row %u (t=%lu)", i, static_cast<unsigned long>(r.nowMs));
         TEST_ASSERT_EQUAL_MESSAGE(r.status, leds.status, msg);
         TEST_ASSERT_EQUAL_MESSAGE(r.error, leds.error, msg);
-    }
-}
-
-// CODE N shows N separate blinks per cycle, each PANEL_CODE_ON_MS long; CODE 0 shows none.
-static void test_code_blinks_n_times_per_cycle()
-{
-    for (uint8_t n = 0; n <= 4; ++n) {
-        const uint32_t cycleMs = n * (PANEL_CODE_ON_MS + PANEL_CODE_OFF_MS) + PANEL_CODE_PAUSE_MS;
-        bool previous = false;
-        uint32_t blinks = 0;
-        uint32_t onMs = 0;
-        for (uint32_t t = 0; t < cycleMs; ++t) {
-            const bool on = panelCode(t, n);
-            blinks += (on && !previous) ? 1 : 0;
-            onMs += on ? 1 : 0;
-            previous = on;
-        }
-        TEST_ASSERT_EQUAL_UINT32(n, blinks);
-        TEST_ASSERT_EQUAL_UINT32(n * PANEL_CODE_ON_MS, onMs);
     }
 }
 
@@ -232,7 +220,6 @@ int main()
     UNITY_BEGIN();
     RUN_TEST(test_decode_all_sixteen_settings);
     RUN_TEST(test_led_patterns);
-    RUN_TEST(test_code_blinks_n_times_per_cycle);
     RUN_TEST(test_without_a_button_go_follows_the_delay);
     RUN_TEST(test_a_press_needs_a_release_and_debounce);
     RUN_TEST(test_an_accepted_press_counts_down_then_goes);
