@@ -21,7 +21,7 @@ maze files in one generic setup; joining them (A's exit into B's start tile) is 
 
 | Layer | Runs where | Role |
 |---|---|---|
-| Unit and simulated-arena tests in `test/` | PC, headless, in CI | The authoritative, gating tests. |
+| Unit tests in `test/` (logic only) | PC, headless, in CI | The authoritative, gating tests. |
 | Simulator (this plan) | PC, GUI | Seeing the algorithm work, trying other mazes, finding where it wastes moves. Not a CI gate. |
 | The robot and the real maze | Hardware | Everything the simulator cannot show. |
 

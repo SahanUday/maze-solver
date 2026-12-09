@@ -1,6 +1,6 @@
 // ============================================================================
-//  test_mission.cpp  --  the mission manager's rules: which parts can run, what a kept run needs,
-//  the start, a failure, the way out of the marker's tile. Logic only: no simulated robot.
+//  test_mission.cpp  --  the mission manager's rules: parts, kept runs, start, failure, marker
+//  exit.
 // ============================================================================
 
 #include <initializer_list>
@@ -8,11 +8,8 @@
 
 #include "mission/KeptRun.h"
 #include "mission/MissionManager.h"
-#include "mission/RunSave.h"
 #include "spec/fixed/Hardware.h"
-#include "spec/fixed/Rules.h"
 #include "spec/tuning/CellExplorer.h"
-#include "spec/tuning/Imu.h"
 #include "spec/tuning/Motion.h"
 #include "spec/tuning/Run.h"
 

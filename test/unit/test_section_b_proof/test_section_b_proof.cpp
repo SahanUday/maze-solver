@@ -1,7 +1,6 @@
 // ============================================================================
-//  test_section_b_proof.cpp  --  the logic of Section B's proof loop and stop source (SectionB.h,
-//  FinishSource.h) on a map made by hand, with no world: what it decides, tick by tick. The robot's
-//  driving is checked on the robot.
+//  test_section_b_proof.cpp  --  Section B's proof loop and stop source on hand-made maps, tick by
+//  tick.
 // ============================================================================
 
 #include <initializer_list>
@@ -75,10 +74,7 @@ static void test_the_proof_ends_at_once_when_the_map_settles_it()
     }
 }
 
-// The edge that could shorten the path is looked at, and nothing answers: after `frontTries` looks
-// it is taken as a wall (as the explorer takes a front that stays silent), so the loop ends instead
-// of looking for ever. The other three edges of the start tile are walls, so with that one a wall
-// the finish has no route.
+// A silent edge is taken as a wall after `frontTries` looks, so the proof ends.
 static void test_an_edge_nothing_answers_for_becomes_a_wall_after_the_tries()
 {
     CellExplorerB ce;
@@ -257,9 +253,7 @@ static void test_the_proof_turns_only_to_an_edge_not_yet_checked()
     }
 }
 
-// The edge that could shorten the path is the start tile's own east edge, and the robot is north of
-// the start tile: the only checked way to look at it crosses the start tile. Kept out of it, the
-// robot does not go, and the proof ends unproved; not kept out, it drives there.
+// The only way to look at the edge crosses the start tile: kept out, the proof ends unproved.
 static void test_a_look_only_reachable_through_the_start_tile_is_not_driven_to_when_kept_out()
 {
     for (const bool keepOut : {false, true}) {

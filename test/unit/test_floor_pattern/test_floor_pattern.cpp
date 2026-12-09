@@ -1,8 +1,6 @@
 // ============================================================================
-//  test_floor_pattern.cpp  --  classifyFloor(), the marker / gap detector and the white run that
-//  finds Section B's finish. No hardware needed.
-//  The proportions are the ones measured on the robot's marker: white ~36, black ~118, white ~37
-//  mm.
+//  test_floor_pattern.cpp  --  classifyFloor(), the marker / gap detector and the white run.
+//  Marker measured on the robot: white ~36, black ~118, white ~37 mm.
 // ============================================================================
 
 #include <unity.h>
@@ -191,9 +189,7 @@ static void test_nothing_is_pending_before_the_far_frame_or_on_a_bare_floor()
     TEST_ASSERT_FALSE(floorPatternMarkerPending(g, p, 10.0f, centre));
 }
 
-// Crossing the marker, with the box begun or the far frame too short to tell, the marker is under
-// way and the latest point it is told is known; before the box, on a white board, or once told, it
-// is not.
+// The marker is "under way" only from the box until it is told.
 static void test_a_marker_half_crossed_is_under_way_until_told()
 {
     PatternParams p = params();
@@ -351,10 +347,7 @@ static WhiteResult whiteRun(const Seg *segs, int n, float ruleMm = FINISH_WHITE_
     return out;
 }
 
-// The tile as measured: the floor, its tape edge, a Mixed sweep at the white's edge, 215 mm of
-// white. The rule is met FINISH_WHITE_MIN_MM after the white began; past it the run ends.
-// The tile as measured: the floor, its tape edge, a Mixed sweep at the white's edge, 215 mm of
-// white. The rule is met FINISH_WHITE_MIN_MM after the white began; past it the run ends.
+// The tile as measured (floor, tape edge, Mixed, 215 mm of white): met at FINISH_WHITE_MIN_MM.
 static void test_the_finish_tile_meets_the_rule_a_rule_length_into_its_white()
 {
     const Seg segs[] = {{B, 100}, {B, 17}, {X, 2}, {W, FINISH_WHITE_MM}, {B, 17}, {B, 50}};

@@ -1,7 +1,6 @@
 // ============================================================================
-//  test_step_cell.cpp  --  StepCell in a simulated corridor. No hardware needed.
-//
-//  Corridor along +x: side walls at +-HALF mm of the centre line, a front wall at wallX.
+//  test_step_cell.cpp  --  StepCell in a corridor along +x: side walls at +-HALF mm, a front wall
+//  at wallX.
 // ============================================================================
 
 #include <initializer_list>
@@ -9,7 +8,6 @@
 
 #include "mission/StepCell.h"
 #include "../../support/sim.h"
-#include "spec/fixed/Hardware.h"
 
 constexpr uint16_t DT_MS = 10;
 constexpr float DT_S = 0.01f;
@@ -253,9 +251,7 @@ static void test_a_move_that_cannot_start_is_stuck()
     TEST_ASSERT_EQUAL(asInt(MoveStatus::Stuck), asInt(st));
 }
 
-// The safety stop starts a braking distance and an echo early, so a wall that the verdict missed is
-// stopped for at the stop point, not past it. The wall stays where it was seen when the sensor goes
-// quiet: the dead zone must not make it vanish.
+// A wall the verdict missed is still stopped for in time, even if the sensor then goes quiet.
 static void test_a_wall_the_verdict_missed_is_stopped_for_at_the_stop_point()
 {
     static const struct {
@@ -457,9 +453,7 @@ static void test_the_wall_bias_survives_into_the_next_cell_but_not_a_turn()
     }
 }
 
-// Beside a wall the bias the steer learned is the heading frame's error, and it is handed back.
-// With no wall there is nothing to learn from, and 9 degrees (over snapMaxDeg) is not the gyro: the
-// corridor is not square to the grid.
+// The steer's bias is handed back beside a wall; not without one, nor over snapMaxDeg.
 static void test_the_learned_bias_is_handed_back_as_a_heading_fix()
 {
     static const struct {

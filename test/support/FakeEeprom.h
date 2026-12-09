@@ -1,7 +1,5 @@
-// A 4 KB EEPROM for the host tests, plugged in through store/EepromPort.h. It starts blank (0xFF,
-// as a new chip reads), can lose power after a number of writes (every later write is lost), can
-// lose the next writes to one address while the power stays on (a cell that does not take), can
-// stay busy for some calls to ready() after each write, and counts what was done to it.
+// A fake 4 KB EEPROM behind store/EepromPort.h, blank (0xFF). Can cut power, drop writes to one
+// address or stay busy, and counts accesses.
 #pragma once
 
 #include <stdint.h>

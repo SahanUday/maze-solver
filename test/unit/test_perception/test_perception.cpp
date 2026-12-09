@@ -1,6 +1,6 @@
 // ============================================================================
-//  test_perception.cpp  --  perceive(): RobotState in, distance / speed / yaw rate / walls /
-//  incline / line view out. No hardware needed.
+//  test_perception.cpp  --  perceive(): RobotState in; distance, speed, yaw rate, walls, incline
+//  and line view out.
 // ============================================================================
 
 #include <initializer_list>
@@ -9,7 +9,6 @@
 #include "../../support/Calibration.h"
 
 #include "sense/Perception.h"
-#include "spec/fixed/Hardware.h"
 #include "spec/measurements/Robot.h"
 
 constexpr uint16_t DT_MS = 10;
@@ -133,9 +132,7 @@ static void test_a_side_sensor_that_never_changes_while_driving_is_frozen()
     TEST_ASSERT_EQUAL_UINT16(0, r.out.sideBlindMs);
 }
 
-// Standing still beside a wall, one value is held for up to 460 ms at a time (the sensor's 4 mm
-// steps), for seconds. It is a wall the whole time: the start check (#65) reads the tile's walls
-// standing, after the countdown.
+// A standing robot hears one value for up to 460 ms: still a wall (the start check, #65).
 static void test_a_steady_side_reading_at_rest_is_not_frozen()
 {
     Rig r;

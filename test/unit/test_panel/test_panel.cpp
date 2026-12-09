@@ -1,6 +1,5 @@
 // ============================================================================
-//  test_panel.cpp  --  the DIP decode, the LED patterns and the start rules of the operator
-//  panel (include/panel/). Pure logic, no hardware needed.
+//  test_panel.cpp  --  the operator panel's DIP decode, LED patterns and start rules.
 // ============================================================================
 
 #include <stdio.h>
@@ -94,10 +93,7 @@ static void test_led_patterns()
         {PanelRun::Running, PanelMode::Explore, false, 0, true, false},
         {PanelRun::Running, PanelMode::Explore, true, BEAT - 1, true, false},
         {PanelRun::Running, PanelMode::Explore, false, BEAT, false, false},
-        // Saving the maps (robot standing still, do not touch): both LEDs solid, at any time, so a
-        // save of a few tens of milliseconds can be seen. What follows tells how it went: the
-        // status
-        // LED alone solid (ended ok), or both still solid (ended badly).
+        // Saving the maps: both LEDs solid. After it: status alone (ok) or both (bad).
         {PanelRun::Saving, PanelMode::Explore, false, 0, true, true},
         {PanelRun::Saving, PanelMode::Explore, true, 99, true, true},
         {PanelRun::Saving, PanelMode::Explore, false, 100, true, true},

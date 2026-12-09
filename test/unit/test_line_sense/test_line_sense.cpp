@@ -1,7 +1,6 @@
 // ============================================================================
-//  test_line_sense.cpp  --  calibration, normalization and mask tests. No
-//  hardware needed. The fixtures are counts measured on the robot: white =
-//  average of three runs over white paper, black = black paper.
+//  test_line_sense.cpp  --  calibration, normalization and mask, on counts measured on the robot
+//  (white and black paper).
 // ============================================================================
 
 #include <unity.h>

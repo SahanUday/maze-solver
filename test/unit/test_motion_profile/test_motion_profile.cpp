@@ -71,9 +71,7 @@ static void test_cruises_at_the_cap()
     TEST_ASSERT_EQUAL_FLOAT(300.0f, v);
 }
 
-// Rounding can leave a stop just over half of accel * dt^2 from its target, rocking across it for
-// ever. From every state close to the target, at each of these accelerations, the stop finishes
-// within 0.1 mm of it, and the speed never changes by more than accel * dt in a tick.
+// Every stop near its target finishes within 0.1 mm despite rounding, within the accel limit.
 static void test_a_stop_near_the_target_always_finishes()
 {
     const float dtS = 0.01f;

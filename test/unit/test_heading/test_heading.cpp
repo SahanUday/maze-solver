@@ -1,7 +1,5 @@
 // ============================================================================
-//  test_heading.cpp  --  gyro bias averaging and yaw integration. No hardware.
-//  The fixtures are synthetic: no real sensor has been read yet, so these test
-//  the arithmetic and its guards, not any measured behaviour.
+//  test_heading.cpp  --  gyro bias averaging and yaw integration, on synthetic readings.
 // ============================================================================
 
 #include <unity.h>
@@ -49,9 +47,7 @@ static void test_reset_leaves_nothing_sampled_and_not_ready()
     TEST_ASSERT_FALSE(bias.ready);
 }
 
-// What a capture of readings `centre` +- `half` gives. It is refused with too few samples, or with
-// a scatter that says the robot was moving (a hand turn reads ~1600 counts and varies a lot). A
-// turn at a perfectly steady rate cannot be told from a still gyro with a large zero.
+// Refused with too few samples, or a scatter that says the robot was moving.
 static void test_a_capture_gives_the_zero_or_is_refused()
 {
     constexpr int16_t UNDER = static_cast<int16_t>(GYRO_BIAS_MAX_SPREAD_COUNTS) - 1;

@@ -1,6 +1,5 @@
 // ============================================================================
-//  test_wall_sense.cpp  --  wallView(), wallCenterError(), wallSteerTrim() and sideEdgeStep()
-//  tests. No hardware needed.
+//  test_wall_sense.cpp  --  wallView(), wallCenterError(), wallSteerTrim() and sideEdgeStep().
 // ============================================================================
 
 #include <initializer_list>

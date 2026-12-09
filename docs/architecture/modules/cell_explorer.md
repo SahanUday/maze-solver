@@ -13,7 +13,7 @@ step ([step_cell](step_cell.md)), the turn ([motion_primitives](motion_primitive
 ## Interface
 
 - `CellExplorerT<N>` - the state: the `ExplorePhase` (`Sense`, `Turn`, `Step`, `BackOut`), the map,
-  the `StepCell`, the `Turn`, the votes and the counters (`backOuts`: tiles reversed).
+  the `StepCell`, the `Turn`, the votes and the counters.
   `cellExplorerReset(ce)`.
 - `CellExplorerParams` - `StepCellParams` and the explorer's limits (`senseMs`, `frontTries`,
   `rescans`, `resumes`, `turnRetries`, `maxBlocked`, `stuckAcceptMm`, `backOut`, `backMaxTiles`, `wallsOnly`, `dtMs`),
@@ -30,14 +30,13 @@ step ([step_cell](step_cell.md)), the turn ([motion_primitives](motion_primitive
   sets `lateTaken` when it takes it), and whether one may be due a little farther on
   (`creepOffer`, `creepToMm`): a step that ends short of `creepToMm` carries on to it once, the
   front's stop still holding, for the stop to be asked on the way.
-- `cellExplorerContinue(ce)` - after a stop, go on exploring from the tile (clears the stop and the
-  drive-to mode and begins to sense). `cellExplorerEdgeToNew(ce, dir)` - the edge is not a known wall
-  and leads off the map or to an unvisited tile: a candidate for the way out of the marker's tile.
+- `cellExplorerEdgeToNew(ce, dir)` - the edge is not a known wall and leads off the map or to an
+  unvisited tile: a candidate for the way out of the marker's tile.
 - `cellExplorerDriveTo(ce, target, checkHere)` - head for map tile `target` over checked edges instead
   of exploring. Call it standing on a centre, after `Explored` or `AtTarget`, or after `Stopped` once
-  `cellExplorerClearStop(ce)` has cleared the stop (the proofs do). It lasts until the next reset or
-  `cellExplorerContinue`. `checkHere` (a map kept from an earlier run): the first reading, before the
-  robot moves, must agree with the map, or the drive ends in `MapMismatch`.
+  `cellExplorerClearStop(ce)` has cleared the stop (the proofs do). It lasts until the next reset.
+  `checkHere` (a map kept from an earlier run): the first reading, before the robot moves, must agree
+  with the map, or the drive ends in `MapMismatch`.
 - `cellExplorerClearStop(ce)` - forget a requested stop (`stopHere`, a decided or late stop, braking)
   so the explorer can go on from the tile it stopped on.
 - `cellExplorerBeginTurn(ce, fb, dir)` and `cellExplorerTurnStep(...)` - a turn the caller starts

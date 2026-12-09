@@ -1,6 +1,5 @@
 // ============================================================================
 //  test_run_loop.cpp  --  the tick main.cpp runs: start button, mode, calibration, map save.
-//  Logic only: no simulated robot.
 // ============================================================================
 
 #include <initializer_list>
@@ -10,7 +9,6 @@
 #include "mission/RunLoop.h"
 #include "panel/PanelStart.h"
 #include "spec/fixed/Hardware.h"
-#include "spec/fixed/Rules.h"
 #include "spec/tuning/Run.h"
 
 // What main.cpp does each tick: the panel decides `go`, the mission gets it.
@@ -26,9 +24,7 @@ static DriveCommand tick(RunLoop &rl, PanelStart &ps, const RobotState &s, uint3
     return c;
 }
 
-// What the exploring left in the EEPROM: a Section A map with its marker and the way out, and a
-// Section B map with its finish, each with a checked way from its start tile to the tile (`wayA`,
-// `wayB`) and a proved length.
+// Both kept maps; `wayA` / `wayB`: a checked way from the start tile to the marker / finish.
 static void keepMaps(FakeEeprom &e, bool wayA = true, bool wayB = true)
 {
     StoreMapA a;

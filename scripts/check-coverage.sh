@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
-# Line-coverage floor for the host-testable code (include/ and lib/).
-# Run after `pio test -e native_cov`. A header that no test compiles is not
-# in the report at all, so the floor alone guards against shrinking coverage of
-# tested code, not against code nobody wrote a test for. check-untested-headers.py
-# closes that: a header with logic in it must appear in the report.
-#
-# The mission's orchestration is left out of the floor: it is checked on the robot, not on the host
-# (ADR 0043). It stays in the summary the untested-header check reads.
+# Line-coverage floor for include/ and lib/; run after `pio test -e native_cov`.
+# Also fails on a header with logic that no test compiles (check-untested-headers.py).
+# The mission orchestration is outside the floor: it is checked on the robot (ADR 0043).
 #
 # Usage: scripts/check-coverage.sh      (COVERAGE_FLOOR overrides the floor)
 set -euo pipefail

@@ -1,6 +1,5 @@
 // ============================================================================
-//  test_motion_primitives.cpp  --  Straight and Turn, closed loop against a small simulated
-//  plant (sim.h). No hardware needed.
+//  test_motion_primitives.cpp  --  Straight and Turn, closed loop against a small plant (sim.h).
 // ============================================================================
 
 #include <initializer_list>

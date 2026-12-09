@@ -1,6 +1,6 @@
 // ============================================================================
-//  test_line_follow.cpp  --  the line follower: steering, searching, the ramp, the end on white
-//  floor and the end onto Section B's black floor (ADR 0037). No hardware.
+//  test_line_follow.cpp  --  the line follower: steering, searching, the ramp, both ends (ADR
+//  0037).
 // ============================================================================
 
 #include <initializer_list>
