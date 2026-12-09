@@ -105,6 +105,10 @@ template <uint8_t N> struct CellExplorerT {
     // The kept map is trusted and left as it is. The walls read on the way are not written (a fast
     // drive reads them badly, and a wall wrongly heard would close the route it is driving).
     bool mapFrozen = false;
+    // The corner before the target is taken as an arc too (it needs arcs on): the robot ends on the
+    // target a little off its middle. Off, that corner is taken from rest, so that the side walls
+    // can centre the robot before it stops.
+    bool arcIntoTarget = false;
     // Times a reading turned a checked edge of the cell the robot stood in the other way. On a kept
     // map that is a correction: the safe run saves the corrected map for the fast run (RunSave.h).
     uint16_t edits = 0;
@@ -352,7 +356,7 @@ template <uint8_t N> inline bool arcsOn(const CellExplorerT<N> &ce, const CellEx
 }
 
 // Whether the route turns at the tile ahead: +1 left, -1 right, 0 no arc. The turn into the target
-// is taken from rest, so the side walls can centre the robot before it stops.
+// is taken from rest unless `arcIntoTarget` says the target needs no centring.
 template <uint8_t N> inline int8_t cornerAfter(const CellExplorerT<N> &ce, maze::Dir heading)
 {
     typename maze::ExplorerT<N>::Index ahead = 0;
@@ -360,7 +364,8 @@ template <uint8_t N> inline int8_t cornerAfter(const CellExplorerT<N> &ce, maze:
     maze::Dir next = heading;
     if (!maze::ExplorerT<N>::neighbour(ce.map.pos, heading, ahead) || ahead == ce.target ||
         !maze::explorerRouteStepFrom(ce.map, ce.route, ahead, next) ||
-        (maze::ExplorerT<N>::neighbour(ahead, next, into) && into == ce.target)) {
+        (!ce.arcIntoTarget && maze::ExplorerT<N>::neighbour(ahead, next, into) &&
+         into == ce.target)) {
         return 0;
     }
     if (next == maze::turnLeft(heading)) {
@@ -630,18 +635,21 @@ inline void cellExplorerDriveTo(CellExplorerT<N> &ce, typename maze::ExplorerT<N
     ce.checkFirst = checkHere;
     ce.quickest = false;
     ce.mapFrozen = false;
+    ce.arcIntoTarget = false;
     cell_explorer_detail::beginSense(ce);
 }
 
 // The same on a map kept from an earlier run, by the quickest route (maze::explorerPlanRoute).
-// `freezeMap`: the walls read on the way are not written to the map.
+// `freezeMap`: the walls read on the way are not written to the map, and the robot does not stand
+// to read them. `arcIntoTarget`: see CellExplorerT.
 template <uint8_t N>
 inline void cellExplorerDriveKept(CellExplorerT<N> &ce, typename maze::ExplorerT<N>::Index target,
-                                  bool freezeMap, bool checkHere)
+                                  bool freezeMap, bool checkHere, bool arcIntoTarget = false)
 {
     cellExplorerDriveTo(ce, target, checkHere);
     ce.quickest = true;
     ce.mapFrozen = freezeMap;
+    ce.arcIntoTarget = arcIntoTarget;
 }
 
 // Stop on the tile the step is heading for. No wall or planner decides this centre any more.
@@ -764,7 +772,12 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
         case ExplorePhase::Sense: {
             voteStanding(ce.votes[0], ce.votes[1], ce.votes[2], pc.walls);
             ce.senseMs = static_cast<uint16_t>(ce.senseMs + p.dtMs);
-            if (ce.senseMs >= p.senseMs && ce.afterStop) {
+            // A frozen map records nothing and the route over it is checked, so the votes decide
+            // nothing: only a stop that no wall explains, or the start check, needs the robot to
+            // stand and look.
+            const uint16_t standMs =
+                ce.mapFrozen && !ce.afterStop && !ce.checkFirst ? 0 : p.senseMs;
+            if (ce.senseMs >= standMs && ce.afterStop) {
                 ce.afterStop = false;
                 bool unreliable = false;
                 const bool wallAhead = step_detail::verdict(ce.votes[0], unreliable) ||
@@ -783,7 +796,7 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                         return searchOver(ce);
                     }
                 }
-            } else if (ce.senseMs >= p.senseMs) {
+            } else if (ce.senseMs >= standMs) {
                 if (ce.checkFirst) {
                     ce.checkFirst = false;
                     // Nothing compared does not agree: a check that compared nothing has not shown

@@ -62,4 +62,4 @@ hand [motion_control](motion_control.md) the reference, not the measurement.
 ## Status
 
 Host tests, closed loop against a plant with first-order wheel lag and no slip, deadband or
-sensor noise. Arcs ran clean on the robot at 175 mm/s (2026-12-08); the present 225 mm/s is not run.
+sensor noise. Arcs ran clean on the robot at 175 mm/s (2026-12-08); the faster levels of the fast run's ladder (225 to 350 mm/s) are not run.

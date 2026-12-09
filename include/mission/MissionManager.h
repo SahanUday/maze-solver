@@ -276,7 +276,7 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
             if (p.kept != KeptMode::Off) {
                 // The finish and the map are the kept ones: drive there over its checked edges.
                 cellExplorerDriveKept(ms.exploreB, ms.sectionB.finish, p.kept == KeptMode::Fast,
-                                      p.kept == KeptMode::Safe);
+                                      p.kept == KeptMode::Safe, p.arcIntoFinish);
             }
             break;
         case Part::BProve:

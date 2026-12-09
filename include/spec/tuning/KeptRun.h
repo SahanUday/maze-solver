@@ -16,12 +16,35 @@
 constexpr float KEPT_SAFE_SPEED_MM_S = 250.0f;
 constexpr float KEPT_SAFE_ACCEL_MM_S2 = 600.0f;
 constexpr float KEPT_SAFE_TURN_RATE_DPS = 150.0f;
-// Robot, 2026-12-08, ran clean: 350 mm/s, 600 mm/s2, pivots 150 deg/s and 600 deg/s2, arcs
-// 175 mm/s. The values below are higher and not yet run; go back if a run will not keep to them.
-constexpr float KEPT_FAST_SPEED_MM_S = 450.0f; // straights; stops within the wall lead below
-constexpr float KEPT_FAST_ACCEL_MM_S2 = 1000.0f;
-constexpr float KEPT_FAST_TURN_RATE_DPS = 220.0f;
-constexpr float KEPT_FAST_TURN_ACCEL_DPS2 = 900.0f;
+// The fast run's speeds come in levels, one step up from the last. Raise KEPT_FAST_LEVEL one at a
+// time on the robot, and go back one if a run will not keep to the level. The guards below the
+// feedforward hold for the level in use: a level the wheels or the wall lead cannot carry does not
+// build.
+//   0  ran clean on the robot, 2026-12-08
+//   1  the first arcs at 225 mm/s; not yet run
+//   2  arcs at 300 mm/s: the outer wheel at 497 mm/s, 0.7 m/s2 sideways; not yet run
+//   3  600 mm/s straights and 350 mm/s arcs: the outer wheel at 579 mm/s; not yet run
+struct FastLevel {
+    float speedMmS;      // straights; stops within the wall lead below
+    float accelMmS2;     // along the straights, and out of a corner
+    float arcSpeedMmS;   // through a corner taken as an arc
+    float turnRateDps;   // pivots
+    float turnAccelDps2; // ... and their ramp
+};
+constexpr FastLevel KEPT_FAST_LEVELS[] = {
+    {350.0f, 600.0f, 175.0f, 150.0f, 600.0f},
+    {450.0f, 1000.0f, 225.0f, 220.0f, 900.0f},
+    {500.0f, 1200.0f, 300.0f, 220.0f, 900.0f},
+    {600.0f, 1700.0f, 350.0f, 250.0f, 1000.0f},
+};
+constexpr uint8_t KEPT_FAST_LEVEL = 2;
+static_assert(KEPT_FAST_LEVEL < sizeof(KEPT_FAST_LEVELS) / sizeof(KEPT_FAST_LEVELS[0]),
+              "KEPT_FAST_LEVEL must name a level");
+constexpr FastLevel KEPT_FAST = KEPT_FAST_LEVELS[KEPT_FAST_LEVEL];
+constexpr float KEPT_FAST_SPEED_MM_S = KEPT_FAST.speedMmS;
+constexpr float KEPT_FAST_ACCEL_MM_S2 = KEPT_FAST.accelMmS2;
+constexpr float KEPT_FAST_TURN_RATE_DPS = KEPT_FAST.turnRateDps;
+constexpr float KEPT_FAST_TURN_ACCEL_DPS2 = KEPT_FAST.turnAccelDps2;
 
 // The farthest before a tile's centre that the walls ahead are decided. At 250 mm/s and 600 mm/s2
 // the robot brakes in 52 mm, past the explore's 50 mm lead. Higher up the lead stops here: in the
@@ -62,13 +85,39 @@ constexpr float KEPT_FAST_FF_PWM_PER_DPS_ROLLING =
 // Corners rolled through instead of stop, pivot, start (ADR 0039). Turn them off here if the robot
 // will not keep to them.
 constexpr bool KEPT_FAST_ARCS = true;
-// 175 ran clean on the robot (2026-12-08); 225 (outer wheel 372 mm/s) is not yet run.
-constexpr float KEPT_FAST_ARC_SPEED_MM_S = 225.0f;
+constexpr float KEPT_FAST_ARC_SPEED_MM_S = KEPT_FAST.arcSpeedMmS;
 // Half the tile: ~30 mm each side of the robot, and the slowest turn (run 2026-12-08).
 constexpr float KEPT_FAST_ARC_RADIUS_MM = 130.0f; // 0 = half the tile pitch
 constexpr uint8_t KEPT_FAST_ARC_CHAIN_MAX = 8;    // corners in a row taken as arcs
+// The corner before Section B's finish is an arc too: the robot ends on the finish tile a little
+// off its middle, which nothing after it needs. Section A's marker tile still takes its last
+// corner from rest, so that the side walls can centre the robot for the way out.
+constexpr bool KEPT_FAST_ARC_INTO_FINISH = true;
+
+// What the wheels can carry. The fastest wheel, on the straight or the outer one in an arc, leaves
+// 20% of the duty for the loops to work with: past it a wheel that falls behind has nothing to
+// catch up with, and the arc ends off its path. The speed is the feedforward run backwards.
+constexpr float KEPT_FAST_DUTY_LIMIT = 0.8f * static_cast<float>(MOTOR_PWM_TOP);
+constexpr float KEPT_FAST_WHEEL_MAX_MM_S =
+    (KEPT_FAST_DUTY_LIMIT / KEPT_FAST_FF_RIGHT_SCALE - KEPT_FAST_FF_FRICTION_DUTY) /
+    KEPT_FAST_FF_PWM_PER_MM_S;
+constexpr float KEPT_FAST_ARC_OUTER_MM_S =
+    KEPT_FAST_ARC_SPEED_MM_S *
+    (1.0f + (static_cast<float>(TRACK_WIDTH_MM) / 2.0f) /
+                (KEPT_FAST_ARC_RADIUS_MM > 0.0f ? KEPT_FAST_ARC_RADIUS_MM
+                                                : static_cast<float>(TILE_PITCH_MM) / 2.0f));
 static_assert(KEPT_FAST_ARC_SPEED_MM_S <= KEPT_FAST_SPEED_MM_S,
               "an arc is taken no faster than the straights");
+static_assert(KEPT_FAST_SPEED_MM_S <= KEPT_FAST_WHEEL_MAX_MM_S,
+              "the straights are faster than the wheels can hold with duty to spare");
+static_assert(KEPT_FAST_ARC_OUTER_MM_S <= KEPT_FAST_WHEEL_MAX_MM_S,
+              "the arc's outer wheel is faster than the wheels can hold with duty to spare");
+
+// ---- Off Section A's marker tile, in the fast run ----------------- <<TBD CALIBRATION>> --
+// Over the strip and the gap to the line (mission/MarkerExit.h), against 130 mm/s in the other
+// runs. 220 is the speed the line itself ran at from a setting of 130 on the arena (217-221 mm/s,
+// 2026-12-08), and the line takes over from the speed the robot has. Not yet run over the gap.
+constexpr float KEPT_FAST_APPROACH_SPEED_MM_S = 220.0f;
 
 // ---- The line, in the fast run ---------------------------------------------------- [TUNED] --
 // The fast run's own copy of the line's settings, to be raised alone. They are the line's own

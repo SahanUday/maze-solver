@@ -37,6 +37,8 @@ enum class KeptMode : uint8_t {
 struct MissionParams : CellExplorerParams, MarkerExitParams {
     PartRange parts; // which parts to run: the whole course by default
     KeptMode kept = KeptMode::Off;
+    // The fast run takes the last corner before Section B's finish as an arc (it needs arcs on).
+    bool arcIntoFinish = false;
     FinishSource finish; // what tells Section B's exploring the finish is reached
     // AProve and AExit's way back never enter the start tile (rules p.5: a re-entry before the
     // finish aborts the attempt), so a look that lies only behind it is not made and the path may
@@ -162,6 +164,8 @@ inline void keptParamsSet(MissionParams &p, bool fast)
         p.control.ffPwmFriction = KEPT_FAST_FF_FRICTION_DUTY;
         p.control.ffScaleR = KEPT_FAST_FF_RIGHT_SCALE;
         p.control.ffPwmPerDpsRolling = KEPT_FAST_FF_PWM_PER_DPS_ROLLING;
+        p.approachSpeedMmS = KEPT_FAST_APPROACH_SPEED_MM_S;
+        p.arcIntoFinish = KEPT_FAST_ARC_INTO_FINISH;
         // The line: the safe run keeps the explore's settings; the fast run has its own to raise.
         p.line.holdSpeed = KEPT_FAST_LINE_HOLD_SPEED;
         p.line.speedMmS = KEPT_FAST_LINE_SPEED_MM_S;

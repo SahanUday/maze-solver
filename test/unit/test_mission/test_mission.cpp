@@ -92,6 +92,61 @@ static void test_a_kept_run_resolves_its_parts_and_needs_what_the_exploring_kept
     TEST_ASSERT_FALSE(keptRunAdopt(ms, m, noWay));
 }
 
+// A frozen map records nothing and the route over it is checked, so a fast drive does not stand to
+// read the walls before it turns; one that writes the map does.
+static void test_a_frozen_drive_goes_on_at_once_and_a_live_one_stands_to_read()
+{
+    static MissionManager ms;
+    const MissionParams p = missionParams();
+    for (const bool frozen : {true, false}) {
+        missionReset(ms);
+        CellExplorer &ce = ms.explore;
+        maze::markOpen(ce.map, StoreMapA::kStart, maze::Dir::East);
+        cellExplorerStart(ce, MotionFeedback{});
+        cellExplorerDriveKept(ce, StoreMapA::kStart + 1, frozen, false);
+        MotionTarget target;
+        for (int i = 0; i < 3; ++i) {
+            cellExplorerStep(ce, p, ExploreInput{}, Perception{}, target);
+        }
+        TEST_ASSERT_EQUAL_MESSAGE(
+            static_cast<int>(frozen ? ExplorePhase::Turn : ExplorePhase::Sense),
+            static_cast<int>(ce.phase), frozen ? "frozen" : "live");
+    }
+}
+
+// The corner before the target is taken from rest, for the side walls to centre the robot, unless
+// the drive says the target needs no centring; a corner farther from it is an arc either way.
+static void test_the_corner_before_the_target_is_an_arc_only_when_asked()
+{
+    static MissionManager ms;
+    const StoreMapA::Index north = StoreMapA::kStart - StoreMapA::kSide;
+    const StoreMapA::Index east1 = north + 1;
+    const struct {
+        bool arcIntoTarget;
+        StoreMapA::Index target;
+        int expect; // -1 a right turn, 0 none
+        const char *what;
+    } rows[] = {
+        {false, east1, 0, "corner before the target, not asked"},
+        {true, east1, -1, "corner before the target, asked"},
+        {false, east1 + 1, -1, "corner two before the target"},
+    };
+    for (const auto &r : rows) {
+        missionReset(ms);
+        CellExplorer &ce = ms.explore;
+        maze::markOpen(ce.map, StoreMapA::kStart, maze::Dir::North);
+        maze::markOpen(ce.map, north, maze::Dir::East);
+        maze::markOpen(ce.map, east1, maze::Dir::East);
+        ce.targetMode = ce.quickest = ce.mapFrozen = true;
+        ce.arcIntoTarget = r.arcIntoTarget;
+        ce.target = r.target;
+        TEST_ASSERT_TRUE_MESSAGE(
+            maze::explorerPlanRoute(ce.map, ce.target, maze::kRouteCost, false, ce.route), r.what);
+        TEST_ASSERT_EQUAL_MESSAGE(r.expect, cell_explorer_detail::cornerAfter(ce, ce.map.heading),
+                                  r.what);
+    }
+}
+
 static void test_a_failure_set_by_the_caller_cuts_the_motors()
 {
     MissionManager ms;
@@ -239,6 +294,8 @@ int main(int, char **)
 {
     UNITY_BEGIN();
     RUN_TEST(test_a_kept_run_resolves_its_parts_and_needs_what_the_exploring_kept);
+    RUN_TEST(test_a_frozen_drive_goes_on_at_once_and_a_live_one_stands_to_read);
+    RUN_TEST(test_the_corner_before_the_target_is_an_arc_only_when_asked);
     RUN_TEST(test_a_failure_set_by_the_caller_cuts_the_motors);
     RUN_TEST(test_nothing_moves_until_the_start_button);
     RUN_TEST(test_a_run_that_cannot_start_is_refused);
