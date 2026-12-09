@@ -80,6 +80,15 @@ void setup()
     Serial.print(stored.mapB >= 0 ? F("kept") : F("none"));
     Serial.print(F(", line "));
     Serial.println(stored.line ? F("kept") : F("none"));
+    LineProfile line;
+    if (storeReadLine(eeprom, line)) { // the line's heading every LINE_PROFILE_STEP_MM, 2 deg steps
+        Serial.print(F("line:"));
+        for (uint8_t i = 0; i < line.count; ++i) {
+            Serial.print(' ');
+            Serial.print(line.heading[i]);
+        }
+        Serial.println();
+    }
     if (!imuPresent) {
         Serial.println(F("run: no gyro, will not start"));
     } else {

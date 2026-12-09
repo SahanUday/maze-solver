@@ -42,24 +42,23 @@ static void test_the_record_is_the_heading_every_step_from_the_start()
     TEST_ASSERT_EQUAL(LINE_PROFILE_MAX, recorded(9000.0f).count); // a longer line: as far as fits
 }
 
-static void test_the_speed_falls_to_the_bend_speed_before_a_bend_and_rises_after()
+static void test_the_speed_falls_for_a_bend_by_its_sharpness_and_rises_after()
 {
     const LineProfile p = recorded(1500.0f);
     LineProfileUse u;
-    u.bendDeg = 30.0f;
-    u.windowMm = 120.0f;
-    u.bendMmS = 300.0f;
+    u.turnDps = 150.0f;
+    u.minMmS = 100.0f;
     u.decelMmS2 = 1000.0f;
     u.aheadMm = 600.0f;
     struct Row {
         float along, cap;
     };
-    // The first window turning 30 degrees begins at 540 mm (540 to 660).
+    // The bend turns 30 degrees in each step from 600 to 780 mm: 150 deg/s at 300 mm/s.
     const Row rows[] = {
         {0.0f, 700.0f},                      // braking from 700 needs only 200 mm
-        {400.0f, 608.3f},                    // 140 mm left: sqrt(300^2 + 2*1000*140)
-        {560.0f, 300.0f},                    // in the bend
-        {740.0f, 300.0f}, {1000.0f, 700.0f}, // out of it
+        {500.0f, 538.5f},                    // 100 mm left: sqrt(300^2 + 2*1000*100)
+        {620.0f, 300.0f},                    // in the bend
+        {770.0f, 300.0f}, {1000.0f, 700.0f}, // out of it
     };
     for (const Row &r : rows) {
         char msg[24];
@@ -67,17 +66,21 @@ static void test_the_speed_falls_to_the_bend_speed_before_a_bend_and_rises_after
         TEST_ASSERT_FLOAT_WITHIN_MESSAGE(1.0f, r.cap, lineProfileSpeedCap(p, u, r.along, 700.0f),
                                          msg);
     }
+    // A gentler turn is taken faster; the cap goes no lower than its least.
+    LineProfileUse slow = u;
+    slow.turnDps = 30.0f;
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 100.0f, lineProfileSpeedCap(p, slow, 620.0f, 700.0f));
     // Not used, or nothing recorded: the speed as asked.
     LineProfileUse off = u;
-    off.bendDeg = 0.0f;
-    TEST_ASSERT_EQUAL_FLOAT(700.0f, lineProfileSpeedCap(p, off, 560.0f, 700.0f));
-    TEST_ASSERT_EQUAL_FLOAT(700.0f, lineProfileSpeedCap(LineProfile{}, u, 560.0f, 700.0f));
+    off.turnDps = 0.0f;
+    TEST_ASSERT_EQUAL_FLOAT(700.0f, lineProfileSpeedCap(p, off, 620.0f, 700.0f));
+    TEST_ASSERT_EQUAL_FLOAT(700.0f, lineProfileSpeedCap(LineProfile{}, u, 620.0f, 700.0f));
 }
 
 int main(int, char **)
 {
     UNITY_BEGIN();
     RUN_TEST(test_the_record_is_the_heading_every_step_from_the_start);
-    RUN_TEST(test_the_speed_falls_to_the_bend_speed_before_a_bend_and_rises_after);
+    RUN_TEST(test_the_speed_falls_for_a_bend_by_its_sharpness_and_rises_after);
     return UNITY_END();
 }

@@ -4,10 +4,10 @@
 //
 //  A run that follows the line records the heading every LINE_PROFILE_STEP_MM along it, from where
 //  the line part began (the odometer and the heading then). A later run, on the same line, looks
-//  ahead in that record: where the heading turns by LineProfileUse::bendDeg or more within
-//  `windowMm`, the line bends, and the speed there is capped at `bendMmS`; before it the cap rises
-//  with the distance left to brake in. So the robot slows before a bend it would otherwise lose the
-//  line in, and runs on between them. docs/architecture/modules/line_profile.md
+//  ahead in that record: each step's turn over its length is how sharp the line is there, and the
+//  speed there is capped so the robot turns at no more than LineProfileUse::turnDps; before it the
+//  cap rises with the distance left to brake in. So the robot slows for a sharp corner, less for a
+//  gentle bend, and runs on along the straights. docs/architecture/modules/line_profile.md
 // ============================================================================
 
 #pragma once
@@ -37,14 +37,12 @@ struct LineProfileRec {
 
 // How a run uses one.
 struct LineProfileUse {
-    float bendDeg =
-        0.0f; // a turn this sharp within `windowMm` is a bend; 0 = the record is not used
-    float windowMm = 0.0f;    // ... rounded down to whole samples, at least one
-    float bendMmS = 0.0f;     // the speed in a bend
-    float decelMmS2 = 0.0f;   // braking toward it
+    float turnDps = 0.0f;     // the fastest turn the robot keeps the line through; 0 = not used
+    float minMmS = 0.0f;      // the cap goes no lower
+    float decelMmS2 = 0.0f;   // braking toward a bend
     float aheadMm = 0.0f;     // how far ahead bends are looked for
     float earlyMm = 0.0f;     // ... and taken as this much nearer: the odometer differs run to run
-    float straightMmS = 0.0f; // the speed between bends, with a record to use; 0 = the line's own
+    float straightMmS = 0.0f; // the speed elsewhere, with a record to use; 0 = the line's own
 };
 
 inline void lineProfileRecBegin(LineProfileRec &r, float distMm, float headingDeg)
@@ -75,35 +73,35 @@ inline void lineProfileRecPut(LineProfileRec &r, float distMm, float headingDeg)
 // A record to slow for bends by.
 inline bool lineProfileUsable(const LineProfile &p, const LineProfileUse &u)
 {
-    return u.bendDeg > 0.0f && p.count >= 2;
+    return u.turnDps > 0.0f && p.count >= 2;
 }
 
-// The speed allowed `alongMm` into the line: the bends ahead, each capped at `bendMmS` and reached
-// braking at `decelMmS2`. `vMaxMmS` where the record shows none, or the record is not used.
+// The speed allowed `alongMm` into the line: each step ahead held to `turnDps` over its turn, and
+// reached braking at `decelMmS2`. `vMaxMmS` where the record shows no bend, or is not used.
 inline float lineProfileSpeedCap(const LineProfile &p, const LineProfileUse &u, float alongMm,
                                  float vMaxMmS)
 {
     if (!lineProfileUsable(p, u) || alongMm < 0.0f) {
         return vMaxMmS;
     }
-    uint8_t span = static_cast<uint8_t>(u.windowMm / LINE_PROFILE_STEP_MM);
-    span = span < 1 ? 1 : span;
     float cap = vMaxMmS;
-    // From the sample at or before the robot (it may be in a bend already) to `aheadMm` on.
-    const int16_t first = static_cast<int16_t>(alongMm / LINE_PROFILE_STEP_MM);
-    for (int16_t i = first; i + span < p.count; ++i) {
+    // From the step the robot is in to `aheadMm` on.
+    for (int16_t i = static_cast<int16_t>(alongMm / LINE_PROFILE_STEP_MM); i + 1 < p.count; ++i) {
         const float at = static_cast<float>(i) * LINE_PROFILE_STEP_MM;
         if (at > alongMm + u.aheadMm) {
             break;
         }
-        const float turn = headingWrapDeg(static_cast<float>(p.heading[i + span] - p.heading[i]) *
-                                          LINE_PROFILE_DEG_PER_UNIT);
-        if (turn < u.bendDeg && turn > -u.bendDeg) {
+        float turn =
+            static_cast<float>(p.heading[i + 1] - p.heading[i]) * LINE_PROFILE_DEG_PER_UNIT;
+        turn = turn < 0.0f ? -turn : turn;
+        if (turn <= 0.0f) {
             continue;
         }
+        float v = u.turnDps * LINE_PROFILE_STEP_MM / turn; // deg/s over deg/mm
+        v = v < u.minMmS ? u.minMmS : v;
         const float from = at - u.earlyMm;
         const float left = from > alongMm ? from - alongMm : 0.0f;
-        const float v = sqrtf(u.bendMmS * u.bendMmS + 2.0f * u.decelMmS2 * left);
+        v = sqrtf(v * v + 2.0f * u.decelMmS2 * left);
         cap = v < cap ? v : cap;
     }
     return cap;

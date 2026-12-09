@@ -390,6 +390,10 @@ static void test_each_kept_run_has_its_own_gains_and_the_line_keeps_the_explores
         TEST_ASSERT_EQUAL_FLOAT(KP_TURN, p.lineControl.kpTurn);
         TEST_ASSERT_EQUAL_FLOAT(KD_TURN, p.lineControl.kdTurn);
         TEST_ASSERT_EQUAL_FLOAT(KP_DISTANCE, p.lineControl.kpDist);
+        // ... and the fast run drives it on the wheels as measured.
+        TEST_ASSERT_EQUAL_FLOAT(fast && KEPT_FAST_LINE_MEASURED_FF ? KEPT_FAST_FF_PWM_PER_MM_S
+                                                                   : FEEDFORWARD_PWM_PER_MM_S,
+                                p.lineControl.ffPwmPerMmS);
         // The line's acceleration: the fast run's own, the safe run the explore's.
         TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_LINE_ACCEL_MM_S2 : LINE_ACCEL_MM_S2,
                                 p.line.accelMmS2);
@@ -422,14 +426,14 @@ static void test_the_line_is_recorded_or_its_bends_slowed_for()
         pc.motion.distMm = 2000.0f;
         mission_detail::partBegin(ms, Part::Line, p, pc.motion);
         ms.line.refSpeedMmS = 400.0f;
-        pc.motion.distMm = 2500.0f; // 100 mm before the bend
+        pc.motion.distMm = 2560.0f; // 40 mm before the bend
         pc.motion.speedMmS = 400.0f;
         MotionTarget t;
         mission_detail::runLine(ms, p, pc, t);
         TEST_ASSERT_TRUE_MESSAGE(kept ? t.speedRefMmS < 400.0f : t.speedRefMmS >= 400.0f,
                                  kept ? "kept" : "none");
         // Only the run without one records.
-        TEST_ASSERT_EQUAL_MESSAGE(kept ? 30 : 9, ms.lineRec.profile.count, kept ? "kept" : "none");
+        TEST_ASSERT_EQUAL_MESSAGE(kept ? 30 : 10, ms.lineRec.profile.count, kept ? "kept" : "none");
     }
 }
 

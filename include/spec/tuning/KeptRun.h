@@ -229,19 +229,23 @@ constexpr float KEPT_FAST_LINE_SLOWDOWN_ERR_MM = LINE_SLOWDOWN_ERR_MM;
 // The line has four bends where the robot all but stops (16-120 mm/s, full course 2026-12-09); at
 // LINE_ACCEL_MM_S2 it then took 1.4 s to be back at speed. Not yet run at this value.
 constexpr float KEPT_FAST_LINE_ACCEL_MM_S2 = 1000.0f;
-// The bends of the line as the explore drove it (motion/LineProfile.h): a turn of BEND_DEG within
-// BEND_WINDOW_MM is a bend, and the robot is down to BEND_SPEED by EARLY_MM before it, braking at
-// the line's accel; between bends it runs at STRAIGHT. These are references: on the line the
-// robot runs about 40 % over them (the explore's feedforward). Without a saved line the fast run
-// keeps KEPT_FAST_LINE_SPEED_MM_S everywhere.
-constexpr float KEPT_FAST_LINE_BEND_DEG = 25.0f;
-constexpr float KEPT_FAST_LINE_BEND_WINDOW_MM = 120.0f;
-constexpr float KEPT_FAST_LINE_BEND_SPEED_MM_S = 300.0f;
+// The line on the wheels as measured, as the maze moves: with the explore's feedforward the robot
+// ran about 40 % over its reference there (2026-12-09), so a braking plan in references came late.
+constexpr bool KEPT_FAST_LINE_MEASURED_FF = true;
+// The bends of the line as the explore or the safe run drove it (motion/LineProfile.h): the speed
+// is held to a turn of TURN_DPS in each 60 mm step, no lower than BEND_MIN, and the robot is down
+// to it by EARLY_MM before the step, braking at BEND_DECEL; elsewhere it runs at STRAIGHT. The
+// fast runs at full line speed (2026-12-09) kept the line through a 22 degree step at 480 mm/s and
+// lost it in a 26 degree kink at 650: about 170 deg/s. Without a saved line the fast run keeps
+// KEPT_FAST_LINE_SPEED_MM_S everywhere.
+constexpr float KEPT_FAST_LINE_TURN_DPS = 170.0f;
+constexpr float KEPT_FAST_LINE_BEND_MIN_MM_S = 200.0f;
+constexpr float KEPT_FAST_LINE_BEND_DECEL_MM_S2 = 800.0f;
 constexpr float KEPT_FAST_LINE_BEND_AHEAD_MM = 600.0f;
 constexpr float KEPT_FAST_LINE_BEND_EARLY_MM = 60.0f;
-constexpr float KEPT_FAST_LINE_STRAIGHT_MM_S = 500.0f;
+constexpr float KEPT_FAST_LINE_STRAIGHT_MM_S = 650.0f;
 // From the line's end onto Section B's entry tile, against ENTRY_SPEED_MM_S (130): the robot crept
 // the last 200 mm for 1.3 s (full course, 2026-12-09). Marker B's frames are still several 10 ms
-// samples long at this speed, and a stop from it takes 31 mm at the fast run's braking. Not yet
-// run.
-constexpr float KEPT_FAST_ENTRY_SPEED_MM_S = 250.0f;
+// samples long at this speed, and a stop from it takes 31 mm at the fast run's braking. 250 ran
+// well with the explore's feedforward; 330 with the measured one is about the same real speed.
+constexpr float KEPT_FAST_ENTRY_SPEED_MM_S = 330.0f;

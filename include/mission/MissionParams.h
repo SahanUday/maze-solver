@@ -181,6 +181,11 @@ inline void keptParamsSet(MissionParams &p, bool fast)
         p.control.ffPwmPerMmS = KEPT_FAST_FF_PWM_PER_MM_S;
         p.control.ffPwmFriction = KEPT_FAST_FF_FRICTION_DUTY;
         p.control.ffScaleR = KEPT_FAST_FF_RIGHT_SCALE;
+        if (KEPT_FAST_LINE_MEASURED_FF) { // the line's speeds then are the robot's own
+            p.lineControl.ffPwmPerMmS = KEPT_FAST_FF_PWM_PER_MM_S;
+            p.lineControl.ffPwmFriction = KEPT_FAST_FF_FRICTION_DUTY;
+            p.lineControl.ffScaleR = KEPT_FAST_FF_RIGHT_SCALE;
+        }
         p.control.ffPwmPerDpsRolling = KEPT_FAST_FF_PWM_PER_DPS_ROLLING;
         p.approachSpeedMmS = KEPT_FAST_APPROACH_SPEED_MM_S;
         p.arcIntoFinish = KEPT_FAST_ARC_INTO_FINISH;
@@ -192,10 +197,9 @@ inline void keptParamsSet(MissionParams &p, bool fast)
         p.line.slowdownPct = KEPT_FAST_LINE_SLOWDOWN_PCT;
         p.line.slowdownErrMm = KEPT_FAST_LINE_SLOWDOWN_ERR_MM;
         p.line.accelMmS2 = KEPT_FAST_LINE_ACCEL_MM_S2;
-        p.lineUse.bendDeg = KEPT_FAST_LINE_BEND_DEG;
-        p.lineUse.windowMm = KEPT_FAST_LINE_BEND_WINDOW_MM;
-        p.lineUse.bendMmS = KEPT_FAST_LINE_BEND_SPEED_MM_S;
-        p.lineUse.decelMmS2 = KEPT_FAST_LINE_ACCEL_MM_S2;
+        p.lineUse.turnDps = KEPT_FAST_LINE_TURN_DPS;
+        p.lineUse.minMmS = KEPT_FAST_LINE_BEND_MIN_MM_S;
+        p.lineUse.decelMmS2 = KEPT_FAST_LINE_BEND_DECEL_MM_S2;
         p.lineUse.aheadMm = KEPT_FAST_LINE_BEND_AHEAD_MM;
         p.lineUse.earlyMm = KEPT_FAST_LINE_BEND_EARLY_MM;
         p.lineUse.straightMmS = KEPT_FAST_LINE_STRAIGHT_MM_S;
