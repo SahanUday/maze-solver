@@ -33,6 +33,7 @@ struct LineProfileRec {
     bool on = false;
     float startMm = 0.0f;
     float startHeadingDeg = 0.0f;
+    uint8_t keptCount = 0; // samples in the record this one is made over; 0 = none
     LineProfile profile;
 };
 
@@ -79,6 +80,7 @@ inline void lineProfileRecBegin(LineProfileRec &r, float distMm, float headingDe
     r.on = true;
     r.startMm = distMm;
     r.startHeadingDeg = headingDeg;
+    r.keptCount = r.profile.count;
     r.profile.count = 0;
 }
 
@@ -101,6 +103,15 @@ inline void lineProfileRecPut(LineProfileRec &r, float distMm, float headingDeg)
         p.heading[p.count] = static_cast<int8_t>(lroundf(clampSymmetric(rel, 127.0f)));
         ++p.count;
     }
+}
+
+constexpr uint8_t LINE_PROFILE_SLACK = 2; // samples two runs of one line may differ by
+
+// Whether a record may take the place of the one it was made over: not one much longer, the run
+// having wandered or lost the line. Losing it to search in place adds no length.
+inline bool lineProfileReplaces(const LineProfileRec &r)
+{
+    return r.keptCount == 0 || r.profile.count <= r.keptCount + LINE_PROFILE_SLACK;
 }
 
 // A record to slow for bends by.

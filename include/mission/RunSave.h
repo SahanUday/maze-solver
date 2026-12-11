@@ -125,7 +125,8 @@ inline void runSaveTick(RunSave &rs, MissionManager &ms)
             ms.exploreB.edits > 0 &&
             keptRunDrivable(ms.exploreB.map, static_cast<StoreMapB::Index>(ms.sectionB.finish));
         // The line as the safe run drove it, at the explore's settings: the fast run's bends.
-        rs.dueLine = ms.lineRec.on && ms.lineRec.profile.count >= 2;
+        rs.dueLine =
+            ms.lineRec.on && ms.lineRec.profile.count >= 2 && lineProfileReplaces(ms.lineRec);
         rs.due = rs.dueA || rs.dueB || rs.dueLine;
     }
     if (!rs.armed) {

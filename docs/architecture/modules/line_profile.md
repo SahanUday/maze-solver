@@ -15,7 +15,8 @@ the maps ([storage](storage.md)). Tests in `test/unit/test_line_profile/`, `test
 - `LineProfileRec` - `lineProfileRecBegin(rec, distMm, headingDeg)` at the line part's start,
   `lineProfileRecPut(rec, distMm, headingDeg)` every tick: a sample for each step passed.
 - The explore run and the safe run record the line as they drive it (at the explore's settings) and
-  save it at the end ([storage](storage.md)): the explore at its first finish, the safe run when it ends.
+  save it at the end ([storage](storage.md)): the explore at its first finish, the safe run when it ends,
+  unless its record is much longer than the one kept (`lineProfileReplaces`).
   The safe and the fast run read it with the kept maps (`keptRunRead`). The boot prints it (`line: ...`).
 - Distances along it are from where the line part began: where the array first had the line past
   Section A's gap. The odometer from marker A to there varies run to run with Section A's corners; from

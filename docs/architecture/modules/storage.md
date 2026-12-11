@@ -78,7 +78,8 @@ between the start tile and the marker's tile
 **The line** ([line_profile](line_profile.md)) is saved with map B at the first finish of an explore
 run, and when a safe run ends (its corrections' save, even with no map to correct), if the run recorded
 one; the safe and the fast run read it with the maps, and a missing one only leaves the fast run without
-it. Saving it beside map B is not tied to the maps' pairing: a line kept from another course is replaced
+it. The safe run keeps the record it read where its own is more than `LINE_PROFILE_SLACK` samples longer
+(`lineProfileReplaces`): it wandered, or lost the line. Saving it beside map B is not tied to the maps' pairing: a line kept from another course is replaced
 by the next explore or safe run.
 
 **The safe run's corrections** ([kept_run](kept_run.md)). When a run set to write back (`runSaveWriteBack`) is
