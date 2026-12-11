@@ -103,6 +103,10 @@ a farther wall, would otherwise pass a bound on each step and carry the arc a ti
 robot on 2026-12-08.
 `stepCellCanBrakeToArc` says whether a corner found late can still be rolled into.
 
+The arc begins `entryLateMm` past the circle's tangent point. One that follows an arc with no full tile between
+(`afterArc`) uses `chainSpeedMmS` and `chainEntryLateMm` where those are slower. A move from rest whose arc is in
+the next tile, no longer than `restLegCapMm`, is held to `restLegSpeedMmS`, or the arc's speed if that is lower.
+
 ### Reversing
 
 The length is what the last move really drove (`originMm` to here) divided by the tiles still to go
