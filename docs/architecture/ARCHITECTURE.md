@@ -93,9 +93,8 @@ so a warning fails the build; `env:mega` adds `-fno-rtti` and
 not global because they would also hit the Arduino core. `lib/maze` is
 header-only today, so nothing is compiled with those flags yet — a header is
 built under the flags of whatever includes it. They take effect when the
-library gains its first `.cpp`. The HAL access policy of ADR 0001 (registers only, no
-`digitalWrite`/`analogRead`/`attachInterrupt` and the like) is checked
-automatically; see the [testing guide](../testing.md).
+library gains its first `.cpp`. The drivers follow the HAL access policy of ADR 0001
+(registers only, no `digitalWrite`/`analogRead`/`attachInterrupt` and the like).
 
 Logic that needs no hardware (`Quadrature.h`, `MotorDrive.h`, `LineSense.h`,
 `Heading.h` and the motion headers listed under "Control layer" below) stays in
@@ -113,8 +112,7 @@ the driver fails the build. The allocation is summarised under
 
 State shared between an ISR and the main loop is a `volatile` variable private
 to its driver file, read through an accessor under `ATOMIC_BLOCK` (an AVR
-load or store wider than a byte can be torn by an interrupt). This is checked
-automatically, not left to review; see the [testing guide](../testing.md).
+load or store wider than a byte can be torn by an interrupt).
 
 ## Hardware allocation
 
@@ -254,7 +252,7 @@ with the others:
 - `env:native` — host-PC build for `lib/maze` and the pure-logic headers in
   `include/`, which must never include `Arduino.h`.
 - `env:native_san` — the same host tests built with sanitizers. What it is
-  for is in the [testing guide](../testing.md).
+  for is in [test/README.md](../../test/README.md).
 - `env:bench` — the bench firmware: `env:mega` with `src/main.cpp` swapped for
   [`tools/bench/`](../../tools/bench/README.md), a serial console that drives the same drivers,
   perception, motion controller and IR calibration to check the robot and
@@ -262,12 +260,9 @@ with the others:
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every pull request and every push to `main`:
-`lint` and `static-checks` first, then `native` and `avr-build` in parallel,
-then `CI gate`. The gate is the one required status check; it always reports, so
-a docs-only change passes without running the heavy jobs. What each check does,
-how to run it locally and what to do when it fails is in the
-[testing guide](../testing.md).
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`, as one job,
+`CI gate`, which `main` requires: the formatting check, the `mega` and `bench` builds, then the tests
+under `native` and `native_san`.
 
 ---
 

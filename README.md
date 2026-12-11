@@ -98,9 +98,8 @@ pin map; its README lists the signals that differ.
 
 ## Checks
 
-In the GitHub repository, pre-commit runs on every commit and CI builds and tests every pull request.
-[docs/testing.md](docs/testing.md) describes each check. The tooling itself (`scripts/`, `.github/`,
-pre-commit) is not part of the submission zip.
+In the GitHub repository, CI checks the formatting, builds both firmwares and runs the unit tests on every
+pull request. How the tests are written: [test/README.md](test/README.md).
 
 ## Team
 

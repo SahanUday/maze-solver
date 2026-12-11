@@ -3,6 +3,3 @@
 .github                 export-ignore
 .gitattributes          export-ignore
 .pre-commit-config.yaml export-ignore
-requirements-ci.txt     export-ignore
-requirements-dev.txt    export-ignore
-scripts                 export-ignore

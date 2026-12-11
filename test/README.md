@@ -1,7 +1,7 @@
 # Tests
 
-Host tests: they run on your PC, with no robot. The robot itself is checked by hand (see
-[docs/testing.md](../docs/testing.md), which has the full guide).
+Host tests: they run on your PC, with no robot. The robot itself is checked by hand, with the serial
+log saved (`pio device monitor --filter log2file`).
 
 ## Layout
 
@@ -23,14 +23,8 @@ pio test -e native -f "unit/test_maze"      # one suite
 pio test -e native_san                      # same tests under ASan + UBSan
 ```
 
-Run both environments before pushing. The scripts' own tests: `python -m unittest discover -s scripts/tests`.
-
-## In CI
-
-| When | What runs |
-|---|---|
-| Every PR, and every merge to `main` | `native` and `native_san`, plus lint, the AVR build and the project's checks. `CI gate` must pass to merge. |
-| Docs-only PRs | The heavy jobs are skipped. |
+Run both environments before pushing. CI (`.github/workflows/ci.yml`) runs both on every pull request,
+after the formatting check and the firmware builds; its `CI gate` must pass to merge.
 
 ## What a test is for
 

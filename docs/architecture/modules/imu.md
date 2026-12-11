@@ -73,8 +73,7 @@ error.
 
 - SDA stays pin 20 and SCL stays pin 21: `static_assert`s against
   `PinMap.h` fail the build otherwise. They exist because the pull-up clear
-  writes `PORTD` directly, which is also what `check-pin-map.py`'s `registers`
-  rule looks for.
+  writes `PORTD` directly.
 - `IMU_GYRO_AXIS_YAW` must index `ImuRaw::gyro`, and the 14-byte burst must fit
   `Wire`'s `BUFFER_LENGTH` (32). Both are `static_assert`ed.
 - `CPU_HZ` must equal `F_CPU`, since `_delay_ms()` is computed from the macro.
@@ -84,9 +83,8 @@ error.
   at init, in sequence, on disjoint bits, and no ISR writes `DDRD` or `PORTD`
   (the encoder ISR only reads `PIND`) - safe, but safe by that argument rather
   than by construction.
-- `Wire.h` owns the TWI peripheral. `check-pin-map.py` detects `twi` ownership
-  from `TWCR`/`TWSR`, which are inside the library and not in `src/`, so a
-  future register-level TWI driver would **not** be flagged as colliding.
+- `Wire.h` owns the TWI peripheral: a register-level TWI driver would collide
+  with it.
 - Blocking and busy-waiting: not for use inside an ISR.
 - The board must be mounted flat and rigid, parallel to the floor, for Z to be
   yaw and for gravity to sit on accel Z.
@@ -97,8 +95,7 @@ Compiles under `-Wall -Wextra -Werror -fno-rtti -Wstack-usage=128`. Both
 `static_assert`s were checked by deliberately breaking them (SDA moved to pin
 22, `IMU_GYRO_AXIS_YAW` set to 3) and both failed the build. Adding this module
 and `Wire.h` took the firmware from 248 to 506 bytes of SRAM (3.1% of
-the 8 KB SRAM) and 3714 to 8954 bytes of flash; `check-ram-budget.sh` and
-`check-flash-budget.sh` pass.
+the 8 KB SRAM) and 3714 to 8954 bytes of flash.
 
 **Measured on the robot (2026-10-13).** The sensor answers at `0x68`, `imuInit()`
 succeeds, and `imuRead()` returned a burst on every tick (accel Z about 1 g with

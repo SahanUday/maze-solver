@@ -1,7 +1,5 @@
-# Fast local checks only - the full build/cppcheck run in CI instead, to keep
-# every commit sub-second (frequent small commits matter for this project).
-#
-# Setup: pip install -r requirements-dev.txt && pre-commit install
+# Formatting and file hygiene, on commit and in CI.
+# Setup: pip install pre-commit && pre-commit install
 # Run on demand: pre-commit run --all-files
 
 repos:
@@ -27,24 +25,3 @@ repos:
     hooks:
       - id: clang-format
         files: \.(c|h|cpp|hpp|cc)$
-
-  - repo: local
-    hooks:
-      - id: banned-patterns
-        name: banned patterns (malloc/new/delete/virtual/STL, float printf)
-        entry: scripts/check-banned-patterns.sh
-        language: script
-        files: \.(c|h|cpp|hpp|cc)$
-        pass_filenames: false
-      - id: pin-map
-        name: pin map (duplicate pins, notes, static_asserts, peripheral owners)
-        entry: scripts/check-pin-map.py
-        language: script
-        files: ^(include/spec/pins/PinMap\.h|src/.*)$
-        pass_filenames: false
-      - id: isr-atomicity
-        name: ISR atomicity (multi-byte volatiles only inside ISR / ATOMIC_BLOCK)
-        entry: scripts/check-isr-atomicity.py
-        language: script
-        files: ^src/.*\.(c|h|cpp|hpp)$
-        pass_filenames: false

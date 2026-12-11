@@ -37,8 +37,7 @@ travel at 1 m/s.
   `static_assert`s against `PinMap.h` fail the build otherwise.
 - The module owns the ADC registers. A boot-time `analogRead()` of an A8-A15 pin in
   `main.cpp` would be fine, since every conversion re-selects its channel group; a
-  second register-level ADC driver must declare
-  `// pin-check: shared adc - <reason>` in both modules.
+  second register-level ADC driver would have to share it.
 - Counts are ratiometric to AVcc: power the module from the Mega's 5 V rail.
 - A0-A7 are not usable as GPIO while `DIDR0` is set.
 
