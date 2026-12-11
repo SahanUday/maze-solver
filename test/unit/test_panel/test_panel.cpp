@@ -31,7 +31,7 @@ static void test_decode_all_sixteen_settings()
                                   msg);
     }
 
-    // The blink code and what is built: the three runs are; calibration (#67) is not, and shows as
+    // The blink code and what is built: the three runs are; calibration is not, and shows as
     // refused.
     static const struct {
         PanelMode mode;
