@@ -1,10 +1,7 @@
 // ============================================================================
-//  sense/LineView.h  --  one sweep of the IR array to where the line is. No hardware, no Arduino.h
-//  - testable under env:native.
-//
-//  The maze floor is black, so "all black" is the normal state; on bridge tiles the line is the
-//  black part.
-//  docs/architecture/modules/line_view.md
+// sense/LineView.h  --  one IR sweep to where the line is. No hardware, no Arduino.h. The maze
+// floor is black; on bridge tiles the line is the black part.
+// docs/architecture/modules/line_view.md
 // ============================================================================
 
 #pragma once
@@ -18,14 +15,11 @@ struct LineView {
     bool allBlack = false; // every usable channel black: bare floor, or the array lifted
     bool allWhite = false; // no usable channel black: off the line, or a white tile
     bool onLine = false;   // some black, some white
-    // Centroid of the black channels, mm from the array centre, positive to the LEFT (CCW, like
-    // heading). Meaningless when allWhite.
+    // Centroid of the black channels, mm from the centre, positive LEFT (CCW). Unset if allWhite.
     float errMm = 0.0f;
 };
 
-// `usable` = bit per channel the calibration accepted; `mask` = bit per black channel.
-// `d1OnRight`: channel 0 is the robot's right end (IR_D1_ON_RIGHT); the error is positive to the
-// left either way.
+// `usable`, `mask`: bit per channel. `d1OnRight`: channel 0 is the right end.
 inline LineView lineView(const uint8_t (&norm)[IR_CHANNEL_COUNT], uint8_t mask, uint8_t usable,
                          float pitchMm, bool d1OnRight = false)
 {
@@ -42,7 +36,6 @@ inline LineView lineView(const uint8_t (&norm)[IR_CHANNEL_COUNT], uint8_t mask, 
         if ((black & (1u << ch)) == 0) {
             continue;
         }
-        // Channel 0 (D1) is the leftmost end, or the rightmost when `d1OnRight`.
         const float fromLeft =
             static_cast<float>(IR_CHANNEL_COUNT - 1) * 0.5f - static_cast<float>(ch);
         const float pos = (d1OnRight ? -fromLeft : fromLeft) * pitchMm;

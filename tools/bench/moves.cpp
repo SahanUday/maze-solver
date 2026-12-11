@@ -1,6 +1,6 @@
 // ============================================================================
-//  tools/bench/moves.cpp  --  `s`, `sf` and `t`: closed-loop straights and turns with the mission's
-//  own controller, and the gains they use (`use`, `g`).
+// tools/bench/moves.cpp  --  `s`, `sf`, `t`: straights and turns with the mission's controller,
+// and its gains (`use`, `g`).
 // ============================================================================
 
 #include <string.h>
@@ -58,7 +58,7 @@ void moveEnd(const __FlashStringHelper *why)
     printCsv(static_cast<int32_t>(ms));
     printCsvF(travelled, 1);
     printCsvF(turned, 2);
-    // A straight's error is in mm along the move; a turn's in deg against the target heading.
+    // A straight's error is in mm; a turn's in deg.
     printCsvF(straight ? g_moveArg - travelled
                        : headingWrapDeg(g_turn.targetHeadingDeg - g_per.motion.headingDeg),
               2);
@@ -184,7 +184,7 @@ void printGains()
     Serial.println(c.kiDist, 2);
 }
 
-// `g kpT kdT kiH [kpD kiD]`: set the gains of the set in use, until reset. No numbers: print them.
+// `g kpT kdT kiH [kpD kiD]`: set gains until reset; no numbers prints them.
 void cmdGains(const char *a1, const char *a2, const char *a3, const char *a4, const char *a5)
 {
     if (a1 == nullptr) {

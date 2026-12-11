@@ -1,17 +1,13 @@
 // ============================================================================
-//  core/RobotState.h  --  boundary between drivers and algorithms.
-//
-//  Drivers write this struct once per tick. Algorithm code only reads it -
-//  never a pin, analogRead(), digitalWrite(), or millis() directly.
+// core/RobotState.h  --  the boundary between drivers and algorithms: drivers write it once per
+// tick, algorithm code only reads it.
 // ============================================================================
 
 #pragma once
 
 #include <stdint.h>
 
-// One burst read of the MPU-6050's data registers, in the sensor's own axes and
-// its own counts. Which axis is "forward" and which sign is nose-up depend on
-// how the board is bolted down; the driver does not interpret either.
+// One MPU-6050 burst read, in the sensor's own axes and counts.
 struct ImuRaw {
     int16_t accel[3] = {0, 0, 0}; // X, Y, Z
     int16_t temp = 0;             // chip temperature, for bias-drift diagnostics
@@ -30,28 +26,20 @@ struct RobotState {
     float headingDeg = 0.0f; // fused/integrated yaw, 0 = start heading
     float yawRateDps = 0.0f; // bias-corrected yaw rate, deg/s, + = CCW; the rate headingDeg used
 
-    // ---- Inertial sensing (from the IMU driver) -----------------------
-    // A straight mirror of the MPU-6050's 0x3B..0x48 block, raw counts, no
-    // angles (see decisions/0008). Scales: ACCEL_COUNTS_PER_G per g,
-    // GYRO_COUNTS_PER_DPS per deg/s.
+    // The MPU-6050's 0x3B..0x48 block, raw (decisions/0008).
     ImuRaw imu;
 
-    // ---- Wall sensing (from the ultrasonic driver) --------------------
-    // Meaningful only when the matching usValid bit is set.
-    // Includes each sensor's mounting offset.
+    // Meaningful only when the usValid bit is set. Mounting offsets included.
     uint16_t distFrontMm = 0;
     uint16_t distLeftMm = 0;
     uint16_t distRightMm = 0;
 
-    // Bit 0 front, 1 left, 2 right.
-    // Clear means no echo heard, not an empty corridor.
+    // Bit 0 front, 1 left, 2 right. Clear = no echo, not an empty corridor.
     uint8_t usValid = 0;
     static constexpr uint8_t kUsFront = 1u << 0;
     static constexpr uint8_t kUsLeft = 1u << 1;
     static constexpr uint8_t kUsRight = 1u << 2;
 
-    // ---- Floor sensing (from the IR array driver) ---------------------
-    // Raw 10-bit ADC counts, index 0 = A0 = D1. Lower = more reflected light (white);
-    // ~1020 = nothing in range (black, too far, or emitters off).
+    // Raw ADC counts, index 0 = D1. Lower = white; ~1020 = nothing in range.
     uint16_t irRaw[8] = {0, 0, 0, 0, 0, 0, 0, 0};
 };

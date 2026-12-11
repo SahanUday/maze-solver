@@ -1,7 +1,3 @@
-// ============================================================================
-//  test_panel.cpp  --  the operator panel's DIP decode, LED patterns and start rules.
-// ============================================================================
-
 #include <stdio.h>
 #include <unity.h>
 

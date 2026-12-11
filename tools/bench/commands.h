@@ -1,6 +1,5 @@
 // ============================================================================
-//  tools/bench/commands.h  --  the entry points of each part, for the console (console.cpp) and the
-//  tick (main.cpp).
+// tools/bench/commands.h  --  each part's entry points, for the console and the tick.
 // ============================================================================
 
 #pragma once

@@ -1,7 +1,3 @@
-// ============================================================================
-//  test_motion_profile.cpp  --  profileStep() tests. No hardware needed.
-// ============================================================================
-
 #include <initializer_list>
 #include <unity.h>
 

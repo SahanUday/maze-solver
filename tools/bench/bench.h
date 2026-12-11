@@ -1,6 +1,5 @@
 // ============================================================================
-//  tools/bench/bench.h  --  what every part of the bench firmware shares: the safety limits, the
-//  state the commands work on, and small helpers. README.md lists the files.
+// tools/bench/bench.h  --  safety limits, shared state and helpers. Files: README.md.
 // ============================================================================
 
 #pragma once
@@ -18,8 +17,7 @@ namespace bench
 {
 
 // ---- Safety limits ---------------------------------------------------------
-// Any wheel, any move: the mission's own, so the fast run's speeds can be tried (600 starved the
-// steering of a 650 mm/s approach, 2026-12-09).
+// Any wheel, any move: the mission's own, so the fast run's speeds can be tried.
 constexpr int16_t DUTY_CAP = static_cast<int16_t>(MOTOR_PWM_TOP);
 constexpr uint16_t OPEN_MAX_MS = 3000;      // an open-loop run
 constexpr uint16_t MOVE_MAX_MS = 20000;     // a closed-loop move: 2100 mm at ~110 mm/s
@@ -28,8 +26,7 @@ constexpr float SPEED_CAP_MM_S = 600.0f;    // `s` speed
 constexpr float TURN_CAP_DEG = 360.0f;      // `t` angle
 constexpr uint16_t FRONT_CUT_MM = 130;      // front reading (axle to wall) at or below: stop
 constexpr float FRONT_CUT_MIN_MM_S = 20.0f; // ...while driving forward at least this fast
-// The front sensor hears nothing below ~114 mm from the axle (tuning/WallFollow.h), so the cut-off
-// needs a reading above that to act on.
+// The front sensor hears nothing below ~114 mm from the axle.
 static_assert(FRONT_CUT_MM > 114, "the front cut-off sits inside the front sensor's dead zone");
 constexpr int16_t PUSH_DUTY = 250;      // open loop: pushing at least this hard...
 constexpr uint16_t PUSH_STILL_MS = 600; // ...with neither encoder moving this long: stop

@@ -15,7 +15,7 @@ constexpr uint8_t PANEL_DIP_COUNT = 4;
 
 enum class PanelMode : uint8_t { Explore, SpeedSafe, SpeedFast, Calibrate, Refused };
 
-// The mode a setting asks for; all off is explore. Bits above the fourth are ignored.
+// All off is explore; bits above the fourth are ignored.
 constexpr PanelMode panelDecode(uint8_t dip)
 {
     dip &= static_cast<uint8_t>((1u << PANEL_DIP_COUNT) - 1u);
@@ -31,9 +31,8 @@ constexpr PanelMode panelDecode(uint8_t dip)
     return (dip & PANEL_DIP_FAST) != 0 ? PanelMode::SpeedFast : PanelMode::SpeedSafe;
 }
 
-// Is the mode built? One that is not shows as refused: the mission has no calibration mode, the
-// bench firmware calibrates (tools/bench/). The two speed runs are built, but need the maps the
-// exploring kept: without them the caller passes `Refused` (RunLoop.h).
+// Calibration is not built (the bench firmware calibrates), so it shows as refused. A speed run
+// without maps is passed as Refused (RunLoop.h).
 constexpr bool panelModeBuilt(PanelMode mode)
 {
     switch (mode) {
@@ -48,7 +47,6 @@ constexpr bool panelModeBuilt(PanelMode mode)
     return false;
 }
 
-// Blinks that show the mode while waiting: 1 explore, 2 safe, 3 fast, 4 calibrate; 0 refused.
 constexpr uint8_t panelModeCode(PanelMode mode)
 {
     return mode == PanelMode::Refused ? 0 : static_cast<uint8_t>(static_cast<uint8_t>(mode) + 1);

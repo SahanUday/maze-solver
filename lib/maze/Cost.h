@@ -1,7 +1,7 @@
 // ============================================================================
-//  Cost.h  --  what a route costs: a straight of k tiles, a pivot turn, in ticks of time. Two small
-//  tables, so the search is integer-only. The constants are in spec/tuning/RoutePlan.h. No
-//  hardware, no Arduino.h - testable under env:native. docs/architecture/modules/maze.md
+// Cost.h  --  what a route costs, in ticks of time: straights of k tiles and pivot turns, as two
+// tables so the search is integer-only. Constants: spec/tuning/RoutePlan.h.
+// docs/architecture/modules/maze.md
 // ============================================================================
 
 #pragma once
@@ -41,7 +41,7 @@ constexpr uint16_t ticks(float ms)
 
 } // namespace detail
 
-// Time in ticks: d/v + v/a for a straight long enough to reach `speed`, else 2 sqrt(d/a).
+// d/v + v/a if the straight reaches `speed`, else 2 sqrt(d/a).
 constexpr CostModel timeCost(float pitchMm, float speed, float accel, uint16_t turn90Ms,
                              uint16_t turn180Ms)
 {
@@ -57,13 +57,11 @@ constexpr CostModel timeCost(float pitchMm, float speed, float accel, uint16_t t
     return m;
 }
 
-// What the firmware plans by.
 inline constexpr CostModel kRouteCost = timeCost(TILE_PITCH_MM, ROUTE_SPEED_MM_S, ROUTE_ACCEL_MM_S2,
                                                  ROUTE_TURN_90_MS, ROUTE_TURN_180_MS);
 
-// A search needs every straight to cost something and more the longer it is, a run to cost no more
-// than its parts (a route splits into maximal runs), and a half turn no more than two quarter
-// turns.
+// The search needs: every straight costs something, longer costs more, a run no more than its
+// parts, a half turn no more than two quarters.
 constexpr bool valid(const CostModel &m)
 {
     for (uint8_t k = 1; k <= kMaxRun; ++k) {

@@ -105,6 +105,6 @@ neither is built. The gyro scale reproduces closed hand laps to 1.001 to 1.002
 (+-0.002). Tables:
 [docs/calibration/gyro-and-accelerometer-compact-chassis.md](../../calibration/gyro-and-accelerometer-compact-chassis.md).
 
-Still to check: how much heading is actually lost over `RUN_LIMIT_MS` with the motors
+Still to check: how much heading is actually lost over an 8 minute trial with the motors
 running (these were all bench runs), and the per-tick cost of the float arithmetic on the
 Mega.

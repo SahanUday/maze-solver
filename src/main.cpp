@@ -1,11 +1,7 @@
 // ============================================================================
-//  main.cpp  --  fixed-period control loop scheduler.
-//  Ticks at CONTROL_LOOP_PERIOD_MS: readSensors() then runAlgorithm().
-//  Hardware is reached only through src/hal/* drivers and the glue in src/app/ - see
-//  RobotState.h. The algorithm is the course run (include/mission/RunLoop.h), set by the panel:
-//  explore, which goes as far as the line calibration and the course let it, or a safe or fast run
-//  on the maps it kept. The maps are saved to EEPROM as the run makes them due (RunSave.h), with
-//  the robot standing still.
+// main.cpp  --  the control loop: readSensors() then runAlgorithm() every
+// CONTROL_LOOP_PERIOD_MS. Hardware only through src/hal/ and src/app/; the run logic is
+// include/mission/RunLoop.h.
 // ============================================================================
 
 #include <Arduino.h>
@@ -36,7 +32,7 @@ static uint8_t g_dip = 0;      // the DIP bank, read while the run waits for its
 static PanelStart g_start;
 static RunTrace g_trace; // the record of the run, kept in the EEPROM
 
-// A save waits for the chip with the control loop stopped; this keeps the LEDs showing it.
+// Keeps the LEDs going while a save waits.
 static void saveIdle(void *)
 {
     PanelView view;
@@ -54,8 +50,7 @@ void setup()
     const bool imuPresent = headingEstimatorInit();
     ultrasonicInit();
 
-    // The IR calibration is kept in EEPROM (line_cal_store.h). Without one that looks real the run
-    // reads walls only: it explores every reachable tile and stops, and cannot see the marker.
+    // Without a calibration that looks real the run reads walls only.
     LineCalibration cal;
     bool migrated = false;
     g_haveCal = lineCalLoad(cal, &migrated) && lineCalibrationLooksReal(cal);
@@ -65,8 +60,7 @@ void setup()
     runLoopInit(g_run, imuPresent, g_haveCal ? &cal : nullptr,
                 PartRange{RUN_PART_FIRST, RUN_PART_LAST});
 
-    // The maps kept from an earlier run: the exploring run saves its own, the safe and the fast run
-    // drive them (runLoopSelect).
+    // The maps kept from an earlier run.
     EepromPort eeprom = eepromAvrPort();
     eeprom.idle = saveIdle;
     const StoreStatus stored = storeCheck(eeprom);
@@ -97,7 +91,6 @@ void setup()
     Serial.println(F("maze-solver: fixed-period loop starting"));
 }
 
-// Drivers populate g_state from hardware.
 static void readSensors(RobotState &state)
 {
     encodersRead(state.encoderCountL, state.encoderCountR);
@@ -110,8 +103,7 @@ static void readSensors(RobotState &state)
     state.usValid = ultrasonicValidMask();
 }
 
-// Writes the maps that are due. The robot stands still, and its motors were cut with this tick's
-// command (runAlgorithm): a duty left on the pins would keep driving through the wait.
+// The motors were cut with this tick's command: a duty left on would drive through the wait.
 static void saveMaps()
 {
     telemetrySaveBegin();
@@ -120,15 +112,13 @@ static void saveMaps()
     telemetrySaveEnd(g_run, millis() - beganMs);
 }
 
-// The run: perception, mission, then the motors.
 static void runAlgorithm(const RobotState &state)
 {
-    // The operator's start: the DIP bank is read only while waiting for it.
+    // The DIP bank is read only while waiting to start.
     if (g_run.mission.stage == RunStage::WaitStart && !g_start.counting) {
         g_dip = operatorIoDip();
     }
-    // The setting while waiting: a speed run takes the kept maps into the mission, and is refused
-    // if there are none (run_loop.md).
+    // A speed run takes the kept maps, and is refused without them.
     const PanelMode set = panelDecode(g_dip);
     runLoopSelect(g_run, set);
     const PanelMode mode = runLoopPanelMode(g_run, set);
@@ -136,13 +126,11 @@ static void runAlgorithm(const RobotState &state)
 
     float headingFixDeg = 0.0f;
     DriveCommand cmd = runLoopTick(g_run, state, g_start.go, headingFixDeg);
-    // A save that is due waits for the chip: the robot stands still, motors off, for it.
     const bool saving = runLoopSaveDue(g_run);
     if (saving) {
         cmd = DriveCommand{};
     }
 
-    // The corridor's measured direction, handed back to the gyro (StepCell.h).
     if (headingFixDeg != 0.0f) {
         headingEstimatorApplyFix(headingFixDeg);
     }

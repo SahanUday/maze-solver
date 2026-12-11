@@ -1,11 +1,7 @@
 // ============================================================================
-//  motion/Heading.h  --  gyro bias estimate and yaw integration. No hardware, no
-//  Arduino.h - testable under env:native.
-//
-//  The gyro measures a rate, not an angle, so heading is the integral of that
-//  rate and any uncorrected bias accumulates without bound. Bias removal is
-//  therefore not optional: see decisions/0008-mpu6050-heading-and-tilt.md.
-//  docs/architecture/modules/heading.md
+// motion/Heading.h  --  gyro bias and yaw integration. No hardware, no Arduino.h. The heading
+// integrates a rate, so uncorrected bias accumulates (decisions/0008).
+// docs/architecture/modules/heading.md
 // ============================================================================
 
 #pragma once
@@ -17,11 +13,8 @@
 #include "spec/measurements/Robot.h"
 #include "spec/tuning/Imu.h"
 
-// A gyro reads slightly non-zero while still. Averaging that offset is the heart
-// of this struct; `counts` is in raw gyro counts, like the samples it came from.
-// It also tracks how much the samples scatter (`spread`, their standard
-// deviation in counts): a robot that was being moved during the capture scatters
-// far more than a still one, and its mean is a wrong zero.
+// The still gyro's offset, in raw counts. `spread` (standard deviation) shows a robot that was
+// moved during the capture.
 struct GyroBias {
     uint16_t samples = 0;
     float mean = 0.0f;   // running mean and sum of squared deviations (Welford),
@@ -35,7 +28,6 @@ struct Heading {
     float deg = 0.0f; // 0 = the heading held when the bias was finished
 };
 
-// Start a calibration: nothing sampled yet, and not usable until finished.
 inline void gyroBiasReset(GyroBias &bias)
 {
     bias.samples = 0;
@@ -46,8 +38,7 @@ inline void gyroBiasReset(GyroBias &bias)
     bias.ready = false;
 }
 
-// One sample of the yaw-rate count, taken with the robot held still. Saturates at
-// GYRO_BIAS_SAMPLES so a caller that over-runs cannot overflow the sum.
+// Held still. Saturates at GYRO_BIAS_SAMPLES so the sum cannot overflow.
 inline void gyroBiasAccumulate(GyroBias &bias, int16_t yawRateCounts)
 {
     if (bias.samples >= GYRO_BIAS_SAMPLES) {
@@ -60,11 +51,8 @@ inline void gyroBiasAccumulate(GyroBias &bias, int16_t yawRateCounts)
     bias.m2 += delta * (x - bias.mean);
 }
 
-// End the calibration. False (and not ready) if too few samples got through, or
-// if they scatter more than GYRO_BIAS_MAX_SPREAD_COUNTS (the robot was moving):
-// either way the average is not to be trusted, and a half-failed calibration is
-// worse than an obvious one. `spread` is filled in for the caller to report.
-// A perfectly steady rotation has no scatter and is not caught by this.
+// False if too few samples or too much scatter (robot moving). A perfectly steady rotation is
+// not caught.
 inline bool gyroBiasFinish(GyroBias &bias)
 {
     bias.spread = 0.0f;
@@ -84,8 +72,7 @@ inline bool gyroBiasFinish(GyroBias &bias)
     return true;
 }
 
-// Fold a heading back into [-180, 180). The per-tick change is small, so the loops
-// run at most once in normal use.
+// Into [-180, 180).
 inline float headingWrapDeg(float deg)
 {
     while (deg >= 180.0f) {
@@ -97,15 +84,12 @@ inline float headingWrapDeg(float deg)
     return deg;
 }
 
-// Forget the accumulated angle and call the current direction `deg`. Used to zero
-// at the start of a run and, later, to snap to the maze's 90 deg grid.
+// Call the current direction `deg`.
 inline void headingSet(Heading &heading, float deg)
 {
     heading.deg = headingWrapDeg(deg);
 }
 
-// Raw yaw count -> deg/s, bias removed and polarity applied. Meaningless before
-// the bias is ready, which is why headingUpdate() checks first.
 inline float gyroYawRateDps(const GyroBias &bias, int16_t yawRateCounts)
 {
     const float corrected = static_cast<float>(yawRateCounts) - bias.counts;
@@ -116,8 +100,7 @@ inline float gyroYawRateDps(const GyroBias &bias, int16_t yawRateCounts)
     return dps;
 }
 
-// Integrate one tick and return the yaw rate used (deg/s, CCW positive). Does nothing and returns 0
-// until the bias is ready: integrating an unknown offset is what this module exists to prevent.
+// CCW positive. Does nothing and returns 0 until the bias is ready.
 inline float headingUpdate(Heading &heading, const GyroBias &bias, int16_t yawRateCounts,
                            uint16_t dtMs)
 {

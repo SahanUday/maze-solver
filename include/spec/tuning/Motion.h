@@ -1,6 +1,5 @@
 // ============================================================================
-//  spec/tuning/Motion.h  --  distance and turn PID, speed limits, feedforward, move tolerances,
-//  stall.
+// spec/tuning/Motion.h  --  motion PID, limits, feedforward, tolerances, stuck and stall.
 // ============================================================================
 
 #pragma once
@@ -8,7 +7,7 @@
 #include <stdint.h>
 
 // ---- Motion PID gains ------------------------------------------- [TUNED] --
-// Tuned on the floor, 2026-10-14. Duty counts per mm and per deg; KD_TURN per deg/s.
+// On the floor, 2026-10-14.
 constexpr float KP_DISTANCE = 4.0f;
 constexpr float KI_DISTANCE = 2.0f;
 constexpr float KD_DISTANCE = 0.0f;
@@ -18,56 +17,38 @@ constexpr float KI_TURN_HOLD = 8.0f; // driving: a turn-sized integral rings on 
 constexpr float KD_TURN = 0.5f;
 
 // ---- Motion limits and feedforward ------------------------------ [TUNED] --
-// Feedforward fit from logged step responses at stepped duty; the linear acceleration is the
-// fastest slip-free ramp. Line-following speed and acceleration: tuning/LineFollow.h.
-// The cruise speed and the turn limits ran the whole course on the robot; slip at the turn ramp was
-// not measured. docs/calibration/2026-12-07-explore-speed.md
+// Fit from step responses (docs/calibration/2026-12-07-explore-speed.md).
 constexpr float SEARCH_SPEED_MM_S = 200.0f;       // cruise speed while exploring
 constexpr float ACCEL_MM_S2 = 500.0f;             // linear acceleration and deceleration
 constexpr float TURN_RATE_MAX_DPS = 150.0f;       // in-place turn peak rate
 constexpr float TURN_ACCEL_DPS2 = 600.0f;         // in-place turn ramp
 constexpr float FEEDFORWARD_PWM_PER_MM_S = 1.15f; // duty counts per mm/s of wheel speed
 constexpr float FEEDFORWARD_PWM_PER_DPS = 1.3f;   // duty counts per deg/s of yaw rate
-// Friction a rolling wheel must beat, added along the speed reference while it is non-zero. The
-// wheels keep going down to duty ~100-120 on the stand but need 160 / 250 to start, so a move
-// that ends short of its target stands still and the distance integral (2 duty per mm-second)
-// needs seconds to start it again: the host model with those figures stopped 8-12 mm short and
-// ended the run in 8 to 46 of 60 starts. Any value from 60 up finished all 60 in the model for
-// rolling friction from 60 to 150 duty; larger moves the stop further past the target when the
-// wheels roll more freely than assumed. [HOST MODEL] Not measured: log open-loop duty against
-// speed with tools/probe `o` and set it to the intercept.
+// Friction duty along the speed reference: without it a move stops short and waits seconds for
+// the integral. [HOST MODEL] Not measured.
 constexpr float FEEDFORWARD_FRICTION_DUTY = 60.0f;
-// On the floor the right wheel runs ~20% slower than the left at equal duty (1134 vs 1417
-// encoder counts at duty 340); on a stand they match. Multiplies the whole right command.
+// On the floor the right wheel runs ~20% slower at equal duty.
 constexpr float FEEDFORWARD_RIGHT_SCALE = 1.2f;
 
-// What the controller lifts non-zero commands to; 0 = no lift. The measured start-from-rest duty
-// (160 left, 250 right, from single 150 ms pulses on the floor) makes a turn chatter around its
-// target.
+// 0 = no lift: lifting to the start-from-rest duty made turns chatter.
 constexpr uint16_t CONTROL_MIN_PWM_L = 0;
 constexpr uint16_t CONTROL_MIN_PWM_R = 0;
 
 // ---- Moves ------------------------------------------------------ [TUNED] --
-// Turns took 1.0-1.6 s on the robot (2026-12-07).
-// STEP_TOLERANCE_MM: the front sensor jitters +-4 mm and a centre needs ~+-10 mm.
+// The front sensor jitters +-4 mm.
 constexpr float STEP_TOLERANCE_MM = 8.0f;  // a stop this close to the target counts as arrived
 constexpr float TURN_TOLERANCE_DEG = 2.0f; // a turn this close to the target counts as done
 constexpr uint16_t TURN_SETTLE_MS = 150;   // ...for this long
 
 // ---- Stuck detection --------------------------------------- [HOST MODEL] --
-// A move is stuck when its error sets no new low (by the minimum step) for PATIENCE_MS of time
-// outside tolerance + one step. Move length and speed never trip it. PATIENCE_MS must outlast the
-// wheels' break-away at a small residual error (0.8-1.4 s in the host model). Not yet checked on
-// the robot: log the longest idle stretch over the 40 turns and some starts from rest, and keep
-// PATIENCE_MS well above it.
+// No new low in the error for PATIENCE_MS. Must outlast the wheels' break-away (0.8-1.4 s).
 constexpr float PROGRESS_MIN_MM = 2.0f;
 constexpr float PROGRESS_MIN_DEG = 1.0f;
 constexpr uint16_t PATIENCE_MS = 2000; // 0 = off
 
 // ---- Stall protection -------------------------------------- [HOST MODEL] --
-// Duty >= STALL_DUTY with no motion for STALL_TIME_MS cuts the motors. A moving robot goes past
-// that duty (424 exploring, 490 on the line, 2026-12-07), so the speed and yaw limits are what tell
-// a stall; stuck at a target the duty sits below ~80. Not yet exercised by a real stall.
+// Duty >= STALL_DUTY with no motion for STALL_TIME_MS cuts the motors. Not yet exercised by a
+// real stall.
 constexpr uint16_t STALL_DUTY = 250; // 0 = disabled
 constexpr uint16_t STALL_TIME_MS = 600;
 constexpr float STALL_MIN_SPEED_MM_S = 5.0f;

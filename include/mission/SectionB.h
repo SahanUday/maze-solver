@@ -1,16 +1,12 @@
 // ============================================================================
-//  mission/SectionB.h  --  Section B's maze: explore from the entry tile until the finish is told,
-//  then prove the path to it is the shortest. Pure logic, no hardware, no Arduino.h - testable
-//  under env:native.
+// mission/SectionB.h  --  Section B's maze. Pure logic, no hardware, no Arduino.h.
 //
-//    sectionBEnter()          begin the map on the entry tile (BEntry)
-//    sectionBExploreStep()    explore until a stop source says "finish" (BExplore)
-//    sectionBProveStep()      look at the edges that could still shorten the path (BProve)
+//   sectionBEnter()         begin the map on the entry tile (BEntry)
+//   sectionBExploreStep()   explore until the finish is told (BExplore)
+//   sectionBProveStep()     look at the edges that could still shorten the path (BProve)
 //
-//  The explorer is the same as Section A's, on the 17x17 start-relative map (ADR 0014, 0019). The
-//  marker is not watched: the entry tile has one on it and it is not a goal. What says "finish" is
-//  plugged in (FinishSource.h). The proof is Prove.h's, shared with Section A, by estimated time
-//  (lib/maze/Proof.h, ADR 0035). docs/architecture/modules/section_b.md
+// Same explorer as Section A, on the 17x17 start-relative map (ADR 0014, 0019).
+// docs/architecture/modules/section_b.md
 // ============================================================================
 
 #pragma once
@@ -35,28 +31,22 @@ enum class BStatus : uint8_t {
     Fault, // `SectionB::fault` says why
 };
 
-// The proof's state (the step, the edge looked at, the length proved, the fault) is Prove.h's.
 struct SectionB : ProveT<SECTION_B_SIZE_TILES> {
-    // The edge the robot came in through, closed on the map (sectionBEnter), and how many rescans
-    // of the explorer have been seen: a rescan forgets every wall, so the closed edge is put back.
+    // The entry edge, closed on the map; a rescan forgets walls, so it is put back.
     bool closed = false;
     maze::Dir closedDir = maze::Dir::South;
     uint8_t rescansSeen = 0;
 
-    // The finish is asked for only once the array has been off white since the exploring began: a
-    // white run carried in from before (the line's board under the array at the hand-over) is not
-    // the finish tile's. Perception::whiteRunMm is 0 once the white has been broken for good.
+    // The finish is asked for only once the array has been off white: white carried in from the
+    // line's board is not the finish.
     bool finishArmed = false;
 
     bool finishKnown = false;
     SectionBMap::Index finish = 0; // the tile the robot stopped on when the finish was told
 };
 
-// Begin the map where the robot stands: North is its heading now. `closeBehind`: it came onto this
-// tile through the bridge's opening, the edge behind it, which is no way into the maze. Marked a
-// wall, so that the explorer never takes the tiles outside the maze for unvisited tiles to reach
-// (the proof would otherwise drive out onto the board to look at an edge there). Without it, a
-// robot placed on a tile has no way to tell the maze's edge.
+// Begin the map where the robot stands. `closeBehind`: mark the bridge's opening behind as a
+// wall, so the explorer never goes out through it.
 inline void sectionBEnter(SectionB &sb, CellExplorerB &ce, const MotionFeedback &fb,
                           bool closeBehind)
 {
@@ -70,9 +60,7 @@ inline void sectionBEnter(SectionB &sb, CellExplorerB &ce, const MotionFeedback 
     }
 }
 
-// One tick of the exploring. Done when the finish was told and the robot stands on its tile. With
-// no finish source plugged in the search ends when every reachable tile has been entered, and no
-// finish is known.
+// One tick of the exploring. Done when the robot stands on the told finish.
 inline BStatus sectionBExploreStep(SectionB &sb, CellExplorerB &ce, const CellExplorerParams &p,
                                    const FinishSource &fs, const Perception &pc,
                                    MotionTarget &target)
@@ -80,9 +68,8 @@ inline BStatus sectionBExploreStep(SectionB &sb, CellExplorerB &ce, const CellEx
     CellExplorerParams ep = p;
     ep.wallsOnly = p.wallsOnly || !finishPlugged(fs);
 
-    // Told while stepping: stop on the tile being driven to, as the marker does in Section A. The
-    // finish has to be told before the robot commits to the next tile, about 50 mm before the
-    // finish tile's centre: told later, it stops one tile further on and `sb.finish` is wrong.
+    // Stop on the tile being driven to. The finish must be told before the robot commits to the
+    // next tile, or `sb.finish` is wrong.
     if (pc.whiteRunMm <= 0.0f) {
         sb.finishArmed = true;
     }
@@ -116,9 +103,7 @@ inline BStatus sectionBExploreStep(SectionB &sb, CellExplorerB &ce, const CellEx
     return BStatus::Fault;
 }
 
-// One tick of the proof (Prove.h) of the path from the entry tile to the finish. Done when the
-// proof is over (`sb.proved` is the length, or 0 if it ended unproved), or there is no finish to
-// prove.
+// One tick of the proof. `sb.proved` is the length, or 0 if it ended unproved.
 inline BStatus sectionBProveStep(SectionB &sb, CellExplorerB &ce, const CellExplorerParams &p,
                                  const Perception &pc, MotionTarget &target)
 {

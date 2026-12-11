@@ -7,9 +7,7 @@
 
 #include <stdint.h>
 
-// True if `periodMs` have elapsed since the last tick target. Advances
-// `nextTickMs` to the next target on a hit; resyncs to `nowMs` instead of
-// advancing if more than one period behind (avoids a catch-up burst).
+// True once per period; resyncs instead of bursting when more than a period behind.
 inline bool tickDue(uint32_t nowMs, uint32_t &nextTickMs, uint16_t periodMs)
 {
     if (static_cast<int32_t>(nowMs - nextTickMs) < 0) {

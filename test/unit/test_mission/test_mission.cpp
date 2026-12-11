@@ -130,8 +130,8 @@ static void test_a_frozen_drive_goes_on_at_once_and_a_live_one_stands_to_read()
 }
 
 // Wheels at rest where a move's profile ends have arrived at once, a little short of it or past it,
-// on the target or on the way: not 2 s later as a stuck step (explore run, 2026-12-09), nor by
-// backing to a point it ran past (fast run, same day). Far short is not arrived.
+// on the target or on the way: not 2 s later as a stuck step, nor by
+// backing to a point it ran past. Far short is not arrived.
 static void test_a_move_at_rest_by_its_end_has_arrived()
 {
     struct Row {

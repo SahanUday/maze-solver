@@ -1,6 +1,5 @@
 // ============================================================================
-//  tools/bench/start_check.cpp  --  `ck` and `cc`: the mission's start-tile check (#65), run by
-//  hand.
+// tools/bench/start_check.cpp  --  `ck` and `cc`: the mission's start-tile check, by hand.
 // ============================================================================
 
 #include "bench.h"
@@ -10,10 +9,8 @@
 namespace bench
 {
 
-// `ck` keeps the walls read here as the start tile of a map, recorded as exploring records them;
-// `cc` reads them again and runs the explorer's own start check against that map (what
-// cellExplorerDriveTo(..., checkHere) does before a stored map is driven). Both stand and vote for
-// SECTION_A_SENSE_MS, as the check does. The motors stay off.
+// `ck` keeps the walls read here as a map's start tile; `cc` reads them again and runs the
+// explorer's start check against it. Motors off.
 
 namespace
 {
@@ -42,7 +39,6 @@ void checkBegin(bool keep)
                         : F("# reading the walls to compare - hands off the robot"));
 }
 
-// One side's votes: present, open, no echo; and what they say.
 void checkPrintSide(const __FlashStringHelper *name, const uint8_t (&v)[3])
 {
     const maze::EdgeHeard e = cell_explorer_detail::edgeHeard(v);

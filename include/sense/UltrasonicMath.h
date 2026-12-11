@@ -20,21 +20,17 @@ struct UltrasonicReading {
     bool valid = false;
 };
 
-// Echo timer ticks (0.5us) to millimetres, plus a per-sensor offset.
-// mm = ticks * speed / 4000. See ADR 0007.
+// mm = ticks * speed / 4000, plus the sensor's offset (ADR 0007).
 inline UltrasonicReading ultrasonicReadingFromTicks(uint16_t ticks, int16_t offsetMm = 0)
 {
     UltrasonicReading r;
 
-    // No echo, or past the deadline.
     if (ticks == 0 || ticks > US_ECHO_TIMEOUT_TICKS) {
         return r;
     }
 
-    // Face-to-target, before any mounting offset.
     const uint32_t rawMm = (static_cast<uint32_t>(ticks) * SPEED_OF_SOUND_M_S) / 4000u;
 
-    // Dead zone is a sensor property: judged on raw.
     if (rawMm < US_MIN_RANGE_MM) {
         return r;
     }

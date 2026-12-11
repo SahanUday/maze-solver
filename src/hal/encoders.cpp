@@ -1,8 +1,6 @@
 // ============================================================================
-//  encoders.cpp  --  4x quadrature on four external-interrupt pins.
-//  Each motor's A/B share one port (A on the lower bit), so every ISR takes a
-//  single PINx snapshot of both channels and looks up the step from the last
-//  state. See docs/architecture/modules/encoders.md.
+// encoders.cpp  --  4x quadrature on four external interrupts. Each motor's A/B share a port, so
+// an ISR takes one PINx snapshot. docs/architecture/modules/encoders.md
 // ============================================================================
 
 #include "hal/encoders.h"
@@ -15,7 +13,7 @@
 #include "spec/measurements/Robot.h"
 #include "spec/pins/PinMap.h"
 
-// The register code below is hand-mapped to these pins.
+// Hand-mapped to these pins.
 static_assert(PIN_ENC_L_A == 19 && PIN_ENC_L_B == 18, "left encoder must be PD2/PD3 (INT2/INT3)");
 static_assert(PIN_ENC_R_A == 2 && PIN_ENC_R_B == 3, "right encoder must be PE4/PE5 (INT4/INT5)");
 
@@ -24,7 +22,6 @@ static volatile int32_t g_countR = 0;
 static volatile uint8_t g_stateL = 0;
 static volatile uint8_t g_stateR = 0;
 
-// (B << 1) | A
 static inline uint8_t readStateL()
 {
     return (PIND >> PD2) & 3;
@@ -76,7 +73,7 @@ void encodersInit()
         DDRD &= ~((1 << PD2) | (1 << PD3));
         PORTD |= (1 << PD2) | (1 << PD3);
 
-        // ISCn1:0 = 01 -> any logical change. INT7:4 live in EICRB, INT3:0 in EICRA.
+        // ISCn1:0 = 01: any change. INT7:4 are in EICRB, INT3:0 in EICRA.
         EICRB = (EICRB & ~((1 << ISC41) | (1 << ISC51))) | (1 << ISC40) | (1 << ISC50);
         EICRA = (EICRA & ~((1 << ISC21) | (1 << ISC31))) | (1 << ISC20) | (1 << ISC30);
 

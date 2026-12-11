@@ -1,6 +1,5 @@
 // ============================================================================
-//  tools/bench/measure.cpp  --  `m`: hold still and measure the mean, spread and range of every
-//  sensor.
+// tools/bench/measure.cpp  --  `m`: mean, spread and range of every sensor, standing still.
 // ============================================================================
 
 #include <math.h>
@@ -20,7 +19,7 @@ constexpr uint16_t MEASURE_DEFAULT_MS = 2000;
 constexpr uint16_t MEASURE_MAX_MS = 60000;
 constexpr uint8_t LABEL_MAX = 16;
 
-// `m`: Welford running mean and spread per quantity.
+// Welford running mean and spread.
 struct Stat {
     uint16_t n;
     float mean;
@@ -94,9 +93,8 @@ void measureTick()
     for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
         statAdd(g_stat[STAT_IR0 + ch], g_state.irRaw[ch]);
     }
-    // Every tick that holds an echo. A sensor refreshes every 60 ms, so each reading is counted
-    // about six times; that leaves the mean and sd as they are. (Counting only changed values
-    // would drop a reading that is steady to the millimetre: a real target, not a dead sensor.)
+    // Every tick with an echo, so one reading counts about six times; counting only changed values
+    // would drop a perfectly steady one.
     const uint16_t us[3] = {g_state.distFrontMm, g_state.distLeftMm, g_state.distRightMm};
     for (uint8_t i = 0; i < 3; ++i) {
         if (usValid(static_cast<uint8_t>(1u << i))) {
@@ -142,7 +140,7 @@ void measureFinish()
     printStat(F("incline"), g_stat[STAT_INCLINE]);
     printStat(F("gyroYaw"), g_stat[STAT_GYRO_YAW]);
     const float drift = headingWrapDeg(g_per.motion.headingDeg - g_measureHeading0);
-    // Divide by the time that really passed: a key can end the run before g_measureMs.
+    // The time that really passed: a key can end the run early.
     uint32_t elapsedMs = g_state.timestampMs - g_actStartMs;
     elapsedMs = elapsedMs == 0 ? 1 : elapsedMs;
     Serial.print(F("# "));
@@ -154,7 +152,6 @@ void measureFinish()
     Serial.println(F(" deg/min"));
 }
 
-// The `m` tick: add this tick, and finish when its time is up.
 void measureStep()
 {
     measureTick();

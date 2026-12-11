@@ -1,6 +1,5 @@
 // ============================================================================
-//  tools/bench/helpers.cpp  --  small shared helpers: duty clamp, encoder counts, parsing, CSV
-//  fields.
+// tools/bench/helpers.cpp  --  duty clamp, encoder counts, parsing, CSV fields.
 // ============================================================================
 
 #include <math.h>
@@ -53,8 +52,7 @@ bool parseFloat(const char *tok, float &out)
     }
     char *end = nullptr;
     out = static_cast<float>(strtod(tok, &end));
-    // strtod reads "nan" and "inf"; every range check downstream is false for NaN, so refuse both
-    // here.
+    // Refuse nan and inf: every range check is false for NaN.
     return end != tok && *end == '\0' && isfinite(out);
 }
 

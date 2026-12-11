@@ -18,8 +18,7 @@ struct PanelStart {
     bool go = false; // latched: the run may begin
 };
 
-// One tick. A setting that is not built is never accepted; once accepted, `go` follows
-// PANEL_START_DELAY_MS whatever the DIP or the button do.
+// Once accepted, `go` follows after PANEL_START_DELAY_MS whatever the DIP or button do.
 inline void panelStartTick(PanelStart &ps, uint32_t nowMs, bool buttonDown, PanelMode mode)
 {
     if (ps.go) {

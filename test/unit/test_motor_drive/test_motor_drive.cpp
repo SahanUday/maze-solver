@@ -1,7 +1,3 @@
-// ============================================================================
-//  test_motor_drive.cpp  --  motorDutyFromCommand() tests. No hardware needed.
-// ============================================================================
-
 #include <unity.h>
 
 #include "motion/MotorDrive.h"

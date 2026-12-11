@@ -27,8 +27,7 @@ inline void odometryReset(Odometry &odo)
     odo = Odometry{};
 }
 
-// Fold in one tick's counts. `mmPerCount` of 0 (uncalibrated) reads as not moving; it applies to
-// the whole sum, so keep it constant for a run.
+// `mmPerCount` 0 (uncalibrated) reads as not moving.
 inline void odometryUpdate(Odometry &odo, int32_t countL, int32_t countR, float mmPerCount,
                            uint16_t dtMs)
 {

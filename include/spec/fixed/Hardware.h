@@ -16,27 +16,22 @@ constexpr uint32_t DEBUG_SERIAL_BAUD = 250000;  // exact divisor of 16 MHz
 constexpr uint16_t EEPROM_BYTES = 4096;
 
 // ---- Motor PWM ------------------------------------------------- [DESIGN] --
-// Fast PWM, ICRn as TOP, clk/1. BTS7960 tolerates up to ~25 kHz; 20 kHz is
-// above audible range. Duty is expressed in timer counts, 0..MOTOR_PWM_TOP.
+// Fast PWM, ICRn as TOP, clk/1; 20 kHz is above audible. Duty is 0..MOTOR_PWM_TOP counts.
 constexpr uint32_t MOTOR_PWM_FREQ_HZ = 20000;
 static_assert(CPU_HZ % MOTOR_PWM_FREQ_HZ == 0, "PWM frequency must divide CPU_HZ exactly");
 constexpr uint16_t MOTOR_PWM_TOP = CPU_HZ / MOTOR_PWM_FREQ_HZ - 1; // 799
 
 // ---- IMU (MPU-6050) -------------------------------------------- [DESIGN] --
-// Register values and the reasoning: decisions/0008-mpu6050-heading-and-tilt.md.
+// Register values: decisions/0008-mpu6050-heading-and-tilt.md.
 constexpr uint8_t IMU_I2C_ADDRESS = 0x68;      // ADO left floating
 constexpr uint32_t IMU_I2C_CLOCK_HZ = 400000;  // the MPU-6050's fast-mode limit
 constexpr uint8_t IMU_STARTUP_DELAY_MS = 30;   // gyro start-up after clearing SLEEP
 constexpr float GYRO_COUNTS_PER_DPS = 65.5f;   // +-500 deg/s full scale
 constexpr uint16_t ACCEL_COUNTS_PER_G = 16384; // +-2 g full scale
-// Wire has no timeout by default: a bus held low (an unpowered or unplugged gyro can do it) would
-// hang the control loop with the motors still driving. A transfer takes < 1 ms at 400 kHz.
+// Wire has no timeout by default: a held bus would hang the loop with the motors driving.
 constexpr uint32_t IMU_I2C_TIMEOUT_US = 3000;
 
-// GYRO_COUNTS_PER_DPS was checked on the compact chassis, 2026-10-14, by turning the robot by hand
-// through five closed laps each way and integrating the raw counts: 1.001-1.002 of nominal
-// (+-0.002, from where the hand stopped), so it stays at 65.5. The accelerometer reads about 4.7%
-// high on this unit: see IMU_ACCEL_ONE_G_COUNTS. Numbers: docs/calibration/.
+// Gyro scale checked by hand-turned laps (2026-10-14): 1.001-1.002 of nominal.
 
 // ---- IR array and ADC ------------------------------------------ [DESIGN] --
 // Analog reflectance array read through the ADC. See decisions/0005-*.md.
@@ -65,10 +60,9 @@ constexpr uint8_t US_TIMER_PRESCALER = 8;
 // Speed of sound at 20C. Temperature is not compensated.
 constexpr uint16_t SPEED_OF_SOUND_M_S = 343;
 
-// Driver stops listening here, before the module's own ~71ms no-echo timeout (bench).
-// Exceeds the 2250mm longest sightline a 9x9 arena can present.
+// Stop listening before the module's own ~71 ms timeout; covers the 2250 mm longest sightline.
 constexpr uint16_t US_RANGE_CAP_MM = 2500;
 
-// Echo deadline in 0.5us ticks: US_RANGE_CAP_MM * 4000 / 343.
+// US_RANGE_CAP_MM * 4000 / 343, in 0.5 us ticks.
 constexpr uint16_t US_ECHO_TIMEOUT_TICKS =
     static_cast<uint16_t>((static_cast<uint32_t>(US_RANGE_CAP_MM) * 4000u) / SPEED_OF_SOUND_M_S);

@@ -1,13 +1,7 @@
 // ============================================================================
-//  Placement.h  --  where the N x N maze can lie in the explorer's (2N-1) x (2N-1) map. Reads the
-//  map, stores nothing. No hardware, no Arduino.h - testable under env:native.
-//
-//  The start tile is the map's centre, so the maze's first column and row are each at map offset
-//  0..N-1. Only tiles the robot has been on are certain to be inside the maze: the start, the tile
-//  it stands on, the goal (stopped on, so never observed) and every visited tile. An edge heard
-//  open is not used: one stray echo through an outer wall would move the window.
-//  Each constraint bounds one axis, so the possible placements are every column offset in `cols`
-//  with every row offset in `rows`. docs/architecture/modules/maze.md
+// Placement.h  --  where the N x N maze can lie in the (2N-1) x (2N-1) map. Only visited tiles,
+// the start, the current tile and the goal are certain to be inside; open edges are not used (one
+// stray echo would move the window). docs/architecture/modules/maze.md
 // ============================================================================
 
 #pragma once
@@ -29,19 +23,17 @@ struct Placements {
     }
 };
 
-// A rectangle of map cells, inclusive.
+// Inclusive.
 struct Window {
     uint8_t colLo, colHi, rowLo, rowHi;
 };
 
-// The maze if it begins at map column `col0` and row `row0`.
 template <uint8_t N> constexpr Window windowAt(uint8_t col0, uint8_t row0)
 {
     return {col0, static_cast<uint8_t>(col0 + N - 1), row0, static_cast<uint8_t>(row0 + N - 1)};
 }
 
-// Every placement that holds the tiles the robot has been on and `goal`; none when they cannot
-// all lie in one N x N maze (a contradictory map).
+// Every placement holding the visited tiles and `goal`; none if the map is contradictory.
 template <uint8_t N>
 inline Placements explorerPlacements(const ExplorerT<N> &e, typename ExplorerT<N>::Index goal)
 {

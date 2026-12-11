@@ -1,6 +1,6 @@
 // ============================================================================
-//  tools/bench/open_loop.cpp  --  `o`: a fixed duty on each wheel, with the stall, distance and
-//  wall cut-offs.
+// tools/bench/open_loop.cpp  --  `o`: a fixed duty per wheel, with stall, distance and wall
+// cut-offs.
 // ============================================================================
 
 #include "bench.h"
@@ -14,7 +14,6 @@ namespace bench
 namespace
 {
 
-// `o`
 int16_t g_openL = 0;
 int16_t g_openR = 0;
 uint16_t g_openMs = 0;
@@ -112,7 +111,7 @@ void openTick()
         g_lastLogMs = g_state.timestampMs;
     }
 
-    // Pushing hard with neither wheel turning: a wall, a jam or a cable.
+    // Pushing with neither wheel turning: a wall, a jam or a cable.
     const bool moved = encL() != g_lastEncL || encR() != g_lastEncR;
     g_lastEncL = encL();
     g_lastEncR = encR();

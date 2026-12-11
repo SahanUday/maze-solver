@@ -1,14 +1,10 @@
 // ============================================================================
-//  MarkerExit.h  --  from the approach marker out of the maze: tell the marker, find the way out
-//  of its tile, drive on over the strip and the gap, and hand over to the line follower. No
-//  hardware, no Arduino.h - testable under env:native.
+// MarkerExit.h  --  tell the approach marker, find the way out of its tile, drive over the strip
+// and the gap and hand over to the line follower. No hardware, no Arduino.h.
 //
-//  The marker (white frame, black box, white frame under the array) is a floor pattern read while
-//  the robot steps. The robot stops on its tile and stands there reading the three edges it faces
-//  (Stand): the way out is the one that answers from beyond the maze or not at all. The map marks
-//  it a wall, so that exploring on never drives out through it, and keeps its direction. Later,
-//  with the maze explored and the robot back on the tile, it turns to that edge (Turn) and drives
-//  on (Approach) until the first line view past the gap. docs/architecture/modules/marker_exit.md
+// On the marker's tile the robot reads its three edges (Stand): the way out answers from beyond
+// the maze or not at all. Later it turns to that edge (Turn) and drives on (Approach).
+// docs/architecture/modules/marker_exit.md
 // ============================================================================
 
 #pragma once
@@ -28,10 +24,8 @@
 #include "spec/tuning/LineFollow.h"
 #include "spec/tuning/MarkerExit.h"
 
-// After the gap, the robot hands over to the line follower. Not at the first sweep that is not air:
-// the dark patch just past the gap reads black, and the gap's trailing edge can show a false line.
-// It waits until the array has been off the gap for `minMm`, and then takes the first real line
-// view.
+// Hand over at the first line view once the array has been off the gap for `minMm`: the dark
+// patch just past the gap reads black and its edge can show a false line.
 struct BridgeHandover {
     float offGapSinceMm = -1.0f; // array position where the floor stopped being air; -1 = on it
 };
@@ -57,24 +51,18 @@ inline bool bridgeHandoverStep(BridgeHandover &b, bool gapSeen, FloorClass floor
     return posMm - b.offGapSinceMm >= minMm && v.onLine;
 }
 
-// Stand: reading the edges on the marker's tile (AExplore). AExit: Return to the tile if the proof
-// ended elsewhere, Turn to the way out, Approach over the strip and the gap.
 enum class ExitPhase : uint8_t { Stand, Turn, Approach, Return };
 
 enum class ApproachStatus : uint8_t { Running, HandOver, NoLine };
 
-// What standing on the marker's tile made of the three edges it faces.
 enum class ExitChoice : uint8_t { Wait, Front, Left, Right, NoWay };
 
 struct MarkerExitParams {
     PatternParams pattern;
-    // After the marker: drive on at approachSpeedMmS through the gap, hand over to the follower at
-    // the first line past it, give up if there is none within noLineMm of the marker's centre.
     float approachSpeedMmS = LINE_APPROACH_SPEED_MM_S;
     float noLineMm = APPROACH_NO_LINE_MM;
     float handoverMinMm = BRIDGE_HANDOVER_MIN_MM;
-    // The gap may not read as air on this robot (it read 915-1010 on the real course, below the
-    // black floor's 1009-1020): a line view this far past the marker's box centre is the line.
+    // The gap may not read as air: a line view this far past the marker's centre is the line.
     float handoverNoGapMm = BRIDGE_HANDOVER_NO_GAP_MM;
 };
 
@@ -84,19 +72,17 @@ struct MarkerExit {
     bool atMarker = false;       // the marker has been seen
     float markerCentreMm = 0.0f; // the black box's middle, on the odometer of the array's line
     bool sideExit = false;       // the way out is to a side of the heading it is left from
-    // Standing on the marker's tile to find the way out: the readings of the front, left and right
-    // sensors, a silent one counted as the sensor's range, sampled every other tick.
+    // Standing to find the way out: front, left and right readings, silent ones as the range.
     bool standing = false;
     uint16_t standMs = 0;
     uint16_t exitMm[3][16] = {{0}, {0}, {0}};
     uint8_t exitN = 0;
-    // The way out of the marker's tile, once found (markerExitStandStep): a map direction.
     bool exitKnown = false;
     maze::Dir exitDir = maze::Dir::North;
     Straight approach;
     BridgeHandover bridge;
     bool gapSeen = false;
-    // The map tile the marker is on, once Section A's exploring has ended there (markerTileKeep).
+    // The marker's tile, once Section A's exploring has ended there.
     bool tileKnown = false;
     maze::ExplorerT<SECTION_A_SIZE_TILES>::Index tile = 0;
 };
@@ -121,10 +107,8 @@ inline uint16_t medianOf(uint16_t *v, uint8_t n)
 
 } // namespace marker_exit_detail
 
-// Feed one step tick to the pattern. True on the tick the marker is told (the far frame has been
-// crossed, which puts the robot's axle about at the tile's centre). Only while stepping: the
-// pattern is a length along the path, and a pivot at a centre sweeps the array across the frame
-// with the odometer standing still (or creeping by a wheel's slip).
+// Feed one step tick to the pattern; true when the marker is told. Only while stepping: a pivot
+// sweeps the array across the frame without the odometer moving.
 inline bool markerWatch(MarkerExit &me, const Perception &pc, const PatternParams &pp)
 {
     float centre = 0.0f;
@@ -137,17 +121,15 @@ inline bool markerWatch(MarkerExit &me, const Perception &pc, const PatternParam
     return false;
 }
 
-// The marker is under the array as far as the path goes, for a robot that stopped a little short of
-// the tile's centre (FloorPattern.h). `centreMm` is the box's middle; the caller makes it the
-// marker's with markerTaken().
+// A robot that stopped a little short may have the marker under the array: `centreMm` is the
+// box's middle; call markerTaken().
 inline bool markerPending(const MarkerExit &me, const MotionFeedback &fb, const PatternParams &pp,
                           float &centreMm)
 {
     return floorPatternMarkerPending(me.floor, pp, arrayPosMm(fb), centreMm);
 }
 
-// The marker is being crossed and not yet told (floorPatternMarkerUnderWay): `axleMm` is how far
-// the axle must go, on its odometer, for it to be told at the latest.
+// The marker is being crossed: it is told at the latest when the axle reaches `axleMm`.
 inline bool markerUnderWay(const MarkerExit &me, const PatternParams &pp, float &axleMm)
 {
     float tellByMm = 0.0f;
@@ -164,16 +146,14 @@ inline void markerTaken(MarkerExit &me, float centreMm)
     me.atMarker = true;
 }
 
-// Section A's exploring has ended on the marker: `tile` is the map tile the robot is on.
 inline void markerTileKeep(MarkerExit &me, maze::ExplorerT<SECTION_A_SIZE_TILES>::Index tile)
 {
     me.tile = tile;
     me.tileKnown = true;
 }
 
-// Drive on from here, straight along `headingDeg`, over the strip and the gap. The pattern starts
-// afresh: what the array has seen so far belongs to the marker. The robot stands on the tile's
-// centre, which is the box's middle: the marker's centre on the odometer is where the axle is.
+// Drive on along `headingDeg`. The pattern starts afresh, and the marker's centre on the odometer
+// is where the axle is now.
 inline void markerExitBeginApproach(MarkerExit &me, const MarkerExitParams &p,
                                     const MotionFeedback &fb, float headingDeg)
 {
@@ -185,7 +165,6 @@ inline void markerExitBeginApproach(MarkerExit &me, const MarkerExitParams &p,
     me.phase = ExitPhase::Approach;
 }
 
-// Stand on the marker's tile and read the three edges.
 inline void markerExitBeginStand(MarkerExit &me)
 {
     me.phase = ExitPhase::Stand;
@@ -194,13 +173,9 @@ inline void markerExitBeginStand(MarkerExit &me)
     me.exitN = 0;
 }
 
-// One tick standing. After `senseMs` the way out is told from the three edges: a tile's far wall is
-// within 2.5 m, the room beyond the exit is not (unmeasured on the robot). Each reading is the
-// median of the samples (a dropout counts as silence, a silence as the sensor's range). An edge
-// counts only if the map holds no wall there and no visited tile beyond it (`front`, `left`,
-// `right`: the caller's say). The farthest edge is the way out, and it must not read as a wall. A
-// silent front may be a wall in the dead zone; a silent side cannot, so a side as far wins. Two
-// edges as far as each other, or none that is not a wall, are `NoWay`: no guessing.
+// One tick standing. After `senseMs` the way out is the farthest edge that is not a wall, among
+// those with no mapped wall and no visited tile beyond (`front`, `left`, `right`). A silent front
+// may be a wall in the dead zone, so a silent side as far wins. A tie, or none, is `NoWay`.
 inline ExitChoice markerExitStandStep(MarkerExit &me, const Perception &pc, const WallParams &wall,
                                       uint16_t senseMs, uint16_t dtMs, bool front, bool left,
                                       bool right)
@@ -242,7 +217,6 @@ inline ExitChoice markerExitStandStep(MarkerExit &me, const Perception &pc, cons
     return best == 0 ? ExitChoice::Front : (best == 1 ? ExitChoice::Left : ExitChoice::Right);
 }
 
-// The way out is told: kept as a map direction, and the stand is over.
 inline void markerExitFound(MarkerExit &me, maze::Dir dir)
 {
     me.exitKnown = true;
@@ -250,8 +224,7 @@ inline void markerExitFound(MarkerExit &me, maze::Dir dir)
     me.standing = false;
 }
 
-// One tick of the drive over the gap. HandOver: the line is in view past it, and the follower takes
-// over, mid-stride. NoLine: none within `noLineMm` of the marker's centre.
+// HandOver: the line is in view past the gap. NoLine: none within `noLineMm`.
 inline ApproachStatus markerExitApproachStep(MarkerExit &me, const MarkerExitParams &p,
                                              const PlanParams &plan, const Perception &pc,
                                              uint16_t dtMs, MotionTarget &target)

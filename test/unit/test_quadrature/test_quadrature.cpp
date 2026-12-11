@@ -1,7 +1,3 @@
-// ============================================================================
-//  test_quadrature.cpp  --  quadratureDelta() decode tests. No hardware needed.
-// ============================================================================
-
 #include <unity.h>
 
 #include "sense/Quadrature.h"

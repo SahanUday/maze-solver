@@ -22,16 +22,13 @@
 #include "spec/tuning/LineFollow.h"
 #include "spec/tuning/Motion.h"
 
-// A run on the maps kept from the exploring trial (ADR 0038): from the start tile to the finish by
-// the quickest route over them, nothing explored. KeptRun.h loads the maps.
+// A run on the kept maps (ADR 0038), nothing explored (KeptRun.h).
 enum class KeptMode : uint8_t {
     Off,
-    // Verifies as it goes: the walls read on the start tile and on the entry tile must agree with
-    // the kept map, and a wall found where the map has none is written to it, which changes the
-    // route (the corrected map is saved for the fast run, RunSave.h). With no way left on the map
-    // it looks for one.
+    // Walls read on the start and entry tiles must agree with the map; a new wall is written to it
+    // and the corrected map saved.
     Safe,
-    // Trusts the map: no wall read on the way is written to it.
+    // Trusts the map: nothing is written to it.
     Fast,
 };
 
@@ -47,9 +44,7 @@ struct MissionParams : CellExplorerParams, MarkerExitParams {
     // ... and rolls off the marker's tile without stopping when it arrives facing the way out.
     bool rollOffMarker = false;
     FinishSource finish; // what tells Section B's exploring the finish is reached
-    // AProve and AExit's way back never enter the start tile (rules p.5: a re-entry before the
-    // finish aborts the attempt), so a look that lies only behind it is not made and the path may
-    // end unproved.
+    // Never enter the start tile while proving or going back (rules p.5).
     bool proveKeepsOutOfStart = SECTION_A_PROVE_KEEPS_OUT_OF_START;
     MotionControlParams control;     // every move but the line's
     MotionControlParams lineControl; // the line, and from its end onto Section B's entry tile
@@ -58,7 +53,6 @@ struct MissionParams : CellExplorerParams, MarkerExitParams {
     BridgeEntryParams entry; // from the line's end onto Section B's entry tile
 };
 
-// Every parameter at its spec/ value: what the robot runs with.
 inline MissionParams missionParams()
 {
     MissionParams p;
@@ -152,7 +146,7 @@ inline void keptLeadFit(MissionParams &p)
     }
 }
 
-// The parameters of a run on the kept maps, from the way out of Section A to the finish tile.
+// Parameters of a run on the kept maps.
 inline void keptParamsSet(MissionParams &p, bool fast)
 {
     p.kept = fast ? KeptMode::Fast : KeptMode::Safe;
@@ -172,7 +166,7 @@ inline void keptParamsSet(MissionParams &p, bool fast)
     p.step.arc.restLegSpeedMmS = KEPT_FAST_ARC_REST_LEG_SPEED_MM_S;
     p.step.arc.chainSpeedMmS = KEPT_FAST_ARC_CHAIN_SPEED_MM_S;
     p.step.arc.chainEntryLateMm = KEPT_FAST_ARC_CHAIN_LATE_MM;
-    // Each run's own gains (KeptRun.h); the line keeps lineControl.
+    // The line keeps lineControl.
     p.control.kpTurn = fast ? KEPT_FAST_KP_TURN : KEPT_SAFE_KP_TURN;
     p.control.kdTurn = fast ? KEPT_FAST_KD_TURN : KEPT_SAFE_KD_TURN;
     p.control.kiHold = fast ? KEPT_FAST_KI_TURN_HOLD : KEPT_SAFE_KI_TURN_HOLD;
@@ -180,7 +174,6 @@ inline void keptParamsSet(MissionParams &p, bool fast)
     p.control.kiDist = fast ? KEPT_FAST_KI_DISTANCE : KEPT_SAFE_KI_DISTANCE;
     if (fast) {
         p.step.plan.turnAccelDps2 = KEPT_FAST_TURN_ACCEL_DPS2;
-        // The maze moves drive on the wheels as measured; the line keeps lineControl.
         p.control.ffPwmPerMmS = KEPT_FAST_FF_PWM_PER_MM_S;
         p.control.ffPwmFriction = KEPT_FAST_FF_FRICTION_DUTY;
         p.control.ffScaleR = KEPT_FAST_FF_RIGHT_SCALE;
@@ -195,7 +188,7 @@ inline void keptParamsSet(MissionParams &p, bool fast)
         p.arcIntoMarker = KEPT_FAST_ARC_INTO_MARKER;
         p.rollOffMarker = KEPT_FAST_ROLL_OFF_MARKER;
         p.rollIntoB = KEPT_FAST_ROLL_INTO_B;
-        // The line: the safe run keeps the explore's settings; the fast run has its own to raise.
+        // Only the fast run has its own line settings.
         p.line.holdSpeed = KEPT_FAST_LINE_HOLD_SPEED;
         p.line.speedMmS = KEPT_FAST_LINE_SPEED_MM_S;
         p.line.slowdownPct = KEPT_FAST_LINE_SLOWDOWN_PCT;

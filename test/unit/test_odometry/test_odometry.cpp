@@ -1,7 +1,3 @@
-// ============================================================================
-//  test_odometry.cpp  --  odometryUpdate() tests. No hardware needed.
-// ============================================================================
-
 #include <unity.h>
 
 #include "sense/Odometry.h"

@@ -1,6 +1,6 @@
 // ============================================================================
-//  operator_io.h  --  the panel's pins: the start button, the DIP bank and the two LEDs. What they
-//  mean and show is include/panel/. Non-critical glue on the Arduino framework (decisions/0001).
+// operator_io.h  --  the panel's pins: start button, DIP bank, two LEDs. The logic is
+// include/panel/.
 // ============================================================================
 
 #pragma once
@@ -9,14 +9,11 @@
 
 #include "panel/PanelLeds.h"
 
-// Pin modes: LEDs out; the DIP bank and the start button in with pull-ups.
 void operatorIoInit();
 
-// The DIP bank: bit i is set while PIN_DIP[i] is ON. An unwired bank reads 0.
+// Bit i is set while PIN_DIP[i] is ON.
 uint8_t operatorIoDip();
 
-// The raw start button: true while pressed.
 bool operatorIoStartButton();
 
-// Once per tick: show `view` on the LEDs.
 void operatorIoTick(uint32_t nowMs, const PanelView &view);

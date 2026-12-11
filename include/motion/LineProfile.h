@@ -1,13 +1,10 @@
 // ============================================================================
-//  motion/LineProfile.h  --  the line's shape as one run drove it, and the speed a later run can
-//  take each part of it at. Pure logic, no hardware, no Arduino.h - testable under env:native.
+// motion/LineProfile.h  --  the line's shape as one run drove it, and the speed a later run can
+// take each part at. Pure logic, no hardware, no Arduino.h.
 //
-//  A run that follows the line records the heading every LINE_PROFILE_STEP_MM along it, from where
-//  the line part began (the odometer and the heading then). A later run, on the same line, looks
-//  ahead in that record: each step's turn over its length is how sharp the line is there, and the
-//  speed there is capped so the robot turns at no more than LineProfileUse::turnDps; before it the
-//  cap rises with the distance left to brake in. So the robot slows for a sharp corner, less for a
-//  gentle bend, and runs on along the straights. docs/architecture/modules/line_profile.md
+// The heading is recorded every LINE_PROFILE_STEP_MM. A later run looks ahead in the record and
+// caps the speed so it turns at no more than `turnDps`, braking in time.
+// docs/architecture/modules/line_profile.md
 // ============================================================================
 
 #pragma once
@@ -22,13 +19,12 @@ constexpr uint16_t LINE_PROFILE_STEP_MM = 60;
 constexpr uint8_t LINE_PROFILE_MAX = 72;          // 4.3 m of line
 constexpr float LINE_PROFILE_DEG_PER_UNIT = 2.0f; // a sample's heading, in 2 degree steps
 
-// The heading every LINE_PROFILE_STEP_MM from the line's start, relative to the heading there.
+// Headings relative to the line's start, one per step.
 struct LineProfile {
     uint8_t count = 0;
     int8_t heading[LINE_PROFILE_MAX] = {};
 };
 
-// Recording one.
 struct LineProfileRec {
     bool on = false;
     float startMm = 0.0f;
@@ -37,7 +33,6 @@ struct LineProfileRec {
     LineProfile profile;
 };
 
-// How a run uses one.
 struct LineProfileUse {
     float turnDps = 0.0f;     // the fastest turn the robot keeps the line through; 0 = not used
     float minMmS = 0.0f;      // the cap goes no lower
@@ -45,17 +40,14 @@ struct LineProfileUse {
     float aheadMm = 0.0f;     // how far ahead bends are looked for
     float earlyMm = 0.0f;     // ... and taken as this much nearer: the odometer differs run to run
     float straightMmS = 0.0f; // the speed elsewhere, with a record to use; 0 = the line's own
-    // Turning into a bend before the array sees it: the record's turn over the next `steerLeadMm`
-    // is added to the line's heading reference, at most `steerMaxDeg`. 0 = off.
+    // Add the record's turn over the next `steerLeadMm` to the heading reference, at most
+    // `steerMaxDeg`. 0 = off.
     float steerLeadMm = 0.0f;
     float steerMaxDeg = 0.0f;
-    // A turn of `tightDeg` or more over the next `steerLeadMm` is a corner: the robot is told to
-    // turn at the record's rate there, and may slow its inner wheel as far as it needs. 0 = off.
+    // A turn of `tightDeg` or more ahead is a corner: turn at the record's rate. 0 = off.
     float tightDeg = 0.0f;
-    // A corner of `planDeg` or more within two steps is driven as one planned arc (`planRadiusMm`,
-    // at `planSpeedMmS`), begun when the array tells it: the line runs off to the corner's side by
-    // `planTriggerErrMm`, or is gone. The robot is down to the arc's speed `planBeforeMm` before
-    // the corner, and waits for the array from there to `planAfterMm` past it. 0 = off.
+    // A corner of `planDeg` or more is driven as one planned arc, begun when the array tells it,
+    // between `planBeforeMm` and `planAfterMm` of it. 0 = off.
     float planDeg = 0.0f;
     float planMaxDeg = 0.0f; // ... and no more than this in all (0 = no limit)
     float planRadiusMm = 0.0f;
@@ -67,7 +59,7 @@ struct LineProfileUse {
     float planRampFrac = 0.0f;
 };
 
-// A sharp corner in the record: where its heading is halfway round, and how far it turns.
+// A sharp corner: where its heading is halfway round, and how far it turns.
 struct LineCorner {
     float atMm = 0.0f;
     float turnDeg = 0.0f;
@@ -84,7 +76,6 @@ inline void lineProfileRecBegin(LineProfileRec &r, float distMm, float headingDe
     r.profile.count = 0;
 }
 
-// One tick: a sample for every step passed since the last.
 inline void lineProfileRecPut(LineProfileRec &r, float distMm, float headingDeg)
 {
     if (!r.on) {
@@ -93,8 +84,7 @@ inline void lineProfileRecPut(LineProfileRec &r, float distMm, float headingDeg)
     LineProfile &p = r.profile;
     while (p.count < LINE_PROFILE_MAX &&
            distMm - r.startMm >= static_cast<float>(p.count) * LINE_PROFILE_STEP_MM) {
-        // On from the sample before, not wrapped: past 180 degrees from the start, a wrapped
-        // heading would read as a turn the other way round.
+        // Unwrapped: past 180 degrees a wrapped heading would read as a turn the other way.
         const float before =
             p.count == 0 ? 0.0f
                          : static_cast<float>(p.heading[p.count - 1]) * LINE_PROFILE_DEG_PER_UNIT;
@@ -107,20 +97,17 @@ inline void lineProfileRecPut(LineProfileRec &r, float distMm, float headingDeg)
 
 constexpr uint8_t LINE_PROFILE_SLACK = 2; // samples two runs of one line may differ by
 
-// Whether a record may take the place of the one it was made over: not one much longer, the run
-// having wandered or lost the line. Losing it to search in place adds no length.
+// A record much longer than the old one wandered or lost the line: do not replace it.
 inline bool lineProfileReplaces(const LineProfileRec &r)
 {
     return r.keptCount == 0 || r.profile.count <= r.keptCount + LINE_PROFILE_SLACK;
 }
 
-// A record to slow for bends by.
 inline bool lineProfileUsable(const LineProfile &p, const LineProfileUse &u)
 {
     return u.turnDps > 0.0f && p.count >= 2;
 }
 
-// How far into the line the record goes.
 inline float lineProfileLengthMm(const LineProfile &p)
 {
     return static_cast<float>(p.count) * LINE_PROFILE_STEP_MM;
@@ -143,10 +130,8 @@ inline bool steep(int16_t turnUnits)
 
 } // namespace line_profile_detail
 
-// The first sharp corner (LineProfileUse::planDeg) whose window, `planAfterMm` past it, is not yet
-// behind `alongMm`. Its steps are the run of steep ones turning the same way; it is at the point
-// its heading is halfway between the one before and the one after. One of more than `planMaxDeg`
-// in all is not one: the arc would begin too late for it.
+// The first sharp corner not yet behind `alongMm`. One over `planMaxDeg` is skipped: the arc
+// would start too late.
 inline bool lineProfileCornerAhead(const LineProfile &p, const LineProfileUse &u, float alongMm,
                                    LineCorner &c)
 {
@@ -191,14 +176,12 @@ inline bool lineProfileCornerAhead(const LineProfile &p, const LineProfileUse &u
     return false;
 }
 
-// Within a planned corner's window: from `planBeforeMm` before it to `planAfterMm` past it.
 inline bool lineProfileInPlanned(const LineCorner &c, const LineProfileUse &u, float alongMm)
 {
     return alongMm >= c.atMm - u.planBeforeMm && alongMm <= c.atMm + u.planAfterMm;
 }
 
-// The speed allowed `alongMm` into the line: each step ahead held to `turnDps` over its turn, and
-// reached braking at `decelMmS2`. `vMaxMmS` where the record shows no bend, or is not used.
+// The speed allowed `alongMm` into the line; `vMaxMmS` where no bend is recorded.
 inline float lineProfileSpeedCap(const LineProfile &p, const LineProfileUse &u, float alongMm,
                                  float vMaxMmS)
 {
@@ -209,13 +192,12 @@ inline float lineProfileSpeedCap(const LineProfile &p, const LineProfileUse &u, 
     LineCorner corner;
     const bool planned = lineProfileCornerAhead(p, u, alongMm, corner);
     if (planned) {
-        // Down to the arc's speed by `planBrakeMm` before it; the arc then holds its own.
+        // Down to the arc's speed `planBrakeMm` before the corner.
         const float from = corner.atMm - (u.planBrakeMm > 0.0f ? u.planBrakeMm : u.planBeforeMm);
         const float left = from > alongMm ? from - alongMm : 0.0f;
         const float v = sqrtf(u.planSpeedMmS * u.planSpeedMmS + 2.0f * u.decelMmS2 * left);
         cap = v < cap ? v : cap;
     }
-    // From the step the robot is in to `aheadMm` on.
     for (int16_t i = static_cast<int16_t>(alongMm / LINE_PROFILE_STEP_MM); i + 1 < p.count; ++i) {
         const float at = static_cast<float>(i) * LINE_PROFILE_STEP_MM;
         if (at > alongMm + u.aheadMm) {
@@ -239,7 +221,7 @@ inline float lineProfileSpeedCap(const LineProfile &p, const LineProfileUse &u, 
     return cap;
 }
 
-// The record's heading `alongMm` into the line, between its samples; its ends past them.
+// Interpolated between samples, held past the ends.
 inline float lineProfileHeadingAt(const LineProfile &p, float alongMm)
 {
     if (p.count == 0) {
@@ -256,7 +238,6 @@ inline float lineProfileHeadingAt(const LineProfile &p, float alongMm)
            LINE_PROFILE_DEG_PER_UNIT;
 }
 
-// The record's turn over the next `steerLeadMm`, `alongMm` into the line. 0 when not used.
 inline float lineProfileTurnAhead(const LineProfile &p, const LineProfileUse &u, float alongMm)
 {
     if (!lineProfileUsable(p, u) || u.steerLeadMm <= 0.0f) {
@@ -265,14 +246,13 @@ inline float lineProfileTurnAhead(const LineProfile &p, const LineProfileUse &u,
     return lineProfileHeadingAt(p, alongMm + u.steerLeadMm) - lineProfileHeadingAt(p, alongMm);
 }
 
-// The turn to add to the line's heading reference: the turn ahead, at most `steerMaxDeg`.
 inline float lineProfileSteerAhead(const LineProfile &p, const LineProfileUse &u, float alongMm)
 {
     const float turn = lineProfileTurnAhead(p, u, alongMm);
     return clampSymmetric(turn, u.steerMaxDeg);
 }
 
-// In a corner, the turn rate to drive at `speedMmS`: the turn ahead over its length. 0 elsewhere.
+// The turn rate to drive in a corner at `speedMmS`; 0 elsewhere.
 inline float lineProfileCornerRate(const LineProfile &p, const LineProfileUse &u, float alongMm,
                                    float speedMmS)
 {

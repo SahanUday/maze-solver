@@ -1,10 +1,7 @@
 // ============================================================================
-//  sense/WallSense.h  --  ultrasonic readings to "is there a wall" and a centring trim. No
-//  hardware, no Arduino.h - testable under env:native.
-//
-//  Readings carry their US_OFFSET_*, so (left - right) / 2 is the offset from the corridor centre.
-//  Each sensor refreshes every US_SENSOR_COUNT * US_SLOT_MS, so a reading can be that old.
-//  docs/architecture/modules/wall_sense.md
+// sense/WallSense.h  --  ultrasonic readings to walls and a centring trim. No hardware, no
+// Arduino.h. (left - right) / 2 is the offset from the corridor centre.
+// docs/architecture/modules/wall_sense.md
 // ============================================================================
 
 #pragma once
@@ -16,7 +13,6 @@
 #include "spec/tuning/WallFollow.h"
 #include "core/RobotState.h"
 
-// The defaults are the values in spec/tuning/WallFollow.h.
 struct WallParams {
     uint16_t sideMm = WALL_PRESENT_SIDE_MM;      // side reading below this = wall
     uint16_t frontMm = WALL_PRESENT_FRONT_MM;    // front reading below this = wall
@@ -31,9 +27,7 @@ struct WallParams {
     float steerMaxDeg = STEER_MAX_DEG;
 };
 
-// One tick's view of the three sensors.
 struct WallView {
-    // Echo heard (usValid) for each sensor.
     bool frontValid = false;
     bool leftValid = false;
     bool rightValid = false;
@@ -61,9 +55,8 @@ inline WallView wallView(const RobotState &state, const WallParams &p)
     return v;
 }
 
-// Lateral error in mm, positive when the robot sits right of centre (steer CCW to fix it).
-// False when neither side wall is in view, or when both are but disagree with the corridor width:
-// one of them is wrong and there is no telling which.
+// Positive = right of centre. False with no side wall, or when the two disagree with the
+// corridor width.
 inline bool wallCenterError(const WallView &v, const WallParams &p, float &errMm)
 {
     const float center = static_cast<float>(p.centerDistMm);
@@ -87,7 +80,7 @@ inline bool wallCenterError(const WallView &v, const WallParams &p, float &errMm
     return false;
 }
 
-// Which walls the last error came from; the filter restarts when it changes.
+// The filter restarts when this changes.
 enum class WallMode : uint8_t { None, Both, LeftOnly, RightOnly };
 
 struct WallSteer {
@@ -99,22 +92,17 @@ struct WallSteer {
     WallMode mode = WallMode::None;
 };
 
-// Weight of the newest error in the filter. There is no derivative term: a sensor refreshes every
-// 60 ms but is read every tick, so a derivative only spikes at each refresh.
+// No D term: a sensor refreshes every 60 ms, so a derivative only spikes.
 constexpr float WALL_ERR_FILTER = 0.5f;
 
-// The caller moved the heading frame by `deltaDeg` (headingSet): keep the bias anchored to it.
+// The heading frame moved by `deltaDeg`: keep the bias with it.
 inline void wallSteerShiftFrame(WallSteer &w, float deltaDeg)
 {
     w.anchorDeg = headingWrapDeg(w.anchorDeg + deltaDeg);
 }
 
-// Heading offset (deg, CCW positive) toward the centre line. A proportional term alone leaves an
-// offset of (heading error / kp), so the integral learns the error of the heading reference and
-// keeps applying it through gaps in the walls. The learned bias belongs to the heading it was
-// learned at: a turn drops it by itself. With no wall to confirm it, it is held for a gap in the
-// walls, then faded out: a bias learned from a bad reading must not be applied for ever.
-// `headingDeg` is the gyro heading.
+// Heading offset (CCW positive) toward the centre. The integral learns the heading reference's
+// error and holds it through gaps in the walls, then fades it; a turn drops it.
 inline float wallSteerTrim(WallSteer &w, const WallView &v, const WallParams &p, float headingDeg,
                            uint16_t dtMs)
 {
@@ -148,7 +136,7 @@ inline float wallSteerTrim(WallSteer &w, const WallView &v, const WallParams &p,
         w.filtMm += WALL_ERR_FILTER * (err - w.filtMm);
         trim += p.kp * w.filtMm;
 
-        // Learn only while the output has room, so a saturated trim cannot wind the bias up.
+        // No learning while saturated.
         const bool pinned =
             (trim > p.steerMaxDeg && w.filtMm > 0.0f) || (trim < -p.steerMaxDeg && w.filtMm < 0.0f);
         if (!pinned) {

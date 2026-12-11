@@ -1,6 +1,5 @@
 // ============================================================================
-//  line_sensors.cpp  --  8-channel analog IR array, direct ADC register access.
-//  docs/architecture/modules/line_sensors.md
+// line_sensors.cpp  --  8-channel IR array on the ADC. docs/architecture/modules/line_sensors.md
 // ============================================================================
 
 #include "hal/line_sensors.h"
@@ -15,7 +14,7 @@
 namespace
 {
 
-// The register code below is hand-mapped to these pins.
+// Hand-mapped to these pins.
 constexpr bool irChannelsAreAdc0To7(const uint8_t (&pins)[IR_CHANNEL_COUNT])
 {
     for (uint8_t i = 0; i < IR_CHANNEL_COUNT; ++i) {
@@ -31,7 +30,7 @@ static_assert(PIN_IR_EMITTER == 36, "IR emitter enable must be pin 36 (PC1)");
 
 constexpr uint8_t kEmitterBit = _BV(PC1);
 
-// ADPS2:0 is log2 of the ADC clock division factor (datasheet table 127).
+// ADPS2:0 is log2 of the divider (datasheet table 127).
 constexpr uint8_t adcPrescalerBits(uint8_t divisor)
 {
     uint8_t bits = 0;
@@ -43,11 +42,11 @@ constexpr uint8_t adcPrescalerBits(uint8_t divisor)
 static_assert(IR_ADC_PRESCALER >= 2 && IR_ADC_PRESCALER <= 128 &&
                   (IR_ADC_PRESCALER & (IR_ADC_PRESCALER - 1)) == 0,
               "IR_ADC_PRESCALER must be a power of two from 2 to 128");
-// Only validated up to 1 MHz on the bench (decisions/0005).
+// Validated only up to 1 MHz (decisions/0005).
 static_assert(CPU_HZ / IR_ADC_PRESCALER <= 1000000UL,
               "IR_ADC_PRESCALER gives an ADC clock above 1 MHz");
 
-// _delay_us() below is computed from the F_CPU macro, the ADC clock from CPU_HZ.
+// _delay_us() uses F_CPU, the ADC clock CPU_HZ.
 static_assert(CPU_HZ == F_CPU,
               "CPU_HZ in spec/fixed/Hardware.h must match the F_CPU the build uses");
 
@@ -55,8 +54,7 @@ constexpr uint8_t kAdcPrescalerBits = adcPrescalerBits(IR_ADC_PRESCALER);
 
 inline uint16_t convert(uint8_t channel)
 {
-    // Every conversion picks its own channel group: the Arduino core's analogRead() leaves
-    // MUX5 set after reading A8-A15 (A8, say), which would silently turn this into ADC8-15.
+    // analogRead() of A8-A15 leaves MUX5 set, which would select ADC8-15.
     ADCSRB &= ~_BV(MUX5);
     ADMUX = _BV(REFS0) | channel; // AVcc reference, right-adjusted, MUX4:0 = channel
     ADCSRA |= _BV(ADSC);

@@ -1,22 +1,14 @@
 // ============================================================================
-//  store/RunTrace.h  --  a record of the last run, kept in the EEPROM so a run made with no cable
-//  can be read afterwards. Pure logic, no Arduino.h - testable under env:native.
+// store/RunTrace.h  --  a record of the last run in the EEPROM, to be read afterwards when no
+// cable was attached. Pure logic, no Arduino.h.
 //
-//  One sample every TRACE_EVERY_MM of odometer while the run goes (every TRACE_IDLE_MS while it
-//  stands or turns on the spot): the odometer and the time it was reached at, phase, fault, moves,
-//  speed, heading and the three ultrasonic readings. By distance, so two runs can be laid side by
-//  side at the same place on the route and the time between two points read off.
-//  The EEPROM starts a byte write and lets the CPU go on, so the
-//  samples are written as the run drives, a byte a tick, never waiting on the chip (a map save
-//  waits, and cannot be made on the move). A sample that finds the queue still full is dropped and
-//  counted.
+// A sample every TRACE_EVERY_MM (every TRACE_IDLE_MS standing), written a byte a tick without
+// waiting on the chip; a sample that finds the queue full is dropped.
 //
-//    TRACE_ADDR   header: magic, format, run id        4 bytes
-//                 samples, one after the other         TRACE_RECORD_BYTES each
+//   TRACE_ADDR   header: magic, format, run id
+//                samples, TRACE_RECORD_BYTES each
 //
-//  A full region goes round again: the end of a run, where it went wrong, is always kept.
-//  Each sample carries the run id, so the samples a longer earlier run left behind are not read as
-//  this run's. The region lies past the maps' layout (store/MapStore.h) and touches nothing of it.
+// A full region goes round, so the end of a run is always kept. Each sample carries the run id.
 // ============================================================================
 
 #pragma once
@@ -35,8 +27,7 @@ constexpr uint16_t TRACE_RECORD_BYTES = 13;
 constexpr uint16_t TRACE_FIRST_ADDR = TRACE_ADDR + TRACE_HEADER_BYTES;
 constexpr uint16_t TRACE_RECORDS_MAX = (EEPROM_BYTES - TRACE_FIRST_ADDR) / TRACE_RECORD_BYTES;
 constexpr uint16_t TRACE_END_ADDR = TRACE_FIRST_ADDR + TRACE_RECORDS_MAX * TRACE_RECORD_BYTES;
-// A sample every 90 mm: at 650 mm/s, the fast run's top level, 94 bytes a second of the 100 a
-// byte-a-tick writer can start. Standing still: a sample every 300 ms.
+// 90 mm at 650 mm/s is 94 bytes a second of the 100 the writer can start.
 constexpr uint16_t TRACE_EVERY_MM = 90;
 constexpr uint16_t TRACE_IDLE_MS = 300;
 static_assert(TRACE_ADDR >= STORE_END, "the trace must not overlap the map layout");
@@ -88,7 +79,7 @@ inline void pack(const TraceSample &s, uint8_t runId, uint8_t out[TRACE_RECORD_B
 
 } // namespace run_trace_detail
 
-// The writer: a small queue of bytes for sequential addresses, drained a byte a tick.
+// A queue of bytes for sequential addresses, drained a byte a tick.
 struct RunTrace {
     EepromPort port; // not plugged: nothing is kept
     static constexpr uint8_t kQueue = 32;
@@ -112,7 +103,7 @@ inline void runTraceInit(RunTrace &rt, const EepromPort &port)
 namespace run_trace_detail
 {
 
-// The address after `a`: from the region's end back to the first sample.
+// The address after `a`, wrapping to the first sample.
 inline uint16_t after(uint16_t a)
 {
     return a + 1u == TRACE_END_ADDR ? TRACE_FIRST_ADDR : static_cast<uint16_t>(a + 1u);
@@ -135,7 +126,6 @@ inline bool put(RunTrace &rt, uint8_t b)
     return true;
 }
 
-// The id of the run before, if the header is a good one.
 inline bool readHeader(const EepromPort &p, uint8_t &runId)
 {
     const uint16_t magic =
@@ -149,7 +139,7 @@ inline bool readHeader(const EepromPort &p, uint8_t &runId)
 
 } // namespace run_trace_detail
 
-// The run begins: a new run id, which makes the samples of the run before unreadable at once.
+// A new run id makes the previous run's samples unreadable.
 inline void runTraceBegin(RunTrace &rt)
 {
     if (!eepromPlugged(rt.port) || rt.began) {
@@ -169,7 +159,7 @@ inline void runTraceBegin(RunTrace &rt)
     run_trace_detail::put(rt, rt.runId);
 }
 
-// Queue a sample. False if it was dropped (no room in the queue).
+// False if dropped (no room).
 inline bool runTracePut(RunTrace &rt, const TraceSample &s)
 {
     if (!rt.began) {
@@ -188,8 +178,7 @@ inline bool runTracePut(RunTrace &rt, const TraceSample &s)
     return true;
 }
 
-// Once a tick: start the next byte's write if the chip is free. Never waits. A byte that already
-// holds its value is passed over (a write wears the cell).
+// Start the next byte's write if the chip is free. An unchanged byte is skipped (wear).
 inline void runTraceDrain(RunTrace &rt)
 {
     if (!eepromPlugged(rt.port)) {
@@ -210,8 +199,7 @@ inline void runTraceDrain(RunTrace &rt)
 
 // ---- Reading it back ---------------------------------------------------------------------------
 
-// The run id and the samples of the last run that began: `n` of them, the oldest in slot `first`,
-// read with runTraceGet().
+// `n` samples of the last run, the oldest in slot `first`.
 inline bool runTraceRead(const EepromPort &p, uint8_t &runId, uint16_t &n, uint16_t &first)
 {
     if (!eepromPlugged(p) || !run_trace_detail::readHeader(p, runId)) {
@@ -232,8 +220,7 @@ inline bool runTraceRead(const EepromPort &p, uint8_t &runId, uint16_t &n, uint1
         lastT = t10;
         ++n;
     }
-    // Not full, it has not gone round: a time that steps back is a sample left from an earlier
-    // format's run of the same id, and the run ends before it.
+    // A time that steps back is a leftover sample: the run ends before it.
     if (n < TRACE_RECORDS_MAX && first != 0) {
         n = first;
         first = 0;
@@ -241,7 +228,6 @@ inline bool runTraceRead(const EepromPort &p, uint8_t &runId, uint16_t &n, uint1
     return true;
 }
 
-// The `i`th sample from the oldest.
 inline TraceSample runTraceGet(const EepromPort &p, uint16_t first, uint16_t i)
 {
     const uint16_t slot = static_cast<uint16_t>((first + i) % TRACE_RECORDS_MAX);
