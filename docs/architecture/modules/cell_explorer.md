@@ -66,9 +66,14 @@ step ([step_cell](step_cell.md)), the turn ([motion_primitives](motion_primitive
   again: if the way on is still straight back it reverses the next tile, as far as the tiles that step
   covered and no more than `backMaxTiles` in a row. This holds at the start of a drive to a tile too,
   so Section B's proof leaves the finish in reverse. Not after a step cut short or one without a
-  verdict. A stuck reverse is accepted within `stuckAcceptMm` standing still, otherwise `StuckStep`;
+  verdict. A reverse that comes to rest far short of its end is `StuckStep`;
   wheels held hard well short of the end are cut by the motion controller first (`Stall`)
   ([0025](../decisions/0025-back-out-of-a-dead-end.md)).
+
+**Arrival.** A forward or reverse move that stops has arrived once its profile has run out and the
+wheels have been still for `STOP_STILL_MS`, no more than `stuckAcceptMm` short of its end or any
+distance past it: friction does not let the loops close the last millimetres, and past the point
+they back too gently to move.
 
 **Drive-to-tile mode** (`cellExplorerDriveTo`) runs the same Sense, Turn and Step; only the next tile
 differs. It comes from `explorerRoute` ([maze](maze.md)): the shortest path over checked edges,

@@ -22,8 +22,8 @@ constexpr uint8_t SECTION_A_TURN_RETRIES = 3;
 // a robot that stopped well off the centre still jams (a host simulation freed ~20 mm, not 24).
 constexpr float SECTION_A_TURN_FREE_MM = 15.0f;
 constexpr uint8_t SECTION_A_MAX_BLOCKED = 20; // blocked steps in a run before it gives up
-// A step that makes no progress (a stiction stop short of its target) this close to the target,
-// standing still, is taken as arrived instead of a fault.
+// A move whose profile has run out and whose wheels stand this close short of its end, or past it,
+// has arrived (mission/CellExplorer.h).
 constexpr float SECTION_A_STUCK_ACCEPT_MM = 20.0f;
 
 // ---- Dead ends -------------------------------------------------- [DESIGN] --

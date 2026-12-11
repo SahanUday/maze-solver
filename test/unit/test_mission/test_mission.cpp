@@ -114,30 +114,46 @@ static void test_a_frozen_drive_goes_on_at_once_and_a_live_one_stands_to_read()
     }
 }
 
-// A drive that stops past its point on the target, standing still, has arrived: it does not back to
-// the point and call itself stuck (fast run, 2026-12-09: 20+ mm past from 500 mm/s).
-static void test_a_drive_standing_past_its_point_on_the_target_has_arrived()
+// Wheels at rest where a move's profile ends have arrived at once, a little short of it or past it,
+// on the target or on the way: not 2 s later as a stuck step (explore run, 2026-12-09), nor by
+// backing to a point it ran past (fast run, same day). Far short is not arrived.
+static void test_a_move_at_rest_by_its_end_has_arrived()
 {
+    struct Row {
+        float shortMm;
+        bool onTarget, arrives;
+        const char *name;
+    };
+    const Row rows[] = {
+        {12.0f, false, true, "short, on the way"}, {-40.0f, false, true, "past, on the way"},
+        {-40.0f, true, true, "past, on target"},   {12.0f, true, true, "short, on target"},
+        {80.0f, true, false, "far short"},
+    };
     static MissionManager ms;
     const MissionParams p = missionParams();
-    missionReset(ms);
-    CellExplorer &ce = ms.explore;
-    cellExplorerStart(ce, MotionFeedback{});
-    cellExplorerDriveKept(ce, ce.map.pos, true, false);
-    ce.phase = ExplorePhase::Step;
-    ce.decided = true;
-    ce.step.openAhead = true;
-    Perception pc;
-    pc.motion.distMm = 30.0f; // past the move's end, which the profile has reached
-    ce.step.straight.targetMm = 0.0f;
-    ce.step.straight.refMm = 0.0f;
-    ce.step.straight.refSpeedMmS = 0.0f;
-    MotionTarget target;
-    ExploreStatus st = ExploreStatus::Running;
-    for (int i = 0; i < 400 && st == ExploreStatus::Running; ++i) {
-        st = cellExplorerStep(ce, p, ExploreInput{}, pc, target);
+    for (const Row &r : rows) {
+        missionReset(ms);
+        CellExplorer &ce = ms.explore;
+        cellExplorerStart(ce, MotionFeedback{});
+        if (r.onTarget) {
+            cellExplorerDriveKept(ce, ce.map.pos, true, false);
+        }
+        ce.phase = ExplorePhase::Step;
+        ce.decided = true;
+        ce.step.openAhead = true;
+        ce.step.straight.targetMm = 300.0f; // the profile has reached the end
+        ce.step.straight.refMm = 300.0f;
+        Perception pc;
+        pc.motion.distMm = 300.0f - r.shortMm;
+        MotionTarget target;
+        ExploreStatus st = ExploreStatus::Running;
+        for (int i = 0; i < 30 && st == ExploreStatus::Running && ce.phase == ExplorePhase::Step;
+             ++i) {
+            st = cellExplorerStep(ce, p, ExploreInput{}, pc, target);
+        }
+        TEST_ASSERT_EQUAL_MESSAGE(
+            r.arrives, st == ExploreStatus::AtTarget || ce.phase != ExplorePhase::Step, r.name);
     }
-    TEST_ASSERT_EQUAL(static_cast<int>(ExploreStatus::AtTarget), static_cast<int>(st));
 }
 
 // The corner before the target is taken from rest, for the side walls to centre the robot, unless
@@ -566,7 +582,7 @@ int main(int, char **)
     RUN_TEST(test_a_drive_facing_the_way_out_rolls_over_the_target);
     RUN_TEST(test_a_kept_run_resolves_its_parts_and_needs_what_the_exploring_kept);
     RUN_TEST(test_a_frozen_drive_goes_on_at_once_and_a_live_one_stands_to_read);
-    RUN_TEST(test_a_drive_standing_past_its_point_on_the_target_has_arrived);
+    RUN_TEST(test_a_move_at_rest_by_its_end_has_arrived);
     RUN_TEST(test_the_corner_before_the_target_is_an_arc_only_when_asked);
     RUN_TEST(test_a_failure_set_by_the_caller_cuts_the_motors);
     RUN_TEST(test_nothing_moves_until_the_start_button);

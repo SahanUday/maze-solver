@@ -171,7 +171,7 @@ template <uint8_t N> struct CellExplorerT {
     bool lateTaken = false; // the stop was taken from the offer: the caller is to be told
     bool crept = false;     // this step has carried on for a stop due farther on (creepOffer)
     bool braking = false;
-    uint16_t stillMs = 0; // standing still since braking, or on the target
+    uint16_t stillMs = 0; // standing still since braking, or at the end of a move
 
     float headingFixDeg = 0.0f;
     uint16_t moves = 0;
@@ -617,11 +617,17 @@ inline bool standingStill(const MotionFeedback &fb)
     return fb.speedMmS < STOP_STILL_MM_S && fb.speedMmS > -STOP_STILL_MM_S;
 }
 
-// Wheels that stuck a little short of a move's end, standing still, have arrived: the next move
-// starts from where it stands.
-inline bool stuckAtEnd(const Straight &s, const CellExplorerParams &p, const MotionFeedback &fb)
+// A stopping move whose profile has run out, the wheels at rest for STOP_STILL_MS, no more than
+// `stuckAcceptMm` short: it has arrived. Friction does not let the loops close the rest, and past
+// the point they back too gently to move. The next move starts from where it stands.
+template <uint8_t N>
+inline bool settled(CellExplorerT<N> &ce, const CellExplorerParams &p, const MotionFeedback &fb)
 {
-    return absf(s.targetMm - fb.distMm) <= p.stuckAcceptMm && standingStill(fb);
+    const Straight &s = ce.step.straight;
+    const bool still = s.vEndMmS == 0.0f && s.refSpeedMmS == 0.0f && standingStill(fb);
+    ce.stillMs = still ? static_cast<uint16_t>(ce.stillMs + p.dtMs) : 0;
+    const float shortMm = s.forward ? s.targetMm - fb.distMm : fb.distMm - s.targetMm;
+    return ce.stillMs >= STOP_STILL_MS && shortMm <= p.stuckAcceptMm;
 }
 
 // The status for a finished search.
@@ -877,17 +883,6 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                     return ExploreStatus::Braked;
                 }
             }
-            // Standing still on the target, the move's profile run out: arrived, wherever on the
-            // tile. From 500 mm/s the robot stopped 20+ mm past its point (2026-12-09), and the
-            // step, backing to it too gently to move, would have called itself stuck.
-            if (!ce.braking) {
-                const bool still = ce.targetMode && ce.map.pos == ce.target &&
-                                   ce.step.straight.refSpeedMmS == 0.0f && standingStill(fb);
-                ce.stillMs = still ? static_cast<uint16_t>(ce.stillMs + p.dtMs) : 0;
-                if (ce.stillMs >= STOP_STILL_MS) {
-                    return searchOver(ce);
-                }
-            }
             // Not before an arc: the corner tile is entered when the arc is done.
             if (ce.step.wallsReady && !ce.decided && !ce.step.blocked && !ce.stopHere &&
                 !ce.arcPending) {
@@ -895,7 +890,7 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                     return ExploreStatus::Fault;
                 }
             }
-            if (st == MoveStatus::Stuck && !ce.braking && stuckAtEnd(ce.step.straight, p, fb)) {
+            if (!ce.braking && settled(ce, p, fb)) {
                 st = MoveStatus::Done; // the walls put the centre right again
             }
             if (st == MoveStatus::Stuck && !ce.braking) {
@@ -979,8 +974,7 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
 
         case ExplorePhase::BackOut: {
             const MoveStatus st = stepCellBackStep(ce.step, p.step, fb, pc.walls, p.dtMs, target);
-            const bool arrived = st == MoveStatus::Done ||
-                                 (st == MoveStatus::Stuck && stuckAtEnd(ce.step.straight, p, fb));
+            const bool arrived = st == MoveStatus::Done || settled(ce, p, fb);
             if (st == MoveStatus::Stuck && !arrived) {
                 ce.fault = MissionFault::StuckStep;
                 return ExploreStatus::Fault;
