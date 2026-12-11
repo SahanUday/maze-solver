@@ -50,7 +50,8 @@ from one step of a ladder, `KEPT_FAST_LEVELS`, chosen by `KEPT_FAST_LEVEL` (crui
 pivot rate and acceleration per level; [0039](../decisions/0039-corners-as-arcs-in-the-fast-run.md),
 [0044](../decisions/0044-the-fast-run-climbs-in-levels-and-drops-the-stops-it-does-not-need.md)). The default
 is level 6 (650 mm/s straights, 450 mm/s arcs, 1700 mm/s^2, braking at `KEPT_FAST_DECEL_MM_S2`); what each
-level did on the robot is in `spec/tuning/KeptRun.h`. Compile-time checks keep a level inside the wheels'
+level did on the robot is in [the tuning note](../../calibration/2026-12-09-fast-run-tuning.md). Compile-time
+checks keep a level inside the wheels'
 speed at 95% duty and its stopping distance inside the sampling lead and the tile after it.
 
 It rolls off the marker's tile and over the gap at `KEPT_FAST_APPROACH_SPEED_MM_S` (450 mm/s), and over marker

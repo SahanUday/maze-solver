@@ -64,4 +64,4 @@ it is not in view. Each corner is taken once (`lineCornerDoneMm`).
 2026-12-09, full course, fast run: the line went from 7.47 s (no record) to 6.13-6.24 s. The
 right-angle corner, the only one the record shows as sharp (84-86 degrees right), took 0.9 s searching
 before the planned arc; with it the robot turns it in one arc at about 300 mm/s. The tuning and the runs
-behind each value are in `include/spec/tuning/KeptRun.h` (`KEPT_FAST_LINE_*`).
+behind each value (`KEPT_FAST_LINE_*`) are in [the tuning note](../../calibration/2026-12-09-fast-run-tuning.md).
