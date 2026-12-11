@@ -525,9 +525,10 @@ inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perc
     const bool kept = !ms.lineRec.on && lineProfileUsable(ms.lineRec.profile, p.lineUse) &&
                       along < lineProfileLengthMm(ms.lineRec.profile);
     LineCorner corner;
-    const bool planned =
-        kept && lineProfileCornerAhead(ms.lineRec.profile, p.lineUse, along, corner) &&
-        corner.atMm > ms.lineCornerDoneMm && lineProfileInPlanned(corner, p.lineUse, along);
+    const bool inCorner = kept &&
+                          lineProfileCornerAhead(ms.lineRec.profile, p.lineUse, along, corner) &&
+                          lineProfileInPlanned(corner, p.lineUse, along);
+    const bool planned = inCorner && corner.atMm > ms.lineCornerDoneMm;
     if (ms.lineArcOn) {
         if (arcStep(ms.lineArc, p.step.plan, pc.motion, p.dtMs, target) == MoveStatus::Running) {
             return PartStatus::Running;
@@ -565,7 +566,9 @@ inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perc
     }
     const LineStatus ls =
         lineFollowStep(ms.line, lp, pc.motion, pc.line, pc.floor, pc.inclineCounts, p.dtMs, target);
-    if (kept && !planned && ls == LineStatus::Following && pc.line.onLine) {
+    // Not in a planned corner's window, taken or not: after its arc the record may still show it
+    // ahead, and the robot would turn it again.
+    if (kept && !inCorner && ls == LineStatus::Following && pc.line.onLine) {
         // Into the bend ahead before the array sees it; the line's own steering corrects the rest.
         target.headingRefDeg = headingWrapDeg(
             target.headingRefDeg + lineProfileSteerAhead(ms.lineRec.profile, p.lineUse, along));

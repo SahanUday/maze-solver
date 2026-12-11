@@ -44,6 +44,9 @@ and with no record at all, the line is driven at its own settings, as one never 
 
 ## The planned corner
 
+Inside a planned corner's window the record adds no turn-in and no turn rate, before the arc or after it:
+the arc and the array take the corner, and the record may still show it ahead of a robot already round it.
+
 In a sharp corner's window the line follower runs as ever until the array tells the corner: the line off
 to the corner's side by `planTriggerErrMm`, or gone. The mission then begins an `Arc`
 ([motion_primitives](motion_primitives.md)) of `planRadiusMm` at `planSpeedMmS` through the record's

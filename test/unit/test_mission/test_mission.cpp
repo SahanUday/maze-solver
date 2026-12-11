@@ -563,6 +563,12 @@ static void test_a_sharp_corner_of_the_line_is_one_arc_begun_by_the_array()
     }
     MissionParams p = missionParams();
     keptParamsSet(p, true);
+    p.lineUse.planDeg = 60.0f; // the corner's window and turn-in, whatever they are tuned to
+    p.lineUse.planBeforeMm = 200.0f;
+    p.lineUse.planAfterMm = 80.0f;
+    p.lineUse.steerLeadMm = 60.0f;
+    p.lineUse.steerMaxDeg = 30.0f;
+    p.lineUse.tightDeg = 25.0f;
     struct Row {
         float along, errMm;
         bool arc;
@@ -600,8 +606,12 @@ static void test_a_sharp_corner_of_the_line_is_one_arc_begun_by_the_array()
         // Round: the follower has it, and the same corner, the line gone, is not taken again.
         pc.motion.distMm = ms.lineArc.targetMm + 1.0f;
         pc.motion.headingDeg = -84.0f;
+        pc.line.errMm = 0.0f;
         mission_detail::runLine(ms, p, pc, t);
         TEST_ASSERT_FALSE(ms.lineArcOn);
+        // Still short of where the record has the corner, but it is turned: not turned again.
+        TEST_ASSERT_FLOAT_WITHIN(1.0f, -84.0f, t.headingRefDeg);
+        TEST_ASSERT_EQUAL_FLOAT(0.0f, t.yawRateRefDps);
         pc.line.onLine = false;
         pc.line.allWhite = true;
         mission_detail::runLine(ms, p, pc, t);
