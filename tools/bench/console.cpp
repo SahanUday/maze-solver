@@ -106,8 +106,6 @@ void runCommand(char *line)
         cmdTurn(a1);
     } else if (strcmp(cmd, "a") == 0) {
         cmdArc(a1, a2, a3, a4, a5, a6);
-    } else if (strcmp(cmd, "la") == 0) {
-        cmdLead(a1);
     } else if (strcmp(cmd, "rq") == 0) {
         cmdRamp(a1);
     } else if (strcmp(cmd, "use") == 0) {

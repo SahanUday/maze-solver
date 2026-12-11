@@ -29,7 +29,7 @@ static TraceSample sample(uint32_t tMs, uint8_t moves)
 // A tick: the caller puts a sample when one is due, and the writer drains a byte.
 static void drainAll(RunTrace &rt)
 {
-    for (int i = 0; i < 10000 && runTracePending(rt) > 0; ++i) {
+    for (int i = 0; i < 10000 && rt.count > 0; ++i) {
         runTraceDrain(rt);
     }
 }

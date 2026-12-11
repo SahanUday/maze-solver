@@ -407,7 +407,7 @@ inline void beginArc(CellExplorerT<N> &ce, const CellExplorerParams &p, float en
     const bool left = ce.arcTurn > 0;
     arcBegin(ce.arc, entryMm, refMm, refSpeedMmS, stepCellArcSpeed(ce.step, p.step),
              stepCellArcRadius(ce.step, p.step), gridHeading(ce.h0, ce.map.heading),
-             left ? 90.0f : -90.0f, p.step.arc.rampFrac, p.step.arc.leadMs);
+             left ? 90.0f : -90.0f, p.step.arc.rampFrac);
     ce.arcTo = left ? maze::turnLeft(ce.map.heading) : maze::turnRight(ce.map.heading);
     ce.arcPending = false;
     ce.phase = ExplorePhase::Arc;

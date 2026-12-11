@@ -45,7 +45,7 @@ These limits hold whatever the controller does (they are set in [`bench.h`](benc
 | `sf <mm> [mm/s]` | as `s`, with the fast run's plan and feedforward |
 | `t <deg>` | closed-loop turn in place, CCW positive |
 | `a <mm/s> <r mm> <deg> [tiles] [ff\|d] [mvwc]` | a corner as the fast run takes it; `h` explains the options |
-| `rq [share]`, `la [ms]` | the arc's turn-rate ramp share and look-ahead |
+| `rq [share]` | the arc's turn-rate ramp share |
 | `use e\|s\|f` | `s` and `t` run with the explore's, safe run's or fast run's plan and gains |
 | `g [kpT kdT kiH [kpD kiD]]` | set the gains in use until reset; no numbers prints them |
 | `p`, `h`, `x` | settings, help, stop |
@@ -85,7 +85,7 @@ to the command that is running.
 | `drive.cpp` | the only place that writes the motors | |
 | `open_loop.cpp` | fixed duty on each wheel | `o` |
 | `moves.cpp` | closed-loop straights and turns, and their gains | `s`, `sf`, `t`, `use`, `g` |
-| `arc.cpp` | a fast-run corner | `a`, `rq`, `la` |
+| `arc.cpp` | a fast-run corner | `a`, `rq` |
 | `bench.h` | safety limits, shared state, helpers (`helpers.cpp`) | |
 | `commands.h` | the functions the files call in each other | |
 

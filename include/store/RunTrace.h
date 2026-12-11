@@ -208,12 +208,6 @@ inline void runTraceDrain(RunTrace &rt)
     }
 }
 
-// Bytes still waiting to be written.
-inline uint8_t runTracePending(const RunTrace &rt)
-{
-    return rt.count;
-}
-
 // ---- Reading it back ---------------------------------------------------------------------------
 
 // The run id and the samples of the last run that began: `n` of them, the oldest in slot `first`,

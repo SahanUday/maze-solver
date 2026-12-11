@@ -180,10 +180,6 @@ constexpr float KEPT_FAST_ARC_ENTRY_LATE_MM = keptFastArcLateMm(KEPT_FAST_ARC_SP
 // (450) ran such pairs, 14 deg off at worst.
 constexpr float KEPT_FAST_ARC_CHAIN_SPEED_MM_S = 450.0f;
 constexpr float KEPT_FAST_ARC_CHAIN_LATE_MM = keptFastArcLateMm(KEPT_FAST_ARC_CHAIN_SPEED_MM_S);
-// The arc's references are taken this far ahead in time, for the lag of the robot's turn behind
-// them. 0 until the bench shows a value (2026-12-09: at 400 mm/s the turn ran on 16 deg past a
-// left corner's end).
-constexpr float KEPT_FAST_ARC_LEAD_MS = 0.0f;
 // From rest, a first corner within two tiles is driven to at the arc's speed, no faster: Section
 // B's first corner, from the entry tile, came in wide at levels 6 and above (2026-12-09).
 constexpr float KEPT_FAST_ARC_REST_LEG_CAP_MM = 2.0f * static_cast<float>(TILE_PITCH_MM);

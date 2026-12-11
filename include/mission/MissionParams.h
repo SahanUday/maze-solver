@@ -168,7 +168,6 @@ inline void keptParamsSet(MissionParams &p, bool fast)
     p.step.arc.chainMax = KEPT_FAST_ARC_CHAIN_MAX;
     p.step.arc.rampFrac = KEPT_FAST_ARC_RAMP;
     p.step.arc.entryLateMm = KEPT_FAST_ARC_ENTRY_LATE_MM;
-    p.step.arc.leadMs = KEPT_FAST_ARC_LEAD_MS;
     p.step.arc.restLegCapMm = KEPT_FAST_ARC_REST_LEG_CAP_MM;
     p.step.arc.restLegSpeedMmS = KEPT_FAST_ARC_REST_LEG_SPEED_MM_S;
     p.step.arc.chainSpeedMmS = KEPT_FAST_ARC_CHAIN_SPEED_MM_S;

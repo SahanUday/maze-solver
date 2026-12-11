@@ -54,10 +54,9 @@ void cmdGains(const char *a1, const char *a2, const char *a3, const char *a4, co
 void moveTick();
 void moveEnd(const __FlashStringHelper *why);
 
-// arc.cpp: `a`, `rq`, `la`
+// arc.cpp: `a`, `rq`
 void cmdArc(char *a1, char *a2, char *a3, char *a4, char *a5, char *a6);
 void cmdRamp(const char *a1);
-void cmdLead(const char *a1);
 void arcTick();
 void arcEnd(const __FlashStringHelper *why);
 

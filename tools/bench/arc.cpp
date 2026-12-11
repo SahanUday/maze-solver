@@ -1,6 +1,6 @@
 // ============================================================================
 //  tools/bench/arc.cpp  --  `a`: a corner as the fast run takes it (the mission's arcBegin/arcStep,
-//  with no wall steering), and its two settings (`rq`, `la`).
+//  with no wall steering), and its setting (`rq`).
 // ============================================================================
 
 #include <stdlib.h>
@@ -226,7 +226,7 @@ void arcTick()
             const float entry =
                 (g_arcAtMeasured || g_arcByWall) ? g_per.motion.distMm : g_straight.targetMm;
             arcBegin(g_arc, entry, g_straight.refMm, g_straight.refSpeedMmS, g_arcSpeed,
-                     g_arcRadius, g_moveHeading0, g_arcSweep, g_arcRamp, g_fast.step.arc.leadMs);
+                     g_arcRadius, g_moveHeading0, g_arcSweep, g_arcRamp);
             g_arcFirst = true;
             g_arcLeg = ArcLeg::Arc;
             g_arcLegStartMs = g_state.timestampMs;
@@ -291,16 +291,6 @@ void cmdRamp(const char *a1)
     }
     Serial.print(F("ramp,"));
     Serial.println(g_fast.step.arc.rampFrac, 2);
-}
-
-// la [ms]: how far ahead the arcs' references are taken (KEPT_FAST_ARC_LEAD_MS).
-void cmdLead(const char *a1)
-{
-    if (a1 != nullptr) {
-        g_fast.step.arc.leadMs = static_cast<float>(atof(a1));
-    }
-    Serial.print(F("lead_ms,"));
-    Serial.println(g_fast.step.arc.leadMs, 0);
 }
 
 } // namespace bench
