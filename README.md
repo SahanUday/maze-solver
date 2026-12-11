@@ -1,14 +1,81 @@
-# maze-solver
+<h1 align="center">maze-solver</h1>
 
-An Arduino Mega 2560 robot that explores a two-section maze, then drives it again by the best way it
-found. Built for the EE4360 maze solver competition at the University of Moratuwa
-([rules](docs/Maze_Solver.pdf)).
+<p align="center">
+An Arduino Mega 2560 robot that explores a two-section maze, then drives it again by the best way it found.<br>
+Built for the EE4360 maze solver competition, University of Moratuwa.
+</p>
 
-The course is Section A (a 4 x 4 maze), a bridge crossed by following a line, and Section B (a 9 x 9 maze).
+<p align="center">
+  <img alt="CI" src="https://github.com/SahanUday/maze-solver/actions/workflows/ci.yml/badge.svg">
+  <img alt="Platform" src="https://img.shields.io/badge/ATmega2560-PlatformIO-orange">
+  <img alt="Language" src="https://img.shields.io/badge/C%2B%2B-17-blue">
+  <img alt="License" src="https://img.shields.io/badge/license-MIT-green">
+</p>
+
+<p align="center">
+  <img src="docs/media/safe-vs-fast-run.gif" alt="Animation of the safe run and the fast run on the same course: the fast run finishes in 19.68 s, the safe run in 62.0 s" width="840">
+</p>
+
+<p align="center"><sub>
+The same course driven twice: the safe run (62.0 s) and the fast run (19.68 s), from the rehearsal of
+2026-12-09. This is not camera footage. It replays the robot's own EEPROM trace
+([the three trials](docs/calibration/2026-12-09-three-trials.md)) at 6x speed, with the path dead-reckoned
+from the odometer and gyro, so the shapes are approximate.
+</sub></p>
+
+## Highlights
+
+- **Explore once, then drive the best way.** The first run explores both sections with flood-fill, proves
+  the quickest path in each and keeps the maps in EEPROM. The next runs read them back.
+- **Three runs from one firmware.** A DIP switch picks explore, safe or fast, so nothing is reprogrammed
+  between trials.
+- **Fast run with arc corners.** It drives the kept maps without changing them, at higher speed, taking
+  corners in arcs.
+- **Crosses the bridge by its line.** The 8-channel IR array follows the black line, and the line's shape is
+  saved to be driven faster next time.
+- **Register-level drivers.** Motors, encoders, ultrasonics and the line sensor are driven
+  through AVR registers, not `digitalWrite`.
+- **Logic tested on a PC.** The logic never touches hardware, so its unit tests run on a PC. CI builds both
+  firmwares and runs them on every pull request.
+
+## The course
+
+The course ([rules](docs/Maze_Solver.pdf)) is Section A (a 4 x 4 maze), a bridge crossed by following a
+line, and Section B (a 9 x 9 maze). A team gets three trials of 8 minutes.
+
+```mermaid
+flowchart LR
+    S["START tile"] --> A["Section A<br/>4 x 4 maze"] --> M["Marker tile"]
+    M --> G["Black strip<br/>and gap"] --> L["Bridge<br/>black line"] --> E["Entry tile<br/>marker"]
+    E --> B["Section B<br/>9 x 9 maze"] --> F["FINISH<br/>white tile"]
+```
+
+### Results
+
+The rehearsal of competition day: the three trials one after the other on the hand-built course, from the
+same start tile.
+
+| | Trial 1, explore | Trial 2, safe | Trial 3, fast |
+|---|---|---|---|
+| Time | (trace full at 68.5 s) | 62.0 s | **19.68 s** |
+| Section A | 63.4 s, to the approach | 14.7 s | 4.1 s |
+| Line | from 64.6 s | 8.0 s | 6.0 s |
+| Section B | not in the trace | 36.9 s | 8.7 s |
+| Faults | none | none | none |
+
+Details and the raw trace format: [the three trials](docs/calibration/2026-12-09-three-trials.md). Not
+measured: other battery levels, other start tiles or directions.
 
 ## The robot
 
-![The robot, from the front and above (CAD)](hardware/cad/top.png)
+<p align="center">
+  <img src="hardware/cad/robot-views.webp" alt="The robot turning from its right side, through the front, to its left side (CAD renders)" width="640">
+</p>
+
+<p align="center"><sub>
+The robot's SolidWorks CAD, from four sides. The animation fades between the four renders in
+[hardware/cad](hardware/cad/), so the turn is approximate.
+</sub></p>
 
 | Part | Used for |
 |---|---|
@@ -18,6 +85,8 @@ The course is Section A (a 4 x 4 maze), a bridge crossed by following a line, an
 | 8-channel analog IR array | the line, the markers and the finish |
 | MPU-6050 | heading and tilt |
 | Start button, 4-way DIP switch, 2 LEDs | choosing a run and showing what the robot is doing |
+
+More views and the power system: [hardware](hardware/README.md).
 
 ## The three runs
 
