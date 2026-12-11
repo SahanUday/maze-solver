@@ -107,7 +107,7 @@ static_assert(
 // begins 12 mm off and 4 degrees across the corridor the host model's robot rubbed a wall in 6 of
 // 18 runs at 250 mm/s with the explore gain and in 1 with this one; with no offset at all, 2 of 18
 // and none. The robot's own entry (2026-12-07, safe run) ran 30 mm off centre for three tiles, the
-// left tyre at the wall. Not yet tried on the robot at this gain.
+// left tyre at the wall. At this gain the safe and fast runs of 2026-12-09 ran clean.
 constexpr float KEPT_WALL_KP = 0.3f;
 
 // ---- The runs' own control gains -------------------------------- <<TBD CALIBRATION>> --
@@ -120,7 +120,7 @@ constexpr float KEPT_SAFE_KI_TURN_HOLD = KI_TURN_HOLD;
 constexpr float KEPT_SAFE_KP_DISTANCE = KP_DISTANCE;
 constexpr float KEPT_SAFE_KI_DISTANCE = KI_DISTANCE;
 // Bench arcs at 300 mm/s (2026-12-09): kp 4 / kd 0.5 ended 6-13 deg off, 8 / 1 within 5, 12 / 1.5
-// within 3 at the end. Not yet run in the maze.
+// within 3 at the end. Ran clean in the maze (the fast runs of 2026-12-09).
 constexpr float KEPT_FAST_KP_TURN = 12.0f;
 constexpr float KEPT_FAST_KD_TURN = 1.5f;
 constexpr float KEPT_FAST_KI_TURN_HOLD = KI_TURN_HOLD;
@@ -198,7 +198,7 @@ constexpr uint8_t KEPT_FAST_ARC_CHAIN_MAX = 8; // corners in a row taken as arcs
 constexpr bool KEPT_FAST_ARC_INTO_FINISH = true;
 // The same into Section A's marker tile: the robot stopped, pivoted and drove a tile onto it (about
 // 1.4 s, full course 2026-12-09); the leg after the arc still stops on the tile's centre, by the
-// odometer and the front wall, before the way out. Not yet run.
+// odometer and the front wall, before the way out. Ran clean (2026-12-09).
 constexpr bool KEPT_FAST_ARC_INTO_MARKER = true;
 
 // What the wheels can carry. The fastest wheel, on the straight or the outer one in an arc, leaves
@@ -224,7 +224,7 @@ static_assert(KEPT_FAST_ARC_OUTER_MM_S <= KEPT_FAST_WHEEL_MAX_MM_S,
 // ---- Off Section A's marker tile, in the fast run ----------------- <<TBD CALIBRATION>> --
 // Over the strip and the gap to the line (mission/MarkerExit.h), against 130 mm/s in the other
 // runs. 220 is the speed the line itself ran at from a setting of 130 on the arena (217-221 mm/s,
-// 2026-12-08), and the line takes over from the speed the robot has. Not yet run over the gap.
+// 2026-12-08), and the line takes over from the speed the robot has.
 // 220 ran the course clean (full course, 2026-12-09), and so did 300. At 300 the stretch took
 // 0.30 to 1.09 s (2026-12-09): the line is found about 90 mm past Section A's walls every time,
 // but where the odometer has marker A's centre moves by up to 180 mm with Section A's corners.
@@ -235,9 +235,9 @@ constexpr float KEPT_FAST_APPROACH_SPEED_MM_S = 450.0f;
 constexpr bool KEPT_FAST_ROLL_OFF_MARKER = true;
 
 // ---- The line, in the fast run ---------------------------------------------------- [TUNED] --
-// The fast run's own copy of the line's settings, to be raised alone. They are the line's own
-// (tuning/LineFollow.h): the speed held, 450 mm/s, slowing only in a sharp bend, as run on the
-// robot on 2026-12-08. The fast run itself has not been run.
+// The fast run's own copy of the line's settings, to be raised alone. The first of them are the
+// line's own (tuning/LineFollow.h): the speed held, 450 mm/s, slowing only in a sharp bend, which
+// is how the fast run drives a line it has no record of.
 // docs/architecture/decisions/0041-run-the-line-at-450-mm-s-with-the-speed-held.md
 constexpr bool KEPT_FAST_LINE_HOLD_SPEED = LINE_HOLD_SPEED;
 constexpr float KEPT_FAST_LINE_SPEED_MM_S = LINE_SPEED_MM_S;

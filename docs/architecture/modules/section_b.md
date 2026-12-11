@@ -66,7 +66,8 @@ the finish, with no time limit of its own.
   stands and cannot tell the bridge's opening from an exit of the maze: it can drive out through it
   before the finish is found, whenever the opening becomes the nearest unvisited tile. The proof's
   placements ([maze](maze.md)) do not bound the explorer. Section B alone is run from `BEntry`.
-- **The route is costed by time, on stand-in constants.** They wait for the robot's measured motion times (#54).
+- **The route is costed by time, on estimates** from the fast run's logs (`spec/tuning/RoutePlan.h`), not on a
+  fit of each move's time.
 - **Any 80 mm of white is a finish.** Nothing else in Section B is known to be that long a white
   ([0026](../decisions/0026-finish-on-a-long-white-run.md)).
 - **Host only.** The Section B preset draws marker B with marker A's measured sizes: the same design.
