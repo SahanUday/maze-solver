@@ -223,7 +223,8 @@ constexpr float KEPT_FAST_LINE_SEARCH_RATE_DPS = 180.0f;
 constexpr float KEPT_FAST_LINE_PLAN_DEG = 70.0f;
 constexpr float KEPT_FAST_LINE_PLAN_MAX_DEG = 110.0f;
 constexpr float KEPT_FAST_LINE_PLAN_RADIUS_MM = IR_ARRAY_FORWARD_OFFSET_MM;
-constexpr float KEPT_FAST_LINE_PLAN_SPEED_MM_S = 300.0f;
+// [ESTIMATE] 350 is not yet run (300 ran): back to 300 if the sharp corner is missed.
+constexpr float KEPT_FAST_LINE_PLAN_SPEED_MM_S = 350.0f;
 constexpr float KEPT_FAST_LINE_PLAN_BEFORE_MM = 200.0f;
 constexpr float KEPT_FAST_LINE_PLAN_AFTER_MM = 80.0f;
 // Down to the arc's speed by this far before the recorded corner, which the robot meets short.
