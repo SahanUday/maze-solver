@@ -204,6 +204,35 @@ static void test_the_corner_before_the_target_is_an_arc_only_when_asked()
     }
 }
 
+// An arc is eased as the settings say; the one it runs straight into takes the chain's speed.
+static void test_an_arc_is_taken_as_set_and_the_next_one_is_chained()
+{
+    static MissionManager ms;
+    MissionParams p = missionParams();
+    p.step.cruiseMmS = 650.0f;
+    p.step.arc = ArcParams{true, 475.0f, 0.0f, 8};
+    p.step.arc.rampFrac = 0.3f;
+    p.step.arc.chainSpeedMmS = 450.0f;
+    missionReset(ms);
+    CellExplorer &ce = ms.explore;
+    // North, right, then at once left.
+    const StoreMapA::Index first = StoreMapA::kStart - StoreMapA::kSide;
+    const StoreMapA::Index second = first + 1;
+    maze::markOpen(ce.map, StoreMapA::kStart, maze::Dir::North);
+    maze::markOpen(ce.map, first, maze::Dir::East);
+    maze::markOpen(ce.map, second, maze::Dir::North);
+    maze::markOpen(ce.map, second - StoreMapA::kSide, maze::Dir::North);
+    ce.targetMode = ce.quickest = ce.mapFrozen = true;
+    ce.target = second - 2 * StoreMapA::kSide;
+    TEST_ASSERT_TRUE(maze::explorerPlanRoute(ce.map, ce.target, maze::kRouteCost, false, ce.route));
+    ce.arcTurn = -1;
+    cell_explorer_detail::beginArc(ce, p, 100.0f, 100.0f, 475.0f);
+    TEST_ASSERT_EQUAL_FLOAT(0.3f, ce.arc.rampFrac);
+    TEST_ASSERT_TRUE(cell_explorer_detail::finishArc(ce, p, MotionFeedback{}));
+    TEST_ASSERT_EQUAL(static_cast<int>(ExplorePhase::Arc), static_cast<int>(ce.phase));
+    TEST_ASSERT_EQUAL_FLOAT(450.0f, ce.arc.speedMmS);
+}
+
 static void test_a_failure_set_by_the_caller_cuts_the_motors()
 {
     MissionManager ms;
@@ -400,6 +429,10 @@ static void test_the_fast_run_arcs_into_the_marker_tile_and_the_safe_run_does_no
         mission_detail::beginExit(ms, p, MotionFeedback{});
         TEST_ASSERT_EQUAL_MESSAGE(fast && KEPT_FAST_ARC_INTO_MARKER, ms.explore.arcIntoTarget,
                                   fast ? "fast" : "safe");
+        // ... and, arriving facing the way out, rolls on over the tile.
+        TEST_ASSERT_EQUAL_FLOAT_MESSAGE(fast && KEPT_FAST_ROLL_OFF_MARKER ? p.approachSpeedMmS
+                                                                          : 0.0f,
+                                        ms.explore.rollOutMmS, fast ? "fast" : "safe");
     }
 }
 
@@ -410,6 +443,9 @@ static void test_each_kept_run_has_its_own_gains_and_the_line_keeps_the_explores
     for (const bool fast : {false, true}) {
         MissionParams p = missionParams();
         keptParamsSet(p, fast);
+        // Its own braking rate, and the late start of its arcs.
+        TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_DECEL_MM_S2 : 0.0f, p.step.plan.decelMmS2);
+        TEST_ASSERT_EQUAL_FLOAT(KEPT_FAST_ARC_ENTRY_LATE_MM, p.step.arc.entryLateMm);
         TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_KP_TURN : KEPT_SAFE_KP_TURN, p.control.kpTurn);
         TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_KD_TURN : KEPT_SAFE_KD_TURN, p.control.kdTurn);
         TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_KI_TURN_HOLD : KEPT_SAFE_KI_TURN_HOLD,
@@ -452,7 +488,9 @@ static void test_the_line_is_recorded_or_its_bends_slowed_for()
         MissionManager ms;
         MissionParams p = missionParams();
         keptParamsSet(p, true);
-        p.lineUse.planDeg = 0.0f; // the bend as a bend, not a planned corner (below)
+        p.lineUse.planDeg = 0.0f;      // the bend as a bend, not a planned corner (below)
+        p.lineUse.steerLeadMm = 60.0f; // ... turned into as a corner, whatever it is tuned to
+        p.lineUse.tightDeg = 25.0f;
         if (kept) {
             ms.lineRec.profile = bend;
         }
@@ -539,6 +577,12 @@ static void test_the_fast_run_rolls_into_section_b_when_its_way_goes_straight_on
         maze::markOpen(ms.exploreB.map, SectionBMap::kStart, first);
         TEST_ASSERT_EQUAL(first == maze::Dir::North,
                           mission_detail::keptFirstStepAhead(ms.exploreB, p, finish));
+        // The entry off the line is told as much.
+        ms.part = Part::Line;
+        ms.line.mode = LineFollow::Mode::OnFloor;
+        ms.sectionB.finish = finish;
+        mission_detail::partBegin(ms, Part::BEntry, p, MotionFeedback{});
+        TEST_ASSERT_EQUAL(first == maze::Dir::North && KEPT_FAST_ROLL_INTO_B, ms.entry.rollThrough);
     }
 
     for (const bool roll : {false, true}) {
@@ -585,6 +629,7 @@ static void test_a_sharp_corner_of_the_line_is_one_arc_begun_by_the_array()
     p.lineUse.steerLeadMm = 60.0f;
     p.lineUse.steerMaxDeg = 30.0f;
     p.lineUse.tightDeg = 25.0f;
+    p.lineUse.planTriggerErrMm = 18.0f;
     struct Row {
         float along, errMm;
         bool arc;
@@ -625,6 +670,8 @@ static void test_a_sharp_corner_of_the_line_is_one_arc_begun_by_the_array()
         pc.line.errMm = 0.0f;
         mission_detail::runLine(ms, p, pc, t);
         TEST_ASSERT_FALSE(ms.lineArcOn);
+        // A search from here goes the corner's way.
+        TEST_ASSERT_EQUAL_FLOAT(-1.0f, ms.line.side);
         // Still short of where the record has the corner, but it is turned: not turned again.
         TEST_ASSERT_FLOAT_WITHIN(1.0f, -84.0f, t.headingRefDeg);
         TEST_ASSERT_EQUAL_FLOAT(0.0f, t.yawRateRefDps);
@@ -649,6 +696,7 @@ int main(int, char **)
     RUN_TEST(test_a_frozen_drive_goes_on_at_once_and_a_live_one_stands_to_read);
     RUN_TEST(test_a_move_at_rest_by_its_end_has_arrived);
     RUN_TEST(test_the_corner_before_the_target_is_an_arc_only_when_asked);
+    RUN_TEST(test_an_arc_is_taken_as_set_and_the_next_one_is_chained);
     RUN_TEST(test_a_failure_set_by_the_caller_cuts_the_motors);
     RUN_TEST(test_nothing_moves_until_the_start_button);
     RUN_TEST(test_a_run_that_cannot_start_is_refused);
