@@ -213,6 +213,7 @@ inline void keptParamsSet(MissionParams &p, bool fast)
         p.lineUse.steerMaxDeg = KEPT_FAST_LINE_STEER_MAX_DEG;
         p.lineUse.tightDeg = KEPT_FAST_LINE_CORNER_DEG;
         p.lineUse.planDeg = KEPT_FAST_LINE_PLAN_DEG;
+        p.lineUse.planMaxDeg = KEPT_FAST_LINE_PLAN_MAX_DEG;
         p.lineUse.planRadiusMm = KEPT_FAST_LINE_PLAN_RADIUS_MM;
         p.lineUse.planSpeedMmS = KEPT_FAST_LINE_PLAN_SPEED_MM_S;
         p.lineUse.planBeforeMm = KEPT_FAST_LINE_PLAN_BEFORE_MM;

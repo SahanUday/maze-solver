@@ -285,12 +285,17 @@ constexpr float KEPT_FAST_LINE_CORNER_DEG = 25.0f;
 constexpr float KEPT_FAST_LINE_SEARCH_RATE_DPS = 180.0f;
 // With that the right-angle corner turned in 0.3 s, but the stretch round it still took 0.9 s
 // (2026-12-09): the array runs off the line, the robot searches, creeps back onto it. A corner of
-// PLAN_DEG or more within two steps of the saved line (only the right-angle one: 84 degrees) is
+// PLAN_DEG or more within two steps of the saved line (only the right-angle one: 80-86 degrees) is
 // driven as one arc instead, begun when the array tells it (the line off to the corner's side by
 // PLAN_TRIGGER_ERR_MM, or gone) from PLAN_BEFORE_MM before where the record has it to PLAN_AFTER_MM
 // past. The array is IR_ARRAY_FORWARD_OFFSET_MM ahead of the axle: an arc of that radius begun
-// then takes the axle round onto the new line, the array over it.
-constexpr float KEPT_FAST_LINE_PLAN_DEG = 45.0f;
+// then takes the axle round onto the new line, the array over it. That fits a right angle: the
+// tangent point of a corner of angle a is RADIUS x tan(a/2) before it, so at 60 degrees the arc
+// would begin 36 mm early and at 120 degrees 63 mm late, past the array's half width. Gentler bends
+// and curves (under PLAN_DEG in two steps: a radius over ~100 mm) and sharper corners (over
+// PLAN_MAX_DEG in all) are the follower's. [ESTIMATE] from the geometry, not run.
+constexpr float KEPT_FAST_LINE_PLAN_DEG = 70.0f;
+constexpr float KEPT_FAST_LINE_PLAN_MAX_DEG = 110.0f;
 constexpr float KEPT_FAST_LINE_PLAN_RADIUS_MM = IR_ARRAY_FORWARD_OFFSET_MM;
 constexpr float KEPT_FAST_LINE_PLAN_SPEED_MM_S = 300.0f;
 constexpr float KEPT_FAST_LINE_PLAN_BEFORE_MM = 200.0f;

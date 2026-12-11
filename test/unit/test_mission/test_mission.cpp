@@ -579,6 +579,7 @@ static void test_a_sharp_corner_of_the_line_is_one_arc_begun_by_the_array()
     MissionParams p = missionParams();
     keptParamsSet(p, true);
     p.lineUse.planDeg = 60.0f; // the corner's window and turn-in, whatever they are tuned to
+    p.lineUse.planMaxDeg = 0.0f;
     p.lineUse.planBeforeMm = 200.0f;
     p.lineUse.planAfterMm = 80.0f;
     p.lineUse.steerLeadMm = 60.0f;

@@ -132,6 +132,10 @@ static void test_a_sharp_corner_is_found_halfway_round_and_slowed_for_before_it(
     TEST_ASSERT_FLOAT_WITHIN(0.5f, 642.0f, c.atMm); // -42 of -84, 0.7 of the way from 600 to 660
     TEST_ASSERT_FLOAT_WITHIN(0.01f, -84.0f, c.turnDeg);
     TEST_ASSERT_FALSE(lineProfileCornerAhead(p, u, 760.0f, c)); // past its window
+    u.planMaxDeg = 80.0f; // sharper than the arc is shaped for: the follower's
+    TEST_ASSERT_FALSE(lineProfileCornerAhead(p, u, 0.0f, c));
+    u.planMaxDeg = 110.0f;
+    TEST_ASSERT_TRUE(lineProfileCornerAhead(p, u, 0.0f, c));
     // Down to the arc's speed 100 mm before it, held there through it, not to the steps' own.
     TEST_ASSERT_FLOAT_WITHIN(1.0f, 700.0f, lineProfileSpeedCap(p, u, 342.0f, 700.0f));
     TEST_ASSERT_FLOAT_WITHIN(1.0f, 538.5f, lineProfileSpeedCap(p, u, 442.0f, 700.0f));

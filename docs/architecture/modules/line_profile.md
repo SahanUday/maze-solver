@@ -38,7 +38,8 @@ and with no record at all, the line is driven at its own settings, as one never 
   turn rate to drive at: the mission sets it as the yaw reference, `rolling`, and lifts `forwardOnly`
   (the inner wheel may slow as far as it needs) and the error slowdown there.
 - `lineProfileCornerAhead(profile, use, alongMm, corner)` - the next sharp corner (`planDeg` or more
-  within two steps): the run of steep steps (8 degrees or more each) turning one way; `atMm` where its
+  within two steps, no more than `planMaxDeg` in all: 70 and 110 degrees, about a right angle, which
+  is what the arc's radius fits): the run of steep steps (8 degrees or more each) turning one way; `atMm` where its
   heading is halfway round, `turnDeg` the turn from the step before to the step after.
   `lineProfileInPlanned()` - within `planBeforeMm` before it to `planAfterMm` past it.
 
@@ -48,7 +49,8 @@ Inside a planned corner's window the record adds no turn-in and no turn rate, be
 the arc and the array take the corner, and the record may still show it ahead of a robot already round it.
 
 In a sharp corner's window the line follower runs as ever until the array tells the corner: the line off
-to the corner's side by `planTriggerErrMm`, or gone. The mission then begins an `Arc`
+to the corner's side by `planTriggerErrMm`, or gone. A gentler or sharper turn than those two limits
+is left to the follower, the speed cap and the turn-in. The mission then begins an `Arc`
 ([motion_primitives](motion_primitives.md)) of `planRadiusMm` at `planSpeedMmS` through the record's
 `turnDeg`, from the heading it has. The array is `IR_ARRAY_FORWARD_OFFSET_MM` (86 mm) ahead of the axle,
 so at the trigger the axle is that far short of the corner; an arc of that radius begun then is tangent

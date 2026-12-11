@@ -55,6 +55,7 @@ struct LineProfileUse {
     // `planTriggerErrMm`, or is gone. The robot is down to the arc's speed `planBeforeMm` before
     // the corner, and waits for the array from there to `planAfterMm` past it. 0 = off.
     float planDeg = 0.0f;
+    float planMaxDeg = 0.0f; // ... and no more than this in all (0 = no limit)
     float planRadiusMm = 0.0f;
     float planSpeedMmS = 0.0f;
     float planBeforeMm = 0.0f;
@@ -128,7 +129,8 @@ inline bool steep(int16_t turnUnits)
 
 // The first sharp corner (LineProfileUse::planDeg) whose window, `planAfterMm` past it, is not yet
 // behind `alongMm`. Its steps are the run of steep ones turning the same way; it is at the point
-// its heading is halfway between the one before and the one after.
+// its heading is halfway between the one before and the one after. One of more than `planMaxDeg`
+// in all is not one: the arc would begin too late for it.
 inline bool lineProfileCornerAhead(const LineProfile &p, const LineProfileUse &u, float alongMm,
                                    LineCorner &c)
 {
@@ -162,7 +164,8 @@ inline bool lineProfileCornerAhead(const LineProfile &p, const LineProfileUse &u
                 break;
             }
         }
-        if (at + u.planAfterMm >= alongMm) {
+        const bool tooSharp = u.planMaxDeg > 0.0f && fabsf(after - before) > u.planMaxDeg;
+        if (!tooSharp && at + u.planAfterMm >= alongMm) {
             c.atMm = at;
             c.turnDeg = after - before;
             return true;
