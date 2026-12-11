@@ -472,6 +472,44 @@ static void test_the_line_is_recorded_or_its_bends_slowed_for()
     }
 }
 
+// The record is used only if an earlier run made it, and only as far as it reaches: else the line
+// is driven at its own speed. A run with none would take its first two samples for a record, and a
+// line longer than the record would be driven blind at the straights' speed.
+static void test_the_line_past_its_record_is_driven_at_the_lines_own_speed()
+{
+    MissionParams p = missionParams();
+    keptParamsSet(p, true);
+    p.lineUse.straightMmS = p.line.speedMmS + 200.0f;
+    struct Row {
+        uint8_t saved; // samples of a straight line saved by an earlier run
+        float along;
+        bool fast;
+        const char *name;
+    };
+    const Row rows[] = {
+        {0, 600.0f, false, "no record"},
+        {10, 300.0f, true, "inside the record"},
+        {10, 900.0f, false, "past its end"},
+    };
+    for (const Row &r : rows) {
+        MissionManager ms;
+        ms.lineRec.profile.count = r.saved;
+        Perception pc;
+        pc.line.valid = true;
+        pc.line.onLine = true;
+        mission_detail::partBegin(ms, Part::Line, p, pc.motion);
+        MotionTarget t;
+        float fastest = 0.0f;
+        for (int i = 0; i < 200; ++i) { // up to speed at `along`, and past the first samples
+            ms.line.refSpeedMmS = p.line.speedMmS;
+            pc.motion.distMm = i < 100 ? 2.0f * static_cast<float>(i) : r.along;
+            mission_detail::runLine(ms, p, pc, t);
+            fastest = t.speedRefMmS > fastest && i >= 100 ? t.speedRefMmS : fastest;
+        }
+        TEST_ASSERT_EQUAL_MESSAGE(r.fast, fastest > p.line.speedMmS + 1.0f, r.name);
+    }
+}
+
 // The fast run rolls over marker B into Section B only when its kept route goes straight on from
 // the entry tile; rolling, the entry ends as the axle passes the marker's middle, without braking.
 static void test_the_fast_run_rolls_into_section_b_when_its_way_goes_straight_on()
@@ -577,6 +615,7 @@ int main(int, char **)
     RUN_TEST(test_a_sharp_corner_of_the_line_is_one_arc_begun_by_the_array);
     RUN_TEST(test_the_fast_run_rolls_into_section_b_when_its_way_goes_straight_on);
     RUN_TEST(test_the_line_is_recorded_or_its_bends_slowed_for);
+    RUN_TEST(test_the_line_past_its_record_is_driven_at_the_lines_own_speed);
     RUN_TEST(test_each_kept_run_has_its_own_gains_and_the_line_keeps_the_explores);
     RUN_TEST(test_the_fast_run_arcs_into_the_marker_tile_and_the_safe_run_does_not);
     RUN_TEST(test_a_drive_facing_the_way_out_rolls_over_the_target);

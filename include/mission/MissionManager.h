@@ -519,8 +519,11 @@ inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perc
                           MotionTarget &target)
 {
     LineParams lp = p.line;
-    const bool kept = lineProfileUsable(ms.lineRec.profile, p.lineUse);
     const float along = pc.motion.distMm - ms.lineRec.startMm;
+    // Only an earlier run's record, never this one's own, and only as far as it reaches: a longer
+    // line is driven past its end as one never recorded.
+    const bool kept = !ms.lineRec.on && lineProfileUsable(ms.lineRec.profile, p.lineUse) &&
+                      along < lineProfileLengthMm(ms.lineRec.profile);
     LineCorner corner;
     const bool planned =
         kept && lineProfileCornerAhead(ms.lineRec.profile, p.lineUse, along, corner) &&

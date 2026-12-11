@@ -103,6 +103,12 @@ inline bool lineProfileUsable(const LineProfile &p, const LineProfileUse &u)
     return u.turnDps > 0.0f && p.count >= 2;
 }
 
+// How far into the line the record goes.
+inline float lineProfileLengthMm(const LineProfile &p)
+{
+    return static_cast<float>(p.count) * LINE_PROFILE_STEP_MM;
+}
+
 namespace line_profile_detail
 {
 

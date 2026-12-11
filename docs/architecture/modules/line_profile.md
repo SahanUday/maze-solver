@@ -23,6 +23,9 @@ the maps ([storage](storage.md)). Tests in `test/unit/test_line_profile/`, `test
 
 ## How a run uses it (`LineProfileUse`, set for the fast run only)
 
+Only a record an earlier run made is used, and only up to `lineProfileLengthMm(profile)`: past its end,
+and with no record at all, the line is driven at its own settings, as one never recorded.
+
 - `lineProfileUsable(profile, use)` - a record of two samples or more, and `turnDps` set. Otherwise the
   run records and uses nothing.
 - `lineProfileSpeedCap(profile, use, alongMm, vMax)` - the line's speed: each 60 mm step ahead (to
