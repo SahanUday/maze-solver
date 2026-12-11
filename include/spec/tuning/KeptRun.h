@@ -166,6 +166,7 @@ constexpr float KEPT_FAST_ARC_RAMP = 0.4f;
 constexpr float KEPT_FAST_ARC_LATE_BASE_MM = 15.0f;
 constexpr float KEPT_FAST_ARC_LATE_FROM_MM_S = 425.0f;
 constexpr float KEPT_FAST_ARC_LATE_PER_MM_S = 0.4f;
+// coverage-exempt: compile-time arithmetic on tuned numbers, no behaviour a test should pin
 constexpr float keptFastArcLateMm(float arcSpeedMmS)
 {
     return KEPT_FAST_ARC_LATE_BASE_MM +
@@ -201,7 +202,7 @@ constexpr bool KEPT_FAST_ARC_INTO_FINISH = true;
 constexpr bool KEPT_FAST_ARC_INTO_MARKER = true;
 
 // What the wheels can carry. The fastest wheel, on the straight or the outer one in an arc, leaves
-// 5% of the duty for the loops to work with (20% up to level 3; 5% for level 5's arcs): past it a
+// a twentieth of the duty for the loops to work with (a fifth up to level 3): past it a
 // wheel that falls behind has nothing to catch up with, and the arc ends off its path. The speed is
 // the feedforward run backwards.
 constexpr float KEPT_FAST_DUTY_LIMIT = 0.95f * static_cast<float>(MOTOR_PWM_TOP);
