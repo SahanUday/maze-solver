@@ -31,9 +31,9 @@ constexpr PanelMode panelDecode(uint8_t dip)
     return (dip & PANEL_DIP_FAST) != 0 ? PanelMode::SpeedFast : PanelMode::SpeedSafe;
 }
 
-// Is the mode built? One that is not shows as refused. #67 sets calibration's true. The two speed
-// runs are built, but need the maps the exploring kept: without them the caller passes `Refused`
-// (RunLoop.h).
+// Is the mode built? One that is not shows as refused: the mission has no calibration mode, the
+// bench firmware calibrates (tools/bench/). The two speed runs are built, but need the maps the
+// exploring kept: without them the caller passes `Refused` (RunLoop.h).
 constexpr bool panelModeBuilt(PanelMode mode)
 {
     switch (mode) {
