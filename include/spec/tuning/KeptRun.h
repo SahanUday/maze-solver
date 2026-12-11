@@ -188,7 +188,7 @@ constexpr float KEPT_FAST_LINE_SPEED_MM_S = LINE_SPEED_MM_S;
 constexpr uint8_t KEPT_FAST_LINE_SLOWDOWN_PCT = LINE_SLOWDOWN_PCT; // kept at the error below
 constexpr float KEPT_FAST_LINE_SLOWDOWN_ERR_MM = LINE_SLOWDOWN_ERR_MM;
 // Back to speed after a bend.
-constexpr float KEPT_FAST_LINE_ACCEL_MM_S2 = 1500.0f;
+constexpr float KEPT_FAST_LINE_ACCEL_MM_S2 = 1700.0f; // what the robot reached in the maze
 // The line on the wheels as measured, as the maze moves: with the explore's feedforward the robot
 // runs about 40 % over its reference, so a braking plan came late.
 constexpr bool KEPT_FAST_LINE_MEASURED_FF = true;
@@ -200,7 +200,9 @@ constexpr bool KEPT_FAST_LINE_MEASURED_FF = true;
 constexpr float KEPT_FAST_LINE_TURN_DPS = 200.0f;
 // Slower than this the robot crawls round the corner.
 constexpr float KEPT_FAST_LINE_BEND_MIN_MM_S = 260.0f;
-constexpr float KEPT_FAST_LINE_BEND_DECEL_MM_S2 = 800.0f;
+// What the robot brakes at in the maze. [ESTIMATE] on the line: back to 800 if it overshoots a
+// bend.
+constexpr float KEPT_FAST_LINE_BEND_DECEL_MM_S2 = 1000.0f;
 constexpr float KEPT_FAST_LINE_BEND_AHEAD_MM = 600.0f;
 constexpr float KEPT_FAST_LINE_BEND_EARLY_MM = 60.0f;
 constexpr float KEPT_FAST_LINE_STRAIGHT_MM_S = 650.0f;

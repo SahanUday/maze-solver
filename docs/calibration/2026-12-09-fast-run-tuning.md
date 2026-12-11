@@ -101,3 +101,16 @@ the tile when already facing the way out cost 0.6 s.
 
 At 130 mm/s the last 200 mm took 1.3 s. Marker B's frames are still several samples long at 330, and a stop from it
 takes 31 mm. Stopping on marker B the robot ran past and backed up, 1.1 s on the tile.
+
+## Raised after the rehearsal (2026-12-11), not yet run
+
+Estimated on the competition line's record, against the 6.0 s the line took:
+
+| Setting | From | To | Estimate |
+|---|---|---|---|
+| Bend turn limit, deg/s | 170 | 200 | 0.24 s |
+| Sharp corner, mm/s | 300 | 350 | 0.12 s |
+| Braking into a bend / acceleration out, mm/s2 | 800 / 1500 | 1000 / 1700 | 0.07 s |
+
+Not raised: the line's straights (at 650 the robot already reaches 760 mm/s, near what the wheels can do) and
+the entry speed (about 0.1 s, but a route that turns at the entry tile would run further past its stop).
