@@ -3,7 +3,7 @@
 //
 // It watches the mission after each tick and says a save is due:
 //   - Section A over: map A with the marker and the way out. Both map B slots are first made
-//     unreadable, so a new map A never pairs with an old map B (ADR 0032, 0033);
+//     unreadable, so a new map A never pairs with an old map B;
 //   - first finish: map B with the finish, and the line's shape;
 //   - proof over: map B again with the proved length, if it still has a way to the finish.
 // The safe run (`writeBack`) saves only the maps it corrected, and the line it drove.

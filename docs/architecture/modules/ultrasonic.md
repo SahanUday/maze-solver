@@ -1,161 +1,65 @@
-# `ultrasonic` — 3× HC-SR04 wall ranging
+# ultrasonic
 
-Non-blocking HAL driver for the front/left/right wall sensors. Reasoning:
-[`../decisions/0007-non-blocking-ultrasonic-ranging.md`](../decisions/0007-non-blocking-ultrasonic-ranging.md).
+Wall distance from three HC-SR04 sensors (front, left, right) without ever blocking the control loop.
 
-## Files
+- **Code:** [ultrasonic.h](../../../src/hal/ultrasonic.h), [ultrasonic.cpp](../../../src/hal/ultrasonic.cpp),
+  [UltrasonicMath.h](../../../include/sense/UltrasonicMath.h) (ticks to mm)
+- **Tests:** [test_ultrasonic](../../../test/unit/test_ultrasonic/)
 
-| File | Layer | Role |
+## Interface
+
+| Function | Does |
+|---|---|
+| `ultrasonicInit()` | pins, Timer 5, pin-change interrupt |
+| `ultrasonicUpdate()` | once per tick: moves the round-robin on |
+| `ultrasonicDistanceMm(sensor)` | latest distance |
+| `ultrasonicValidMask()` | one bit per sensor; the distance means something only if its bit is set |
+
+## How it works
+
+| Sensor | Trigger | Echo |
 |---|---|---|
-| `src/hal/ultrasonic.{h,cpp}` | 1 (HAL) | round-robin scheduling, trigger, echo timing |
-| `include/sense/UltrasonicMath.h` | 2 | ticks → mm; Arduino-free, header-only |
-| `test/unit/test_ultrasonic/` | — | the math under `env:native` |
+| Front | 31 `PC6` | A10 `PK2` |
+| Left | 33 `PC4` | A12 `PK4` |
+| Right | 35 `PC2` | A11 `PK3` |
 
-## Hardware interface
-
-| Sensor | TRIG | Port | ECHO | Port |
-|---|---|---|---|---|
-| Front | 31 | `PC6` | **A10** | `PK2` |
-| Left | 33 | `PC4` | **A12** | `PK4` |
-| Right | 35 | `PC2` | **A11** | `PK3` |
-
-Echo is on **PORT K, not PORT C**. Port C has no interrupt capability on the
-ATmega2560 — no external interrupt and no pin-change interrupt — so echo timing
-there would have to be polled. Port K carries `PCINT16`–`PCINT23`.
-
-`ECHO` outputs 5 V and the Mega is a 5 V part, so no divider is needed despite
-what most tutorials say.
-
-## How a measurement happens
-
-```
-startPing()   TCNT5 = 0; PCMSK2 = this sensor; 10us pulse on TRIG
-     |
-     |  module emits 8 cycles at 40 kHz, raises ECHO
-     v
-ISR (rising)  g_startTicks = TCNT5
-     |
-     v
-ISR (falling) g_endTicks = TCNT5; PCMSK2 = 0
-     |
-     v
-update()      ultrasonicReadingFromTicks(end - start) -> mm, or invalid
+```mermaid
+sequenceDiagram
+    participant D as driver
+    participant S as sensor
+    participant I as PCINT2 interrupt
+    D->>S: 10 us pulse on trigger
+    S->>I: echo rises, save TCNT5
+    S->>I: echo falls, save TCNT5
+    D->>D: next update: ticks to mm
 ```
 
-Timer 5 runs free in normal mode at prescaler 8 — **0.5 µs per tick**, wrapping
-at 32.7 ms. The ISR copies `TCNT5` and nothing else: no arithmetic, no division.
-
-## Scheduling
-
-One sensor per **20 ms slot**, which is exactly two ticks, so slots land on tick
-boundaries with no drift.
+One sensor fires in each 20 ms slot, so each is read every 60 ms:
 
 ```
-t (ms)   0         20        40        60        80
-front  TRIG                                    TRIG
-left             TRIG
-right                      TRIG
+t (ms)   0      20     40     60     80
+         front  left   right  front  left
 ```
 
-Each sensor re-triggers every 60 ms (**16.7 Hz**), satisfying the datasheet's
-recycle requirement. At 300 mm/s the robot moves ~18 mm between readings on a
-given sensor, so **wall distances are staler than everything else in
-`RobotState`** — anything consuming them should know that.
+The conversion is integer: `mm = ticks x 343 / 4000` (0.5 µs ticks, speed of sound at 20 °C), plus the
+sensor's mounting offset.
 
-### The driver stops listening before the module does
+## Design choices
 
-The module holds `ECHO` high for ~71 ms when nothing returns (bench-measured on
-the front and right units; the datasheet says ~38 ms), which is longer than the
-slot. Rather than lengthen the slot, the driver gives up at
-`US_RANGE_CAP_MM` (2500 mm ≈ 14.6 ms) and moves on.
+- **Interrupts, not `pulseIn()`.** With no echo a module holds its pin high for about 71 ms: seven control
+  ticks.
+- **Echoes on `PORTK`**, because `PORTC` (the triggers' port) has no pin interrupts at all. The mask register
+  admits only the sensor that is ranging, so a late edge from another one is never seen.
+- **Give up at `US_RANGE_CAP_MM`** (2500 mm), farther than any sightline in the arena, instead of waiting for the
+  module's own timeout.
+- **Silence is not a distance.** No echo clears the valid bit. A wall angled more than about 15° reflects the
+  sound away, so silence can never mean "nothing is there".
+- **Offsets are applied once, in the driver** (`US_OFFSET_*_MM` in
+  [Robot.h](../../../include/spec/measurements/Robot.h)), so every user sees the same number. The front is
+  measured from the wheel axle, the sides from the centre line.
 
-Nothing is lost: 2500 mm already exceeds the 2250 mm longest sightline a 9×9
-arena can present. The datasheet is not violated either — its 60 ms guidance is
-about trigger-to-trigger spacing, which is unchanged.
+## Limits
 
-### `PCMSK2` masking is load-bearing
-
-All three echo lines share the `PCINT2` vector. On these modules an abandoned
-sensor drops its echo pin at t≈73 ms, inside *that same sensor's* next slot,
-where the falling edge is ignored because no rising edge was seen. Other
-modules time out differently, and a stray edge from another sensor would
-otherwise reach the ISR. Masking `PCMSK2` to only the active sensor means that
-never happens, rather than having it detected and filtered.
-
-`PCMSK2` also admits nothing on `PK0`/`PK1` (A8, A9), so both keep working as analog
-inputs.
-
-## Port sharing
-
-- **PORT C** also carries the IR array's emitter enable on `PC1`, so every
-  trigger write is read-modify-write.
-- **Timer 5** is claimed by this module, which zeroes it on every ping. Timer 0
-  is `millis()`, Timer 2 is 8-bit, and `motors` owns Timer 1 and Timer 4. Timer 3
-  is the only 16-bit timer still free; note its compare outputs are pins 5/2/3
-  and pins 2/3 are the left encoder.
-
-## Validity
-
-`RobotState::usValid` carries one bit per sensor (0 front, 1 left, 2 right).
-Distance is meaningful **only** when the matching bit is set, and the driver
-zeroes the distance whenever it clears the bit — there is no stale data.
-
-A timeout means *"I heard nothing"*. On a wall angled past ~15° the sound
-reflects away, so silence and open space are indistinguishable. Reporting a
-timeout as maximum range would assert "nothing there" about a wall directly
-ahead, which is why the flag exists instead.
-
-## Conversion
-
-`mm = ticks × 343 / 4000`, widened to `uint32_t` for the multiply. Integer
-division truncates, so distances read ~1 mm short consistently — far inside the
-sensor's own accuracy, and the tests assert the exact truncated values so the
-behaviour cannot drift unnoticed.
-
-Temperature is **not** compensated. The speed of sound runs about
-`331.3 + 0.606 × T` m/s, so a 30 °C hall reads ~1.8% long against the 20 °C
-constant — roughly 4 mm at 235 mm. A systematic bias, not noise, so it will not
-average out.
-
-## Calibration
-
-Each sensor has a signed offset (`US_OFFSET_FRONT_MM` / `_LEFT_` / `_RIGHT_`),
-applied inside `ultrasonicReadingFromTicks()` so `RobotState` holds corrected
-distances. All
-three are `0` until measured.
-
-**To measure:** park the robot with a flat wall at a known distance from that
-sensor's reference point, read `dist`, and take `offset = actual - reported`.
-Do it at two or three distances — a constant error is an offset (what this
-corrects); an error growing with distance is a speed-of-sound or temperature
-issue affecting all three sensors, not per-sensor gain.
-
-The dead zone and the echo deadline are judged on the **raw** reading, before
-the offset, because both are properties of the sensor rather than of the
-chassis. A negative offset that pushes a near reading past zero is reported
-invalid, not wrapped.
-
-## Known limitations
-
-- **Angled walls read as silence.** Past roughly 15° off perpendicular the sound
-  reflects away. This happens whenever the robot is skewed in a corridor, and is
-  the most likely source of surprising behaviour.
-- **The beam is a ~15° cone**, about 60 mm wide at 235 mm. You measure the
-  nearest thing in a patch, not a point.
-- **Dead zone below `US_MIN_RANGE_MM`.** A centred robot sees walls at ~117 mm,
-  but one hugging a wall could get inside it.
-- **16.7 Hz per sensor**, a sixth of the loop rate.
-- **Partly measured constants.** `US_MIN_RANGE_MM` / `US_MAX_RANGE_MM` hold
-  datasheet figures, not bench measurements. The no-echo timeout was measured at
-  ~71 ms on the front and right units (the left unit was not measured); clones
-  vary from 38 ms to 200 ms.
-- **A miss costs that sensor's next slot.** A module ignores any trigger until
-  its `ECHO` falls (bench: ignored at 30-70 ms, accepted from 75 ms after the
-  first trigger). After a ping that hears nothing, the 60 ms revisit lands while
-  the module is still busy, so that slot reads invalid and the next real attempt
-  is 120 ms after the miss. Setting `US_SLOT_MS` to 30 would avoid it at the cost
-  of a 90 ms revisit; not done while misses are rare.
-- **Cross-sensor interference at 20 ms spacing is unverified.** A stale
-  reflection would have travelled ~6.9 m by then, well past the sensor's range,
-  but a walled maze is a reflective box. Lengthening the slot costs rate, not
-  correctness.
+- After a miss the module is still busy when its next slot comes, so that reading is skipped as well.
+- The beam is a cone about 15° wide: the sensor reports the nearest thing in a patch, not a point.
+- The temperature is not compensated (about 1.8 % long at 30 °C).

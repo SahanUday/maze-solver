@@ -1,6 +1,6 @@
 // ============================================================================
 // spec/pins/PinMap.h  --  every pin number, as `constexpr`. Analog pins are numbers (A0..A15 =
-// 54..69), so no Arduino.h. The robot's wiring (decisions/0029); hardware/shield still routes the
+// 54..69), so no Arduino.h. The robot's wiring; hardware/shield still routes the
 // earlier map.
 //
 // Reserved: 0, 1 USB serial; 20, 21 I2C. INT2-INT5 are the encoders.
@@ -12,14 +12,14 @@
 
 // ---- Encoders ------------------------------------------------------------
 // JGA25-370 Hall quadrature. A on the LOWER bit of one port, so a PINx read gives (B<<1)|A.
-// Left and right are swapped from decisions/0002 (decisions/0029).
+// Left and right as the robot's board routes them.
 constexpr uint8_t PIN_ENC_L_A = 19; // PD2, INT2
 constexpr uint8_t PIN_ENC_L_B = 18; // PD3, INT3
 constexpr uint8_t PIN_ENC_R_A = 2;  // PE4, INT4
 constexpr uint8_t PIN_ENC_R_B = 3;  // PE5, INT5
 
 // ---- I2C bus (MPU-6050) --------------------------------------------------
-// Driven by Wire.h; imu.cpp only clears the internal pull-ups (decisions/0008).
+// Driven by Wire.h; imu.cpp only clears the internal pull-ups.
 constexpr uint8_t PIN_I2C_SDA = 20; // INT1
 constexpr uint8_t PIN_I2C_SCL = 21; // INT0
 
@@ -39,13 +39,13 @@ constexpr uint8_t PIN_US_LEFT_TRIG = 33;  // PC4
 constexpr uint8_t PIN_US_RIGHT_TRIG = 35; // PC2
 
 // Echoes on PORTK (PCINT18-20) for interrupt timing; ultrasonic.cpp hand-maps these bits. Left
-// and right are crossed relative to the triggers (decisions/0029).
+// and right are crossed relative to the triggers.
 constexpr uint8_t PIN_US_FRONT_ECHO = 64; // A10, PK2
 constexpr uint8_t PIN_US_LEFT_ECHO = 66;  // A12, PK4
 constexpr uint8_t PIN_US_RIGHT_ECHO = 65; // A11, PK3
 
 // ---- 8-element IR array ---------------------------------------------------
-// D1..D8, left to right, on ADC0-7 in order (decisions/0005).
+// D1..D8, left to right, on ADC0-7 in order.
 constexpr uint8_t PIN_IR[8] = {54, 55, 56, 57, 58, 59, 60, 61}; // A0..A7
 
 // HIGH = emitters on.

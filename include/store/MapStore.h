@@ -11,7 +11,7 @@
 // Each block is a payload and a CRC-16 seeded with the block's format and id, so a block of
 // another format or at another address is refused. Values are written byte by byte, low byte
 // first, never as a struct (padding differs between the AVR and the host). An old calibration
-// record at address 0 is moved into the layout at boot (ADR 0030).
+// record at address 0 is moved into the layout at boot.
 // docs/architecture/modules/storage.md
 // ============================================================================
 

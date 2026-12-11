@@ -1,6 +1,6 @@
 // ============================================================================
 // motion/Heading.h  --  gyro bias and yaw integration. No hardware, no Arduino.h. The heading
-// integrates a rate, so uncorrected bias accumulates (decisions/0008).
+// integrates a rate, so uncorrected bias accumulates.
 // docs/architecture/modules/heading.md
 // ============================================================================
 

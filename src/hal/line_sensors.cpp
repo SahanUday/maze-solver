@@ -42,7 +42,7 @@ constexpr uint8_t adcPrescalerBits(uint8_t divisor)
 static_assert(IR_ADC_PRESCALER >= 2 && IR_ADC_PRESCALER <= 128 &&
                   (IR_ADC_PRESCALER & (IR_ADC_PRESCALER - 1)) == 0,
               "IR_ADC_PRESCALER must be a power of two from 2 to 128");
-// Validated only up to 1 MHz (decisions/0005).
+// Validated only up to 1 MHz.
 static_assert(CPU_HZ / IR_ADC_PRESCALER <= 1000000UL,
               "IR_ADC_PRESCALER gives an ADC clock above 1 MHz");
 

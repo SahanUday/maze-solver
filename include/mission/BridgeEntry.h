@@ -5,8 +5,7 @@
 // Marker B is told by the same floor pattern as marker A, watched from the line on, so no
 // distance from the board's end is assumed. Without it the side walls give the stop, and also
 // steer toward the middle. Section B's map begins where the robot stops (SectionB.h).
-// docs/architecture/decisions/0037-end-the-line-on-section-b-floor.md
-// docs/architecture/decisions/0042-end-the-line-and-the-entry-by-the-side-walls.md
+// docs/architecture/modules/bridge_entry.md
 // ============================================================================
 
 #pragma once

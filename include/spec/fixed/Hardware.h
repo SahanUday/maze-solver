@@ -22,7 +22,7 @@ static_assert(CPU_HZ % MOTOR_PWM_FREQ_HZ == 0, "PWM frequency must divide CPU_HZ
 constexpr uint16_t MOTOR_PWM_TOP = CPU_HZ / MOTOR_PWM_FREQ_HZ - 1; // 799
 
 // ---- IMU (MPU-6050) -------------------------------------------- [DESIGN] --
-// Register values: decisions/0008-mpu6050-heading-and-tilt.md.
+// Register values: docs/architecture/modules/imu.md.
 constexpr uint8_t IMU_I2C_ADDRESS = 0x68;      // ADO left floating
 constexpr uint32_t IMU_I2C_CLOCK_HZ = 400000;  // the MPU-6050's fast-mode limit
 constexpr uint8_t IMU_STARTUP_DELAY_MS = 30;   // gyro start-up after clearing SLEEP
@@ -34,7 +34,7 @@ constexpr uint32_t IMU_I2C_TIMEOUT_US = 3000;
 // Gyro scale checked by hand-turned laps (2026-10-14): 1.001-1.002 of nominal.
 
 // ---- IR array and ADC ------------------------------------------ [DESIGN] --
-// Analog reflectance array read through the ADC. See decisions/0005-*.md.
+// Analog reflectance array read through the ADC. See docs/architecture/modules/line_sensors.md.
 constexpr uint8_t IR_CHANNEL_COUNT = 8;
 
 // ADC clock = CPU_HZ / IR_ADC_PRESCALER; the driver caps it at 1 MHz.
@@ -48,7 +48,8 @@ constexpr uint16_t ADC_FULL_SCALE_COUNTS = 1023;
 constexpr uint16_t ADC_NOISE_COUNTS = 1; // +-1 count, one sigma
 
 // ---- Ultrasonic sensing ---------------------------------------- [DESIGN] --
-// HC-SR04 x3, round-robin. See decisions/0007-*.md. Per-sensor offsets: measurements/Robot.h.
+// HC-SR04 x3, round-robin. See docs/architecture/modules/ultrasonic.md. Per-sensor offsets:
+// measurements/Robot.h.
 constexpr uint8_t US_SENSOR_COUNT = 3;
 
 // One sensor per slot; 2 ticks, so slots land on tick boundaries.

@@ -12,7 +12,7 @@
 
 // ---- Line following --------------------------------------------- [TUNED] --
 // The heading offset on the current heading swings with P alone; D damps it. 0.9 / 0.3 held the
-// line best (2026-12-08, ADR 0041).
+// line best (2026-12-08).
 constexpr float KP_LINE = 0.9f;
 constexpr float KD_LINE = 0.3f;
 constexpr float LINE_STEER_MAX_DEG = 25.0f;    // clamp on the heading offset the line may command
@@ -20,7 +20,7 @@ constexpr uint8_t LINE_SLOWDOWN_PCT = 43;      // speed kept at the largest line
 constexpr float LINE_SLOWDOWN_ERR_MM = 28.0f;  // line error at which that slowdown is reached
 constexpr float LINE_SLOWDOWN_FROM_MM = 20.0f; // full speed up to this error
 constexpr float LINE_CORNER_ERR_MM = 22.0f;    // a sharp corner from here
-// 450 gets over the bump at the foot of the ramp; at 200-275 it stuck (ADR 0041).
+// 450 gets over the bump at the foot of the ramp; at 200-275 it stuck.
 constexpr float LINE_SPEED_MM_S = 450.0f;  // cruise speed on the line
 constexpr float LINE_ACCEL_MM_S2 = 500.0f; // its acceleration
 // Off the marker's tile onto the line: slow.
@@ -41,7 +41,7 @@ constexpr float LINE_END_LOST_MM = 0.0f;
 
 // ---- End onto Section B's floor ---------------------------------- [TUNED] --
 // Black (or air) for LINE_FLOOR_BLACK_MM is off the board; then white, or black to
-// LINE_FLOOR_LONG_MM, is the floor (ADR 0037). Worked in the three trials of 2026-12-09.
+// LINE_FLOOR_LONG_MM, is the floor. Worked in the three trials of 2026-12-09.
 constexpr float LINE_FLOOR_BLACK_MM = 12.0f;
 constexpr float LINE_FLOOR_LONG_MM = 60.0f;
 static_assert(LINE_FLOOR_BLACK_MM < LINE_FLOOR_LONG_MM, "the long black must be the longer");

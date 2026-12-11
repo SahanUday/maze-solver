@@ -46,7 +46,7 @@ struct LineParams {
     // Above this nose-up slope (accel counts) the array may be off the floor: all white is not a
     // lost line. 0 = never.
     int16_t rampInclineCounts = 0;
-    // Board end (ADR 0037): after the line, black or air for `floorBlackMm` means off the board;
+    // Board end: after the line, black or air for `floorBlackMm` means off the board;
     // then white, or black to `floorLongMm`, is OnFloor. Breaks under `floorGlitchMm` are bridged.
     // 0 = never.
     float floorBlackMm = 0.0f;

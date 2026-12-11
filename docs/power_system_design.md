@@ -98,4 +98,4 @@ The buck's 5V reaches the logic through the shield PCB ([`hardware/shield/`](../
 
 Two 10kΩ pull-downs on the motor enable pins (D8, D10) keep the drivers off while the Mega is unpowered or resetting. They draw 0.5mA each, and only while a motor is enabled: about 0.1% of the 0.85A average load.
 
-Reasoning: [ADR 0024](architecture/decisions/0024-the-mega-5v-on-its-own-switch.md).
+The split exists because the Mega 2560 only cuts off USB power when it is fed through VIN. Fed through its 5V pin, USB and the buck would otherwise be joined.

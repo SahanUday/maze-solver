@@ -11,7 +11,7 @@
 //   BExplore  Section B: explore until the finish
 //   BProve    prove the path to the finish
 //
-// docs/architecture/decisions/0016-cut-the-run-into-parts.md
+// docs/architecture/modules/mission_manager.md
 // ============================================================================
 
 #pragma once

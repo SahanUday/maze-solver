@@ -1,6 +1,6 @@
 // ============================================================================
 // sense/Tilt.h  --  nose-up slope from the forward accelerometer axis, in counts (no
-// trigonometry, decisions/0008). Valid at rest or constant speed only: 500 mm/s^2 reads as about
+// trigonometry). Valid at rest or constant speed only: 500 mm/s^2 reads as about
 // 875 counts. No hardware, no Arduino.h.
 // ============================================================================
 

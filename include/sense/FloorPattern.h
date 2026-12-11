@@ -49,7 +49,7 @@ inline FloorClass classifyFloor(const LineView &v, const uint16_t (&raw)[IR_CHAN
 }
 
 // Section B's floor reads 1019-1023, as high as air: where no gap can be, air is the darkest
-// floor (ADR 0037).
+// floor.
 constexpr FloorClass airAsBlack(FloorClass c)
 {
     return c == FloorClass::Air ? FloorClass::Black : c;

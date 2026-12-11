@@ -1,6 +1,6 @@
 // ============================================================================
 // line_cal_store.h  --  the IR line calibration in EEPROM (the robot cannot be reprogrammed at
-// the arena), for main.cpp and the bench. ADR 0030.
+// the arena), for main.cpp and the bench.
 // ============================================================================
 
 #pragma once

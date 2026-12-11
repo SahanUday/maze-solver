@@ -1,5 +1,5 @@
 // ============================================================================
-// spec/tuning/KeptRun.h  --  the safe and the fast run (ADR 0038). Runs behind these values:
+// spec/tuning/KeptRun.h  --  the safe and the fast run. Runs behind these values:
 // docs/calibration/2026-12-09-fast-run-tuning.md.
 // ============================================================================
 
@@ -92,7 +92,7 @@ constexpr float KEPT_FAST_FF_PWM_PER_DPS_ROLLING =
     KEPT_FAST_FF_PWM_PER_MM_S * 0.01745329f * (static_cast<float>(TRACK_WIDTH_MM) / 2.0f);
 
 // ---- Corners as arcs, in the fast run ---------------------------------- [HOST MODEL] --
-// Rolled through instead of stop, pivot, start (ADR 0039). Turn off if the robot will not keep
+// Rolled through instead of stop, pivot, start. Turn off if the robot will not keep
 // to them.
 constexpr bool KEPT_FAST_ARCS = true;
 constexpr float KEPT_FAST_ARC_SPEED_MM_S = KEPT_FAST.arcSpeedMmS;
@@ -150,7 +150,7 @@ constexpr float KEPT_FAST_APPROACH_SPEED_MM_S = 450.0f;
 constexpr bool KEPT_FAST_ROLL_OFF_MARKER = true;
 
 // ---- The line, in the fast run ---------------------------------------------------- [TUNED] --
-// Its own copy of the line settings, to be raised alone (ADR 0041).
+// Its own copy of the line settings, to be raised alone.
 constexpr bool KEPT_FAST_LINE_HOLD_SPEED = LINE_HOLD_SPEED;
 constexpr float KEPT_FAST_LINE_SPEED_MM_S = LINE_SPEED_MM_S;
 constexpr uint8_t KEPT_FAST_LINE_SLOWDOWN_PCT = LINE_SLOWDOWN_PCT; // kept at the error below

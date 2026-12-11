@@ -1,69 +1,54 @@
 # panel
 
-What the DIP bank means, when the operator lets the run begin and what the two LEDs show. Pure logic in
-`include/panel/` (`PanelMode.h`, `PanelStart.h`, `PanelLeds.h`), timings in `spec/tuning/Panel.h`, tests
-in `test/unit/test_panel/`. It includes nothing from `mission/`, `sense/` or `motion/`; `src/main.cpp`
-hands it the mission's stage. The pins are [operator_io](operator_io.md)'s. Why it is built apart from the
-robot's logic: [0021](../decisions/0021-operator-panel-built-apart-from-the-robot-logic.md).
+The operator controls: what the DIP switch means, when a run may start and what the two LEDs show.
 
-## The DIP bank
+- **Code:** [PanelMode.h](../../../include/panel/PanelMode.h), [PanelStart.h](../../../include/panel/PanelStart.h),
+  [PanelLeds.h](../../../include/panel/PanelLeds.h)
+- **Tests:** [test_panel](../../../test/unit/test_panel/)
+- **Settings:** [Panel.h](../../../include/spec/tuning/Panel.h); pins in [operator_io](operator_io.md)
 
-`panelDecode(dip)` gives the `PanelMode` of a setting: bits 0-3 in `PIN_DIP` order, a set bit = ON, bits
-above the fourth ignored.
+The panel knows nothing about the mission: it is pure functions of switches, button and time, and
+[main.cpp](../../../src/main.cpp) connects the two.
 
-| RUN | FAST | CAL | RES | Mode |
+## DIP switch
+
+| 1 RUN | 2 FAST | 3 CAL | 4 reserved | Mode |
 |---|---|---|---|---|
-| off | any | off | off | `Explore` |
-| on | off | off | off | `SpeedSafe` |
-| on | on | off | off | `SpeedFast` |
-| off | off | on | off | `Calibrate` |
-| anything else | | | | `Refused` |
+| off | any | off | off | Explore |
+| on | off | off | off | Safe run |
+| on | on | off | off | Fast run |
+| any other setting | | | | Refused |
 
-All off is explore, and a cut wire reads OFF. `panelModeBuilt(mode)` is true for the three runs; calibration
-shows as refused: the mission has no calibration mode, the bench firmware (`env:bench`) calibrates. A speed run
-with no kept maps is passed to the panel as `Refused` (`runLoopPanelMode`, [run_loop](run_loop.md)).
-`panelModeCode(mode)` is the blink count: 1 explore, 2 speed safe, 3 speed fast, 4 calibrate, 0 refused.
+A cut wire reads as off, which is explore. A safe or fast run without saved maps is also refused. CAL alone is
+decoded but shown as refused: the line sensor is calibrated with the [bench firmware](../../../tools/bench/README.md).
+The switch is read only while the robot waits to start.
 
-## The start
+## Starting a run
 
-`PanelStart ps` decides `go`, which `main.cpp` hands to the mission. Once per tick,
-`panelStartTick(ps, nowMs, buttonDown, mode)` takes the raw button and the DIP setting.
+```mermaid
+stateDiagram-v2
+    [*] --> Waiting
+    Waiting --> Countdown: button pressed, mode can run
+    Countdown --> Running: delay over
+    Running --> Saving: map save due
+    Saving --> Running: saved
+    Running --> EndedOk: done
+    Running --> EndedBad: fault
+```
 
-- **Accept.** `PANEL_START_DEBOUNCE_TICKS` ticks down in a row, on a setting that is built, after the
-  button has been seen up since boot (a stuck or shorted line never starts the run). A press on a setting
-  that is not built is used up: it needs a release and a new press.
-- **Countdown.** An accepted start waits `PANEL_START_DELAY_MS` for the hands to come off, whatever the
-  button or the DIP do meanwhile, then `go` latches. The mission is not started and the motors are off.
+- The press counts only if the button was seen released since boot, so a stuck or shorted wire never starts the
+  robot. A press on a refused setting is ignored: release and press again.
+- The countdown (`PANEL_START_DELAY_MS`) gives time to take your hands away.
+- A finished robot must be reset before its next trial.
 
-## The LEDs
+## LEDs
 
-`panelLeds(PanelView{run, mode, noCalibration}, nowMs)` gives the `PanelLeds{status, error}` to show, from
-its inputs alone. `runLoopPanelRun()` ([run_loop](run_loop.md)) maps `RunStage` to `PanelRun`: `WaitStart`
-to `Waiting` (`Countdown` once accepted), `Running`, `Done` to `EndedOk`, `Fault` to `EndedBad` (so a run
-that cannot start, with no gyro, is ended badly). A run whose last map save could not be read back is
-`EndedBad` ([storage](storage.md)). `Saving` is shown by `main.cpp` itself while it waits for the EEPROM,
-because the control loop is not running then.
-
-| State | Status LED (green) | Error LED (red) |
+| State | Green | Red |
 |---|---|---|
-| waiting, mode built | CODE N: N blinks, a pause, repeat | off; HEARTBEAT if no usable calibration |
-| waiting, mode refused or not built | off | FAST BLINK |
-| countdown after the start is accepted | FAST BLINK | off |
-| running, proving | HEARTBEAT | off |
-| saving the maps (robot standing still: do not touch it, do not switch it off) | SOLID | SOLID |
-| ended normally | SOLID | off |
-| ended badly | SOLID | SOLID |
-
-The timings are in `spec/tuning/Panel.h`. No heartbeat means the robot has ended: take it. "Ended
-normally" is the mission's `Done` with the last map save read back. Map A is saved where
-Section A's proof ends and map B at the first finish and when its proof ends; both LEDs are solid for as
-long as a save lasts (153-199 ms for map A on the robot), then only the status LED stays solid if it was
-read back, and both stay solid if not.
-
-## Status
-
-Host tests, and on the robot 2026-11-30: no start for 20 s untouched, then a start after a
-press. The blink timings and how readable the LEDs are have not been judged. The accepted setting is not kept
-after the start. The safe and the fast run work on the maps trial 1 kept ([kept_run](kept_run.md)); the mission
-has no calibration mode. The panel reads the DIP bank only while the run waits: a finished robot must be reset
-before its next trial.
+| Waiting | 1 blink = explore, 2 = safe, 3 = fast | off (slow blink: no line calibration) |
+| Waiting, setting refused | off | fast blink |
+| Countdown | fast blink | off |
+| Running | slow blink | off |
+| **Saving: do not touch, do not switch off** | solid | solid |
+| Ended normally | solid | off |
+| Ended badly (fault, or a save failed) | solid | solid |

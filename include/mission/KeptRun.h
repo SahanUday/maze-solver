@@ -1,6 +1,7 @@
 // ============================================================================
 // mission/KeptRun.h  --  the maps kept from the exploring trial, loaded into the mission for the
-// safe and fast runs. Pure logic, no hardware, no Arduino.h. ADR 0038.
+// safe and fast runs. Pure logic, no hardware, no Arduino.h.
+// docs/architecture/modules/kept_run.md
 // ============================================================================
 
 #pragma once

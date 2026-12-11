@@ -1,6 +1,5 @@
 // ============================================================================
-// spec/tuning/RoutePlan.h  --  motion costs the route planner minimises (lib/maze/Cost.h,
-// decisions/0035).
+// spec/tuning/RoutePlan.h  --  motion costs the route planner minimises (lib/maze/Cost.h).
 // ============================================================================
 
 #pragma once

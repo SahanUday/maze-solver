@@ -43,10 +43,9 @@ saved the maps. Details: [panel](docs/architecture/modules/panel.md) and
 | [test/](test/README.md) | unit tests that run on a PC |
 | [hardware/shield/](hardware/shield/README.md) | a PCB design for the Mega |
 
-The logic never touches hardware, so it is tested on a PC. The design is in
-[ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md), one page per module in
-[docs/architecture/modules/](docs/architecture/modules/), and the reason for each decision in
-[docs/architecture/decisions/](docs/architecture/decisions/). The power system is in
+The logic never touches hardware, so it is tested on a PC. The design, with diagrams, is in
+[ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md), with one page per module in
+[docs/architecture/modules/](docs/architecture/modules/). The power system is in
 [power_system_design.md](docs/power_system_design.md).
 
 ## Build, upload and test
@@ -61,8 +60,8 @@ pio test -e native              # unit tests, no robot needed
 
 ## Choosing which parts the robot runs
 
-The run is cut into parts (`AExplore`, `AProve`, `AExit`, `Line`, `BEntry`, `BExplore`, `BProve`;
-[ADR 0016](docs/architecture/decisions/0016-cut-the-run-into-parts.md)). The firmware runs the stretch
+The run is cut into parts (`AExplore`, `AProve`, `AExit`, `Line`, `BEntry`, `BExplore`, `BProve`; see
+[the mission manager](docs/architecture/modules/mission_manager.md)). The firmware runs the stretch
 set by `RUN_PART_FIRST` and `RUN_PART_LAST` in [include/spec/tuning/Run.h](include/spec/tuning/Run.h). The
 competition setting is the whole course (`AExplore` to `BProve`). To test one part on the robot, edit the
 two constants, flash, and place the robot where the first part expects it:

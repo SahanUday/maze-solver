@@ -54,7 +54,7 @@ inline void runLoopSetStore(RunLoop &rl, const EepromPort &port, const StoreStat
 
 // Set the run up for the panel's mode while it waits to start. Safe and fast load the kept maps
 // and need a line calibration; without either the run is not ready. The mode also says what may
-// be written: explore overwrites, safe saves a corrected map, fast only reads (ADR 0038).
+// be written: explore overwrites, safe saves a corrected map, fast only reads.
 inline void runLoopSelect(RunLoop &rl, PanelMode mode)
 {
     if (rl.mission.stage != RunStage::WaitStart) {

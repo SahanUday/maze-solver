@@ -26,7 +26,7 @@ struct RobotState {
     float headingDeg = 0.0f; // fused/integrated yaw, 0 = start heading
     float yawRateDps = 0.0f; // bias-corrected yaw rate, deg/s, + = CCW; the rate headingDeg used
 
-    // The MPU-6050's 0x3B..0x48 block, raw (decisions/0008).
+    // The MPU-6050's 0x3B..0x48 block, raw.
     ImuRaw imu;
 
     // Meaningful only when the usValid bit is set. Mounting offsets included.

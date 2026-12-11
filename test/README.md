@@ -10,8 +10,8 @@ log saved (`pio device monitor --filter log2file`).
 | `unit/` | One header or module per suite, in milliseconds. |
 | `support/` | Shared helpers, not suites: `Calibration.h`, `MazeGen.h`, `Seed.h`, `MapCompare.h`, `sim.h` (a two-wheel model for the motion tests), `FakeEeprom.h` (a 4 KB EEPROM that can lose power mid-save or a cell that does not take a write). |
 
-These test logic. There is no simulated robot or arena: driving is checked on the robot
-([0043](../docs/architecture/decisions/0043-no-simulated-robot-on-the-host.md)).
+These test logic. There is no simulated robot or arena: a model of the floor and sensors can't show the
+problems the real ones have, so driving is checked on the robot.
 
 One suite is one folder, `test_<name>/test_<name>.cpp`, written with Unity.
 

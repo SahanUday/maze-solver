@@ -22,7 +22,7 @@
 #include "spec/tuning/LineFollow.h"
 #include "spec/tuning/Motion.h"
 
-// A run on the kept maps (ADR 0038), nothing explored (KeptRun.h).
+// A run on the kept maps, nothing explored (KeptRun.h).
 enum class KeptMode : uint8_t {
     Off,
     // Walls read on the start and entry tiles must agree with the map; a new wall is written to it

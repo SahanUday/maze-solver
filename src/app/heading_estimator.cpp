@@ -16,7 +16,7 @@ bool g_imuPresent = false;
 GyroBias g_gyroBias;
 Heading g_heading;
 
-// Average the yaw rate with the robot still (decisions/0008). Blocking, ~1.4 s per attempt, 1 ms
+// Average the yaw rate with the robot still. Blocking, ~1.4 s per attempt, 1 ms
 // between reads so samples are independent. A scattered capture is repeated; false if all fail.
 bool calibrateGyroBias()
 {

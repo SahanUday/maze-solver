@@ -14,7 +14,7 @@ constexpr bool MOTOR_R_INVERT = false;
 constexpr bool ENC_L_INVERT = false;
 constexpr bool ENC_R_INVERT = true;
 // Checked 2026-11-30 on the PCB, wheels lifted. The PCB lands the right encoder's A and B
-// swapped (decisions/0029).
+// swapped.
 
 // ---- Wheel / drivetrain geometry ----------------------------- [MEASURED] --
 constexpr uint16_t WHEEL_DIAMETER_MM = 65; // ruler, rolled circumference / pi
@@ -56,7 +56,7 @@ constexpr uint8_t IMU_GYRO_AXIS_YAW = 2; // board mounted flat, so yaw is Z
 // A counter-clockwise turn must raise headingDeg (checked 2026-10-13).
 constexpr bool GYRO_YAW_INVERT = false;
 
-// The accel axis along the robot, read by the incline test (decisions/0008). Lifting the nose
+// The accel axis along the robot, read by the incline test. Lifting the nose
 // (2026-10-13) showed +Y points to the rear.
 constexpr uint8_t IMU_ACCEL_AXIS_FORWARD = 1;     // index into ImuRaw::accel (0 X, 1 Y, 2 Z)
 constexpr bool IMU_ACCEL_NOSE_UP_NEGATIVE = true; // that axis reads negative when the nose is up

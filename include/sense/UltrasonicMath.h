@@ -1,7 +1,7 @@
 // ============================================================================
 //  sense/UltrasonicMath.h  --  HC-SR04 echo duration to distance.
 //  No Arduino.h: builds and unit-tests under env:native.
-//  docs/architecture/decisions/0007-non-blocking-ultrasonic-ranging.md
+//  docs/architecture/modules/ultrasonic.md
 // ============================================================================
 
 #pragma once
@@ -20,7 +20,7 @@ struct UltrasonicReading {
     bool valid = false;
 };
 
-// mm = ticks * speed / 4000, plus the sensor's offset (ADR 0007).
+// mm = ticks * speed / 4000, plus the sensor's offset.
 inline UltrasonicReading ultrasonicReadingFromTicks(uint16_t ticks, int16_t offsetMm = 0)
 {
     UltrasonicReading r;

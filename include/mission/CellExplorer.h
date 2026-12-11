@@ -161,7 +161,7 @@ template <uint8_t N> struct CellExplorerT {
 };
 
 using CellExplorer = CellExplorerT<SECTION_A_SIZE_TILES>;
-// Section B: 9x9 tiles in a start-relative 17x17 frame (ADR 0014, 0019).
+// Section B: 9x9 tiles in a start-relative 17x17 frame.
 using CellExplorerB = CellExplorerT<SECTION_B_SIZE_TILES>;
 
 template <uint8_t N> inline void cellExplorerReset(CellExplorerT<N> &ce)

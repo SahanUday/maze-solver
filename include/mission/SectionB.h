@@ -5,7 +5,7 @@
 //   sectionBExploreStep()   explore until the finish is told (BExplore)
 //   sectionBProveStep()     look at the edges that could still shorten the path (BProve)
 //
-// Same explorer as Section A, on the 17x17 start-relative map (ADR 0014, 0019).
+// Same explorer as Section A, on the 17x17 start-relative map.
 // docs/architecture/modules/section_b.md
 // ============================================================================
 
