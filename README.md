@@ -8,6 +8,8 @@ The course is Section A (a 4 x 4 maze), a bridge crossed by following a line, an
 
 ## The robot
 
+![The robot, from the front and above (CAD)](hardware/cad/top.png)
+
 | Part | Used for |
 |---|---|
 | Arduino Mega 2560 | the controller; sensors and motors are driven through AVR registers |
@@ -41,12 +43,12 @@ saved the maps. Details: [panel](docs/architecture/modules/panel.md) and
 | [lib/maze/](lib/maze/) | the map, flood-fill, route cost and path proof |
 | [tools/bench/](tools/bench/README.md) | a second firmware for checking and calibrating the robot |
 | [test/](test/README.md) | unit tests that run on a PC |
-| [hardware/shield/](hardware/shield/README.md) | a PCB design for the Mega |
+| [hardware/](hardware/README.md) | the parts, the power system, the CAD views, the robot's board and a shield PCB design |
 
 The logic never touches hardware, so it is tested on a PC. The design, with diagrams, is in
 [ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md), with one page per module in
 [docs/architecture/modules/](docs/architecture/modules/). The power system is in
-[power_system_design.md](docs/power_system_design.md).
+[hardware/power.md](hardware/power.md).
 
 ## Build, upload and test
 
@@ -92,8 +94,8 @@ not the program the robot competes with.
 ## Wiring
 
 The robot is wired on a hand-routed board, and [PinMap.h](include/spec/pins/PinMap.h) is the reference
-for it. [hardware/shield](hardware/shield/README.md) is a shield PCB designed in KiCad 10 for an earlier
-pin map; its README lists the signals that differ.
+for it ([hardware/board](hardware/board/README.md)). [hardware/shield](hardware/shield/README.md) is a
+shield PCB designed in KiCad 10 for an earlier pin map; its README lists the signals that differ.
 
 ## Checks
 

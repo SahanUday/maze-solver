@@ -211,7 +211,7 @@ Two shared resources to respect:
 
 ### Power and the shield
 
-The power system is in [power_system_design.md](../power_system_design.md).
+The power system is in [hardware/power.md](../../hardware/power.md).
 
 [hardware/shield](../../hardware/shield/README.md) is a shield PCB designed for an earlier pin map, with the
 Mega's 5 V on its own switch and pull-downs on the motor enables. The robot itself runs on the hand-routed board.
