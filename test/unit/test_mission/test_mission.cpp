@@ -491,6 +491,7 @@ static void test_the_line_is_recorded_or_its_bends_slowed_for()
         p.lineUse.planDeg = 0.0f;      // the bend as a bend, not a planned corner (below)
         p.lineUse.steerLeadMm = 60.0f; // ... turned into as a corner, whatever it is tuned to
         p.lineUse.tightDeg = 25.0f;
+        p.lineUse.turnDps = 170.0f; // ... and slowed for: under 400 mm/s in this bend
         if (kept) {
             ms.lineRec.profile = bend;
         }

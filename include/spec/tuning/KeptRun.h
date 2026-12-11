@@ -196,7 +196,8 @@ constexpr bool KEPT_FAST_LINE_MEASURED_FF = true;
 // is held to a turn of TURN_DPS in each 60 mm step, no lower than BEND_MIN, and the robot is down
 // to it by EARLY_MM before the step, braking at BEND_DECEL; elsewhere it runs at STRAIGHT. Without
 // a saved line the fast run keeps KEPT_FAST_LINE_SPEED_MM_S everywhere.
-constexpr float KEPT_FAST_LINE_TURN_DPS = 170.0f;
+// [ESTIMATE] 200 is not yet run (170 ran): back to 170 if the line is lost in a bend.
+constexpr float KEPT_FAST_LINE_TURN_DPS = 200.0f;
 // Slower than this the robot crawls round the corner.
 constexpr float KEPT_FAST_LINE_BEND_MIN_MM_S = 260.0f;
 constexpr float KEPT_FAST_LINE_BEND_DECEL_MM_S2 = 800.0f;
