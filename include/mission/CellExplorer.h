@@ -804,6 +804,14 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
     const MotionFeedback &fb = pc.motion;
 
     switch (ce.phase) {
+        case ExplorePhase::Turn: {
+            const TurnStatus ts = cellExplorerTurnStep(ce, p, fb, target);
+            if (ts == TurnStatus::Done) {
+                beginSense(ce); // the new front may be an edge nothing has looked at
+            }
+            break;
+        }
+
         case ExplorePhase::Sense: {
             voteStanding(ce.votes[0], ce.votes[1], ce.votes[2], pc.walls);
             ce.senseMs = static_cast<uint16_t>(ce.senseMs + p.dtMs);
@@ -846,16 +854,13 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                     return searchOver(ce);
                 }
             }
-            break;
-        }
-
-        case ExplorePhase::Turn: {
-            const TurnStatus ts = cellExplorerTurnStep(ce, p, fb, target);
-            if (ts == TurnStatus::Done) {
-                beginSense(ce); // the new front may be an edge nothing has looked at
+            // A drive that does not stand to look moves in the tick it decides: rolling into
+            // Section B, a tick with no target would stop the wheels.
+            if (standMs != 0 || ce.phase != ExplorePhase::Step) {
+                break;
             }
-            break;
         }
+            [[fallthrough]];
 
         case ExplorePhase::Step: {
             if (ce.resumeNext) {

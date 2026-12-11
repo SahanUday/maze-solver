@@ -112,6 +112,21 @@ static void test_a_frozen_drive_goes_on_at_once_and_a_live_one_stands_to_read()
             static_cast<int>(frozen ? ExplorePhase::Turn : ExplorePhase::Sense),
             static_cast<int>(ce.phase), frozen ? "frozen" : "live");
     }
+
+    // Straight on, it moves in the tick it decides: a tick with no target would stop the wheels
+    // of a robot rolling into Section B.
+    for (const bool frozen : {true, false}) {
+        missionReset(ms);
+        CellExplorer &ce = ms.explore;
+        StoreMapA::Index ahead = 0;
+        TEST_ASSERT_TRUE(StoreMapA::neighbour(StoreMapA::kStart, maze::Dir::North, ahead));
+        maze::markOpen(ce.map, StoreMapA::kStart, maze::Dir::North);
+        cellExplorerStart(ce, MotionFeedback{});
+        cellExplorerDriveKept(ce, ahead, frozen, false);
+        MotionTarget target;
+        cellExplorerStep(ce, p, ExploreInput{}, Perception{}, target);
+        TEST_ASSERT_EQUAL_MESSAGE(frozen, target.speedRefMmS > 0.0f, frozen ? "frozen" : "live");
+    }
 }
 
 // Wheels at rest where a move's profile ends have arrived at once, a little short of it or past it,
