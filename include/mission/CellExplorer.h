@@ -338,6 +338,18 @@ inline void beginBackOut(CellExplorerT<N> &ce, const CellExplorerParams &p,
     ce.phase = ExplorePhase::BackOut;
 }
 
+// The next move of the quickest way from the map's cell to `goal`, searched again when `replan`.
+template <uint8_t N>
+inline bool quickestStep(CellExplorerT<N> &ce, const CellExplorerParams &p,
+                         typename maze::ExplorerT<N>::Index goal, bool replan, maze::Dir &next)
+{
+    if (replan &&
+        !maze::explorerPlanRoute(ce.map, goal, maze::kRouteCost, p.keepOutOfStart, ce.route)) {
+        return false;
+    }
+    return maze::explorerRouteNext(ce.map, ce.route, next);
+}
+
 // The next step of a drive to the target. The quickest route is planned while the robot stands and
 // only followed while it rolls: false then also where it has to be planned again.
 template <uint8_t N>
@@ -347,11 +359,7 @@ inline bool driveStep(CellExplorerT<N> &ce, const CellExplorerParams &p, bool st
     if (!ce.quickest) {
         return maze::explorerRoute(ce.map, ce.map.pos, ce.target, next, p.keepOutOfStart);
     }
-    if (standing &&
-        !maze::explorerPlanRoute(ce.map, ce.target, maze::kRouteCost, p.keepOutOfStart, ce.route)) {
-        return false;
-    }
-    return maze::explorerRouteNext(ce.map, ce.route, next);
+    return quickestStep(ce, p, ce.target, standing, next);
 }
 
 // Arcs need a route known ahead: the drive on a frozen map.

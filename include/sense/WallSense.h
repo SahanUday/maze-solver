@@ -49,9 +49,9 @@ struct WallView {
 inline WallView wallView(const RobotState &state, const WallParams &p)
 {
     WallView v;
-    v.frontValid = (state.usValid & 0x01) != 0;
-    v.leftValid = (state.usValid & 0x02) != 0;
-    v.rightValid = (state.usValid & 0x04) != 0;
+    v.frontValid = (state.usValid & RobotState::kUsFront) != 0;
+    v.leftValid = (state.usValid & RobotState::kUsLeft) != 0;
+    v.rightValid = (state.usValid & RobotState::kUsRight) != 0;
     v.frontMm = state.distFrontMm;
     v.leftMm = state.distLeftMm;
     v.rightMm = state.distRightMm;

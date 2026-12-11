@@ -15,6 +15,7 @@
 #include <math.h>
 #include <stdint.h>
 
+#include "core/MathUtil.h"
 #include "motion/Heading.h"
 
 constexpr uint16_t LINE_PROFILE_STEP_MM = 60;
@@ -97,8 +98,7 @@ inline void lineProfileRecPut(LineProfileRec &r, float distMm, float headingDeg)
                          : static_cast<float>(p.heading[p.count - 1]) * LINE_PROFILE_DEG_PER_UNIT;
         const float rel = (before + headingWrapDeg(headingDeg - r.startHeadingDeg - before)) /
                           LINE_PROFILE_DEG_PER_UNIT;
-        const float clamped = rel > 127.0f ? 127.0f : (rel < -127.0f ? -127.0f : rel);
-        p.heading[p.count] = static_cast<int8_t>(lroundf(clamped));
+        p.heading[p.count] = static_cast<int8_t>(lroundf(clampSymmetric(rel, 127.0f)));
         ++p.count;
     }
 }
@@ -169,7 +169,7 @@ inline bool lineProfileCornerAhead(const LineProfile &p, const LineProfileUse &u
                 break;
             }
         }
-        const bool tooSharp = u.planMaxDeg > 0.0f && fabsf(after - before) > u.planMaxDeg;
+        const bool tooSharp = u.planMaxDeg > 0.0f && absf(after - before) > u.planMaxDeg;
         if (!tooSharp && at + u.planAfterMm >= alongMm) {
             c.atMm = at;
             c.turnDeg = after - before;
@@ -213,9 +213,8 @@ inline float lineProfileSpeedCap(const LineProfile &p, const LineProfileUse &u, 
         if (planned && lineProfileInPlanned(corner, u, at + 0.5f * LINE_PROFILE_STEP_MM)) {
             continue; // the planned corner's own
         }
-        float turn =
-            static_cast<float>(p.heading[i + 1] - p.heading[i]) * LINE_PROFILE_DEG_PER_UNIT;
-        turn = turn < 0.0f ? -turn : turn;
+        const float turn = absf(static_cast<float>(line_profile_detail::stepTurn(p, i)) *
+                                LINE_PROFILE_DEG_PER_UNIT);
         if (turn <= 0.0f) {
             continue;
         }
@@ -259,7 +258,7 @@ inline float lineProfileTurnAhead(const LineProfile &p, const LineProfileUse &u,
 inline float lineProfileSteerAhead(const LineProfile &p, const LineProfileUse &u, float alongMm)
 {
     const float turn = lineProfileTurnAhead(p, u, alongMm);
-    return turn > u.steerMaxDeg ? u.steerMaxDeg : (turn < -u.steerMaxDeg ? -u.steerMaxDeg : turn);
+    return clampSymmetric(turn, u.steerMaxDeg);
 }
 
 // In a corner, the turn rate to drive at `speedMmS`: the turn ahead over its length. 0 elsewhere.
@@ -267,6 +266,6 @@ inline float lineProfileCornerRate(const LineProfile &p, const LineProfileUse &u
                                    float speedMmS)
 {
     const float turn = lineProfileTurnAhead(p, u, alongMm);
-    const bool corner = u.tightDeg > 0.0f && (turn >= u.tightDeg || turn <= -u.tightDeg);
+    const bool corner = u.tightDeg > 0.0f && absf(turn) >= u.tightDeg;
     return corner ? speedMmS * turn / u.steerLeadMm : 0.0f;
 }

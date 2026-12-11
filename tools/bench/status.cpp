@@ -57,9 +57,9 @@ void printStatus()
     }
     printCsv(g_state.imu.gyro[IMU_GYRO_AXIS_YAW]);
     printCsv(g_per.inclineCounts);
-    printCsv(usValid(1) ? g_state.distFrontMm : 0);
-    printCsv(usValid(2) ? g_state.distLeftMm : 0);
-    printCsv(usValid(4) ? g_state.distRightMm : 0);
+    printCsv(usValid(RobotState::kUsFront) ? g_state.distFrontMm : 0);
+    printCsv(usValid(RobotState::kUsLeft) ? g_state.distLeftMm : 0);
+    printCsv(usValid(RobotState::kUsRight) ? g_state.distRightMm : 0);
     for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
         printCsv(g_state.irRaw[ch]);
     }

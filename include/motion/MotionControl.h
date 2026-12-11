@@ -79,11 +79,6 @@ inline void motionControlClearIntegrals(MotionControl &mc)
 namespace motion_detail
 {
 
-inline float clampSymmetric(float x, float limit)
-{
-    return x > limit ? limit : (x < -limit ? -limit : x);
-}
-
 // Integrate `err`, keeping gain * integral inside +-MOTION_INTEGRAL_MAX_DUTY.
 inline void accumulate(float &integral, float err, float dtS, float gain)
 {

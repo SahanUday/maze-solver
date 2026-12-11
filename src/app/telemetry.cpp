@@ -109,11 +109,11 @@ void logStatus(const RunLoop &run, const RobotState &state, const DriveCommand &
     Serial.print(',');
     Serial.print(static_cast<int>(p.motion.headingDeg));
     Serial.print(',');
-    Serial.print((state.usValid & 1u) != 0 ? state.distFrontMm : 0);
+    Serial.print((state.usValid & RobotState::kUsFront) != 0 ? state.distFrontMm : 0);
     Serial.print(',');
-    Serial.print((state.usValid & 2u) != 0 ? state.distLeftMm : 0);
+    Serial.print((state.usValid & RobotState::kUsLeft) != 0 ? state.distLeftMm : 0);
     Serial.print(',');
-    Serial.print((state.usValid & 4u) != 0 ? state.distRightMm : 0);
+    Serial.print((state.usValid & RobotState::kUsRight) != 0 ? state.distRightMm : 0);
     Serial.print(',');
     Serial.print(static_cast<uint8_t>(p.floor));
     Serial.print(',');
@@ -253,9 +253,9 @@ void telemetryTrace(RunTrace &rt, const RunLoop &run, const RobotState &state)
             sinceStart < 0 ? 0 : (sinceStart > 65535 ? 65535 : static_cast<uint16_t>(sinceStart));
         s.speedMmS = static_cast<int16_t>(p.motion.speedMmS);
         s.headingDeg = static_cast<int16_t>(p.motion.headingDeg);
-        s.usFrontMm = (state.usValid & 1u) != 0 ? state.distFrontMm : 0;
-        s.usLeftMm = (state.usValid & 2u) != 0 ? state.distLeftMm : 0;
-        s.usRightMm = (state.usValid & 4u) != 0 ? state.distRightMm : 0;
+        s.usFrontMm = (state.usValid & RobotState::kUsFront) != 0 ? state.distFrontMm : 0;
+        s.usLeftMm = (state.usValid & RobotState::kUsLeft) != 0 ? state.distLeftMm : 0;
+        s.usRightMm = (state.usValid & RobotState::kUsRight) != 0 ? state.distRightMm : 0;
         if (runTracePut(rt, s)) {
             lastMs = state.timestampMs;
             lastDistMm = distMm;

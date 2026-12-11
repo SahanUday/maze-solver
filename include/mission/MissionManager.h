@@ -240,15 +240,13 @@ inline void beginExit(MissionManager &ms, const MissionParams &p, const MotionFe
 }
 
 // The kept route from Section B's entry tile to `finish` begins straight on, the way the robot
-// drives in (map North): it can roll on into it. Plans on the map's scratch; the drive plans again.
+// drives in (map North): it can roll on into it. The drive plans the route again.
 inline bool keptFirstStepAhead(CellExplorerB &ce, const MissionParams &p, uint16_t finish)
 {
-    maze::TimedRoute route;
     maze::Dir step = maze::Dir::South;
     const auto goal = static_cast<SectionBMap::Index>(finish);
     return ce.map.pos == SectionBMap::kStart && ce.map.heading == maze::Dir::North &&
-           maze::explorerPlanRoute(ce.map, goal, maze::kRouteCost, p.keepOutOfStart, route) &&
-           maze::explorerRouteNext(ce.map, route, step) && step == maze::Dir::North;
+           cell_explorer_detail::quickestStep(ce, p, goal, true, step) && step == maze::Dir::North;
 }
 
 // Begin `next` from where the robot stands.

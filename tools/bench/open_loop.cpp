@@ -105,7 +105,7 @@ void openTick()
         printCsvF(static_cast<float>(encL() - g_openLogL) * MM_PER_ENCODER_COUNT / s, 0);
         printCsvF(static_cast<float>(encR() - g_openLogR) * MM_PER_ENCODER_COUNT / s, 0);
         printCsvF(g_per.motion.headingDeg, 1);
-        printCsv(usValid(1) ? g_state.distFrontMm : 0);
+        printCsv(usValid(RobotState::kUsFront) ? g_state.distFrontMm : 0);
         Serial.println();
         g_openLogL = encL();
         g_openLogR = encR();
@@ -128,8 +128,8 @@ void openTick()
         openEnd(F("STALLED: pushing, not moving"));
     } else if (travelled > DIST_CAP_MM || travelled < -DIST_CAP_MM) {
         openEnd(F("DISTANCE CAP"));
-    } else if (g_openL > 0 && g_openR > 0 && usValid(1) && g_state.distFrontMm <= FRONT_CUT_MM &&
-               g_per.motion.speedMmS > FRONT_CUT_MIN_MM_S) {
+    } else if (g_openL > 0 && g_openR > 0 && usValid(RobotState::kUsFront) &&
+               g_state.distFrontMm <= FRONT_CUT_MM && g_per.motion.speedMmS > FRONT_CUT_MIN_MM_S) {
         openEnd(F("FRONT CUT: wall ahead"));
     }
 }
