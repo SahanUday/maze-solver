@@ -119,10 +119,10 @@ saved map and calibration read back identical; the old record moved once and the
 the new block does not take; a save cut at every byte leaving the previous map or the new one whole; a
 cell that loses a write once (written again) and for good (the save fails, the older good copy in the
 slot is not taken for the new one). The Mega build compiles under
-`-Wstack-usage=128`. Not yet on the robot: the old calibration's move, the time a save takes (#54), the
-LED pattern, and a power cycle keeping the calibration and the maps (T10). Section B cannot reach its
-finish on the robot until the line's end onto its floor
-([0037](../decisions/0037-end-the-line-on-section-b-floor.md)) and #69 have run there. Section A's path is not stored as a path: map A keeps the map, the
+`-Wstack-usage=128`. On the robot (2026-12-09,
+[the three trials](../../calibration/2026-12-09-three-trials.md)) the explore run saved both maps and the line,
+and the safe and fast runs read them after the board had been powered off and on. Not yet on the robot: the old
+calibration's move, the time a map B save takes (#54), and the LED pattern. Section A's path is not stored as a path: map A keeps the map, the
 tile the marker was told on ([0031](../decisions/0031-map-a-keeps-the-markers-tile.md)), the way out and the
 proved length ([0032](../decisions/0032-prove-section-a-and-stop-on-the-marker-tile.md)). The map A
 block holds no other format: a record of format 1 or 2 is refused like any other block of another
