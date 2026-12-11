@@ -90,8 +90,13 @@ inline void lineProfileRecPut(LineProfileRec &r, float distMm, float headingDeg)
     LineProfile &p = r.profile;
     while (p.count < LINE_PROFILE_MAX &&
            distMm - r.startMm >= static_cast<float>(p.count) * LINE_PROFILE_STEP_MM) {
-        const float rel =
-            headingWrapDeg(headingDeg - r.startHeadingDeg) / LINE_PROFILE_DEG_PER_UNIT;
+        // On from the sample before, not wrapped: past 180 degrees from the start, a wrapped
+        // heading would read as a turn the other way round.
+        const float before =
+            p.count == 0 ? 0.0f
+                         : static_cast<float>(p.heading[p.count - 1]) * LINE_PROFILE_DEG_PER_UNIT;
+        const float rel = (before + headingWrapDeg(headingDeg - r.startHeadingDeg - before)) /
+                          LINE_PROFILE_DEG_PER_UNIT;
         const float clamped = rel > 127.0f ? 127.0f : (rel < -127.0f ? -127.0f : rel);
         p.heading[p.count] = static_cast<int8_t>(lroundf(clamped));
         ++p.count;
