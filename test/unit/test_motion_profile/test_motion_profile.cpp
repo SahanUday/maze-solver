@@ -23,7 +23,8 @@ static float run(float target, float vMax, float accel, float vEnd, float &v, in
     return pos;
 }
 
-// One tick: the speed moves toward what is asked by no more than accel * dt.
+// One tick: the speed moves toward what is asked by no more than accel * dt up, decel * dt down
+// (decel 0: accel).
 static void test_one_tick_of_the_profile()
 {
     struct Row {
@@ -34,19 +35,24 @@ static void test_one_tick_of_the_profile()
         float vEnd;
         float want;
         const char *why;
+        float decel;
     };
     const Row rows[] = {
-        {0, 1000, 500, 1000, 0, 10, "speeds up"},
-        {200, 250, 200, 1000, 200, 200, "passes through"},
-        {-50, 100, 300, 1000, 0, -40, "going the wrong way brakes first"},
-        {300, 1e9f, 0, 1500, 0, 285, "a stop is a ramp"},
-        {0, 1000, 100, 1e6f, 500, 100, "the end speed is held to the cap"},
-        {0, 500, 300, 0, 0, 0, "no acceleration"},
-        {0, 100, -5, 1000, -5, 0, "negative limits are zero"},
+        {0, 1000, 500, 1000, 0, 10, "speeds up", 0},
+        {200, 250, 200, 1000, 200, 200, "passes through", 0},
+        {-50, 100, 300, 1000, 0, -40, "going the wrong way brakes first", 0},
+        {300, 1e9f, 0, 1500, 0, 285, "a stop is a ramp", 0},
+        {0, 1000, 100, 1e6f, 500, 100, "the end speed is held to the cap", 0},
+        {0, 500, 300, 0, 0, 0, "no acceleration", 0},
+        {0, 100, -5, 1000, -5, 0, "negative limits are zero", 0},
+        {0, 1000, 500, 1500, 0, 15, "speeds up at accel, not decel", 1000},
+        {500, 100, 600, 1500, 0, 490, "brakes where decel needs to, at decel", 1000},
+        {500, 100, 600, 1500, 0, 515, "at accel the same stop is still far off", 0},
     };
     for (const Row &r : rows) {
         TEST_ASSERT_FLOAT_WITHIN_MESSAGE(
-            1e-3f, r.want, profileStep(r.v, r.remaining, r.vMax, r.accel, r.vEnd, DT), r.why);
+            1e-3f, r.want, profileStep(r.v, r.remaining, r.vMax, r.accel, r.vEnd, DT, r.decel),
+            r.why);
     }
     const float v = profileStep(300.0f, 10.0f, 300.0f, 1000.0f, 100.0f, DT);
     TEST_ASSERT_TRUE_MESSAGE(v < 300.0f && v >= 100.0f, "brakes toward a moving end");

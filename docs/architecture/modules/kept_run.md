@@ -9,7 +9,7 @@ its setup tested by
 ## Interface
 
 - `MissionParams::kept` (`KeptMode`: `Off`, `Safe`, `Fast`). `keptParamsSet(p, fast)` sets it with the
-  run's parts (`AExit` to `BExplore`), speeds and wall centring gain (`spec/tuning/KeptRun.h`) and a wall
+  run's parts (`KEPT_RUN_PART_FIRST`, `AExit` unless set to test Section B alone, to `BExplore`), speeds and wall centring gain (`spec/tuning/KeptRun.h`) and a wall
   sampling lead lengthened towards the braking distance, up to `KEPT_SAMPLE_LEAD_MAX_MM`.
 - `keptRunRead(ms, port)` - the maps in the EEPROM into a mission fresh from `missionReset()`: map A, map B,
   the marker's tile, the way out of it and the finish. False if either map is missing or damaged, the
@@ -59,6 +59,9 @@ lead may reach the braking distance (`KEPT_FAST_SAMPLE_LEAD_MAX_MM`, 110 mm; the
 The fast run's maze moves drive on the wheels' feedforward as measured on the robot (`KEPT_FAST_FF_*`), set into
 `MissionParams::control`; the line, and the drive from its end onto Section B's entry tile, keep the explore's
 (`MissionParams::lineControl`).
+
+Each kept run steers with its own heading and distance gains (`KEPT_SAFE_*` and `KEPT_FAST_KP_TURN` and
+the like), set to the explore's until bench tests give better ones; the line keeps the explore's.
 
 The fast run has its own line settings (`KEPT_FAST_LINE_*`), set to the line's own: the speed held at 450 mm/s
 ([0041](../decisions/0041-run-the-line-at-450-mm-s-with-the-speed-held.md)). The safe run uses the line's.

@@ -208,3 +208,96 @@ void telemetryTick(const RunLoop &run, const RobotState &state, const DriveComma
         logMaps(run);
     }
 }
+
+void telemetryTrace(RunTrace &rt, const RunLoop &run, const RobotState &state)
+{
+    static bool finished = false;
+    static bool firstDue = false;
+    static uint32_t startMs = 0;
+    static uint32_t lastMs = 0;
+    static int32_t lastDistMm = 0;
+    static int32_t startDistMm = 0;
+    const MissionManager &m = run.mission;
+    const bool going = m.stage == RunStage::Running;
+    const bool ended = m.stage == RunStage::Done || m.stage == RunStage::Fault;
+    if (!rt.began) {
+        if (going) {
+            startMs = state.timestampMs;
+            lastMs = startMs;
+            lastDistMm = static_cast<int32_t>(run.perception.motion.distMm);
+            startDistMm = lastDistMm;
+            runTraceBegin(rt);
+            firstDue = true; // the first sample is at once
+        }
+    } else if (!finished && (going || ended)) {
+        const Perception &p = run.perception;
+        const int32_t distMm = static_cast<int32_t>(p.motion.distMm);
+        const int32_t moved = distMm > lastDistMm ? distMm - lastDistMm : lastDistMm - distMm;
+        if (!firstDue && !ended && moved < TRACE_EVERY_MM &&
+            state.timestampMs - lastMs < TRACE_IDLE_MS) {
+            runTraceDrain(rt);
+            return;
+        }
+        firstDue = false;
+        TraceSample s;
+        s.tMs = state.timestampMs - startMs;
+        s.phase = static_cast<uint8_t>(m.phase);
+        s.fault = static_cast<uint8_t>(m.fault);
+        const uint16_t moves = exploreMoves(m);
+        s.moves = moves > 255 ? 255 : static_cast<uint8_t>(moves);
+        const int32_t sinceStart = distMm - startDistMm;
+        s.distMm =
+            sinceStart < 0 ? 0 : (sinceStart > 65535 ? 65535 : static_cast<uint16_t>(sinceStart));
+        s.speedMmS = static_cast<int16_t>(p.motion.speedMmS);
+        s.headingDeg = static_cast<int16_t>(p.motion.headingDeg);
+        s.usFrontMm = (state.usValid & 1u) != 0 ? state.distFrontMm : 0;
+        s.usLeftMm = (state.usValid & 2u) != 0 ? state.distLeftMm : 0;
+        s.usRightMm = (state.usValid & 4u) != 0 ? state.distRightMm : 0;
+        if (runTracePut(rt, s)) {
+            lastMs = state.timestampMs;
+            lastDistMm = distMm;
+            finished = ended; // the sample at the end is the last
+        } else if (rt.full) {
+            finished = true;
+        }
+    }
+    runTraceDrain(rt);
+}
+
+void telemetryTraceDump(const EepromPort &port)
+{
+    uint8_t id = 0;
+    uint16_t n = 0;
+    if (!runTraceRead(port, id, n)) {
+        Serial.println(F("trace: none"));
+        return;
+    }
+    Serial.print(F("trace: run "));
+    Serial.print(id);
+    Serial.print(F(" samples "));
+    Serial.println(n);
+    Serial.println(F("# trace t_ms,dist_mm,phase,fault,moves,speed,heading,usF,usL,usR"));
+    for (uint16_t i = 0; i < n; ++i) {
+        const TraceSample s = runTraceGet(port, i);
+        Serial.print(F("trace,"));
+        Serial.print(s.tMs);
+        Serial.print(',');
+        Serial.print(s.distMm);
+        Serial.print(',');
+        Serial.print(s.phase);
+        Serial.print(',');
+        Serial.print(s.fault);
+        Serial.print(',');
+        Serial.print(s.moves);
+        Serial.print(',');
+        Serial.print(s.speedMmS);
+        Serial.print(',');
+        Serial.print(s.headingDeg);
+        Serial.print(',');
+        Serial.print(s.usFrontMm);
+        Serial.print(',');
+        Serial.print(s.usLeftMm);
+        Serial.print(',');
+        Serial.println(s.usRightMm);
+    }
+}

@@ -37,7 +37,7 @@ static void test_a_kept_run_resolves_its_parts_and_needs_what_the_exploring_kept
     Part first = Part::AExplore;
     Part last = Part::AExplore;
     TEST_ASSERT_TRUE(mission_detail::resolveRange(p, first, last));
-    TEST_ASSERT_EQUAL(static_cast<int>(Part::AExit), static_cast<int>(first));
+    TEST_ASSERT_EQUAL(static_cast<int>(KEPT_RUN_PART_FIRST), static_cast<int>(first));
     TEST_ASSERT_EQUAL(static_cast<int>(Part::BExplore), static_cast<int>(last));
     p.parts.last = Part::BProve;
     TEST_ASSERT_TRUE(mission_detail::resolveRange(p, first, last));
@@ -112,6 +112,32 @@ static void test_a_frozen_drive_goes_on_at_once_and_a_live_one_stands_to_read()
             static_cast<int>(frozen ? ExplorePhase::Turn : ExplorePhase::Sense),
             static_cast<int>(ce.phase), frozen ? "frozen" : "live");
     }
+}
+
+// A drive that stops past its point on the target, standing still, has arrived: it does not back to
+// the point and call itself stuck (fast run, 2026-12-09: 20+ mm past from 500 mm/s).
+static void test_a_drive_standing_past_its_point_on_the_target_has_arrived()
+{
+    static MissionManager ms;
+    const MissionParams p = missionParams();
+    missionReset(ms);
+    CellExplorer &ce = ms.explore;
+    cellExplorerStart(ce, MotionFeedback{});
+    cellExplorerDriveKept(ce, ce.map.pos, true, false);
+    ce.phase = ExplorePhase::Step;
+    ce.decided = true;
+    ce.step.openAhead = true;
+    Perception pc;
+    pc.motion.distMm = 30.0f; // past the move's end, which the profile has reached
+    ce.step.straight.targetMm = 0.0f;
+    ce.step.straight.refMm = 0.0f;
+    ce.step.straight.refSpeedMmS = 0.0f;
+    MotionTarget target;
+    ExploreStatus st = ExploreStatus::Running;
+    for (int i = 0; i < 400 && st == ExploreStatus::Running; ++i) {
+        st = cellExplorerStep(ce, p, ExploreInput{}, pc, target);
+    }
+    TEST_ASSERT_EQUAL(static_cast<int>(ExploreStatus::AtTarget), static_cast<int>(st));
 }
 
 // The corner before the target is taken from rest, for the side walls to centre the robot, unless
@@ -290,11 +316,257 @@ static void test_the_way_out_is_the_edge_that_heard_nothing()
 void setUp(void) {}
 void tearDown(void) {}
 
+// Entering the target facing the way out, a drive asked to roll out passes the centre at that speed
+// instead of stopping, and is at the target once over it; facing any other way it stops.
+static void test_a_drive_facing_the_way_out_rolls_over_the_target()
+{
+    static MissionManager ms;
+    const MissionParams p = missionParams();
+    for (const bool facing : {true, false}) {
+        missionReset(ms);
+        CellExplorer &ce = ms.explore;
+        cellExplorerStart(ce, MotionFeedback{});
+        maze::markOpen(ce.map, StoreMapA::kStart, maze::Dir::East);
+        maze::explorerFace(ce.map, maze::Dir::East);
+        cellExplorerDriveKept(ce, StoreMapA::kStart + 1, true, false);
+        cellExplorerRollOut(ce, facing ? maze::Dir::East : maze::Dir::North, 300.0f);
+        // Planned as the drive plans it standing, before its first move.
+        TEST_ASSERT_TRUE(
+            maze::explorerPlanRoute(ce.map, ce.target, maze::kRouteCost, false, ce.route));
+        ce.phase = ExplorePhase::Step;
+        MotionFeedback fb;
+        straightBegin(ce.step.straight, fb, 250.0f, 600.0f, 0.0f, 0.0f);
+        TEST_ASSERT_TRUE(cell_explorer_detail::onWallsReady(ce, p));
+        TEST_ASSERT_EQUAL(facing, ce.rollingOut);
+        TEST_ASSERT_EQUAL_FLOAT(facing ? 300.0f : 0.0f, ce.step.straight.vEndMmS);
+        if (facing) {
+            // Over the centre, still rolling: at the target.
+            Perception pc;
+            pc.motion.distMm = 260.0f;
+            pc.motion.speedMmS = 300.0f;
+            ce.step.straight.refMm = 255.0f;
+            ce.step.straight.refSpeedMmS = 300.0f;
+            ce.step.openAhead = true;
+            MotionTarget target;
+            TEST_ASSERT_EQUAL(
+                static_cast<int>(ExploreStatus::AtTarget),
+                static_cast<int>(cellExplorerStep(ce, p, ExploreInput{}, pc, target)));
+        }
+    }
+}
+
+// The fast run's way back to Section A's marker tile takes the last corner as an arc when the
+// setting asks; the safe run stops and turns there.
+static void test_the_fast_run_arcs_into_the_marker_tile_and_the_safe_run_does_not()
+{
+    static MissionManager ms;
+    for (const bool fast : {false, true}) {
+        MissionParams p = missionParams();
+        keptParamsSet(p, fast);
+        missionReset(ms);
+        cellExplorerStart(ms.explore, MotionFeedback{});
+        ms.marker.tile = StoreMapA::kStart + 1;
+        mission_detail::beginExit(ms, p, MotionFeedback{});
+        TEST_ASSERT_EQUAL_MESSAGE(fast && KEPT_FAST_ARC_INTO_MARKER, ms.explore.arcIntoTarget,
+                                  fast ? "fast" : "safe");
+    }
+}
+
+// Each kept run steers with its own gains (KeptRun.h); the line keeps the explore's gains, and
+// only the fast run has its own line acceleration and entry speed.
+static void test_each_kept_run_has_its_own_gains_and_the_line_keeps_the_explores()
+{
+    for (const bool fast : {false, true}) {
+        MissionParams p = missionParams();
+        keptParamsSet(p, fast);
+        TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_KP_TURN : KEPT_SAFE_KP_TURN, p.control.kpTurn);
+        TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_KD_TURN : KEPT_SAFE_KD_TURN, p.control.kdTurn);
+        TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_KI_TURN_HOLD : KEPT_SAFE_KI_TURN_HOLD,
+                                p.control.kiHold);
+        TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_KP_DISTANCE : KEPT_SAFE_KP_DISTANCE,
+                                p.control.kpDist);
+        TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_KI_DISTANCE : KEPT_SAFE_KI_DISTANCE,
+                                p.control.kiDist);
+        TEST_ASSERT_EQUAL_FLOAT(KP_TURN, p.lineControl.kpTurn);
+        TEST_ASSERT_EQUAL_FLOAT(KD_TURN, p.lineControl.kdTurn);
+        TEST_ASSERT_EQUAL_FLOAT(KP_DISTANCE, p.lineControl.kpDist);
+        // ... and the fast run drives it on the wheels as measured.
+        TEST_ASSERT_EQUAL_FLOAT(fast && KEPT_FAST_LINE_MEASURED_FF ? KEPT_FAST_FF_PWM_PER_MM_S
+                                                                   : FEEDFORWARD_PWM_PER_MM_S,
+                                p.lineControl.ffPwmPerMmS);
+        // The line's acceleration: the fast run's own, the safe run the explore's.
+        TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_LINE_ACCEL_MM_S2 : LINE_ACCEL_MM_S2,
+                                p.line.accelMmS2);
+        TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_LINE_SEARCH_RATE_DPS : LINE_SEARCH_RATE_DPS,
+                                p.line.searchRateDps);
+        TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_ENTRY_SPEED_MM_S : ENTRY_SPEED_MM_S,
+                                p.entry.speedMmS);
+    }
+}
+
+// A run with no line to use records the one it drives; the fast run, given the explore's, slows
+// before the bend in it where the run without one speeds on.
+static void test_the_line_is_recorded_or_its_bends_slowed_for()
+{
+    // The explore's line: straight for 600 mm, then a 90 degree bend.
+    LineProfile bend;
+    bend.count = 30;
+    for (uint8_t i = 0; i < bend.count; ++i) {
+        bend.heading[i] = static_cast<int8_t>(i < 10 ? 0 : (i < 13 ? (i - 9) * 15 : 45));
+    }
+    Perception pc;
+    pc.line.valid = true;
+    pc.line.onLine = true;
+    for (const bool kept : {false, true}) {
+        MissionManager ms;
+        MissionParams p = missionParams();
+        keptParamsSet(p, true);
+        p.lineUse.planDeg = 0.0f; // the bend as a bend, not a planned corner (below)
+        if (kept) {
+            ms.lineRec.profile = bend;
+        }
+        pc.motion = MotionFeedback{};
+        pc.motion.distMm = 2000.0f;
+        mission_detail::partBegin(ms, Part::Line, p, pc.motion);
+        ms.line.refSpeedMmS = 400.0f;
+        pc.motion.distMm = 2560.0f; // 40 mm before the bend
+        pc.motion.speedMmS = 400.0f;
+        MotionTarget t;
+        mission_detail::runLine(ms, p, pc, t);
+        TEST_ASSERT_TRUE_MESSAGE(kept ? t.speedRefMmS < 400.0f : t.speedRefMmS >= 400.0f,
+                                 kept ? "kept" : "none");
+        // ... and turns into it before the array sees it, where the run without one goes on.
+        TEST_ASSERT_TRUE_MESSAGE(kept ? t.headingRefDeg > 1.0f : t.headingRefDeg < 1.0f,
+                                 kept ? "kept steer" : "none steer");
+        // ... at the corner's rate, the inner wheel free to slow.
+        TEST_ASSERT_TRUE_MESSAGE(kept ? t.yawRateRefDps > 1.0f && !t.forwardOnly
+                                      : t.yawRateRefDps == 0.0f,
+                                 kept ? "kept corner" : "none corner");
+        if (kept) {
+            // In the corner the line reads far off, but the speed is the corner's, not cut further.
+            pc.line.errMm = 30.0f;
+            for (int i = 0; i < 60; ++i) {
+                mission_detail::runLine(ms, p, pc, t);
+            }
+            TEST_ASSERT_TRUE(t.speedRefMmS > 250.0f);
+            pc.line.errMm = 0.0f;
+        }
+        // Only the run without one records.
+        TEST_ASSERT_EQUAL_MESSAGE(kept ? 30 : 10, ms.lineRec.profile.count, kept ? "kept" : "none");
+    }
+}
+
+// The fast run rolls over marker B into Section B only when its kept route goes straight on from
+// the entry tile; rolling, the entry ends as the axle passes the marker's middle, without braking.
+static void test_the_fast_run_rolls_into_section_b_when_its_way_goes_straight_on()
+{
+    MissionParams p = missionParams();
+    keptParamsSet(p, true);
+    for (const maze::Dir first : {maze::Dir::North, maze::Dir::East}) {
+        MissionManager ms;
+        missionReset(ms);
+        SectionBMap::Index finish = 0;
+        TEST_ASSERT_TRUE(SectionBMap::neighbour(SectionBMap::kStart, first, finish));
+        maze::markOpen(ms.exploreB.map, SectionBMap::kStart, first);
+        TEST_ASSERT_EQUAL(first == maze::Dir::North,
+                          mission_detail::keptFirstStepAhead(ms.exploreB, p, finish));
+    }
+
+    for (const bool roll : {false, true}) {
+        BridgeEntry be;
+        be.rollThrough = roll;
+        be.markerSeen = true;
+        be.markerCentreMm = 1000.0f;
+        Perception pc;
+        pc.motion.distMm = 900.0f;
+        pc.motion.speedMmS = 330.0f;
+        bridgeEntryBegin(be, p.entry, pc.motion, 800.0f, 0.0f);
+        MotionTarget t;
+        pc.motion.distMm = 995.0f;
+        TEST_ASSERT_EQUAL(static_cast<int>(EntryStatus::Running),
+                          static_cast<int>(bridgeEntryStep(be, p.entry, p.pattern, p.step.wall,
+                                                           p.step.plan, pc, p.dtMs, t)));
+        // Stopping, the drive now ends on the middle; rolling, it runs on to the give-up line.
+        TEST_ASSERT_TRUE_MESSAGE(roll ? be.drive.targetMm > 1100.0f : be.drive.targetMm < 1010.0f,
+                                 roll ? "roll" : "stop");
+        pc.motion.distMm = 1001.0f;
+        const EntryStatus st =
+            bridgeEntryStep(be, p.entry, p.pattern, p.step.wall, p.step.plan, pc, p.dtMs, t);
+        TEST_ASSERT_EQUAL(static_cast<int>(roll ? EntryStatus::RolledIn : EntryStatus::Running),
+                          static_cast<int>(st));
+    }
+}
+
+// A sharp corner of the record is one arc, begun when the array tells it within the corner's
+// window, and taken once; the line follower has the line again after it.
+static void test_a_sharp_corner_of_the_line_is_one_arc_begun_by_the_array()
+{
+    // Straight for 600 mm, then 84 degrees right within 120 mm: halfway round at 642 mm.
+    LineProfile line;
+    line.count = 30;
+    for (uint8_t i = 0; i < line.count; ++i) {
+        line.heading[i] = static_cast<int8_t>(i <= 10 ? 0 : (i == 11 ? -30 : -42));
+    }
+    MissionParams p = missionParams();
+    keptParamsSet(p, true);
+    struct Row {
+        float along, errMm;
+        bool arc;
+    };
+    const Row rows[] = {
+        {300.0f, -25.0f, false}, // before the window
+        {500.0f, 25.0f, false},  // in it, the line off the other way
+        {500.0f, -25.0f, true},  // in it, the line off to the corner's side
+    };
+    for (const Row &r : rows) {
+        MissionManager ms;
+        ms.lineRec.profile = line;
+        Perception pc;
+        pc.line.valid = true;
+        pc.line.onLine = true;
+        pc.motion.distMm = 1000.0f;
+        mission_detail::partBegin(ms, Part::Line, p, pc.motion);
+        ms.line.refSpeedMmS = 300.0f;
+        pc.motion.distMm = 1000.0f + r.along;
+        pc.motion.speedMmS = 300.0f;
+        pc.line.errMm = r.errMm;
+        MotionTarget t;
+        mission_detail::runLine(ms, p, pc, t);
+        TEST_ASSERT_EQUAL(r.arc, ms.lineArcOn);
+        if (!r.arc) {
+            continue;
+        }
+        TEST_ASSERT_TRUE(t.rolling);
+        // Halfway round: turning right, still in the arc.
+        pc.motion.distMm = 0.5f * (ms.lineArc.startMm + ms.lineArc.targetMm);
+        pc.motion.headingDeg = -42.0f;
+        mission_detail::runLine(ms, p, pc, t);
+        TEST_ASSERT_TRUE(ms.lineArcOn);
+        TEST_ASSERT_TRUE(t.yawRateRefDps < 0.0f);
+        // Round: the follower has it, and the same corner, the line gone, is not taken again.
+        pc.motion.distMm = ms.lineArc.targetMm + 1.0f;
+        pc.motion.headingDeg = -84.0f;
+        mission_detail::runLine(ms, p, pc, t);
+        TEST_ASSERT_FALSE(ms.lineArcOn);
+        pc.line.onLine = false;
+        pc.line.allWhite = true;
+        mission_detail::runLine(ms, p, pc, t);
+        TEST_ASSERT_FALSE(ms.lineArcOn);
+    }
+}
+
 int main(int, char **)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_a_sharp_corner_of_the_line_is_one_arc_begun_by_the_array);
+    RUN_TEST(test_the_fast_run_rolls_into_section_b_when_its_way_goes_straight_on);
+    RUN_TEST(test_the_line_is_recorded_or_its_bends_slowed_for);
+    RUN_TEST(test_each_kept_run_has_its_own_gains_and_the_line_keeps_the_explores);
+    RUN_TEST(test_the_fast_run_arcs_into_the_marker_tile_and_the_safe_run_does_not);
+    RUN_TEST(test_a_drive_facing_the_way_out_rolls_over_the_target);
     RUN_TEST(test_a_kept_run_resolves_its_parts_and_needs_what_the_exploring_kept);
     RUN_TEST(test_a_frozen_drive_goes_on_at_once_and_a_live_one_stands_to_read);
+    RUN_TEST(test_a_drive_standing_past_its_point_on_the_target_has_arrived);
     RUN_TEST(test_the_corner_before_the_target_is_an_arc_only_when_asked);
     RUN_TEST(test_a_failure_set_by_the_caller_cuts_the_motors);
     RUN_TEST(test_nothing_moves_until_the_start_button);

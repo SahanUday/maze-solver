@@ -163,12 +163,16 @@ static void test_a_speed_run_is_set_up_from_the_kept_maps_or_refused()
                                 rl.params.step.cruiseMmS);
         TEST_ASSERT_EQUAL_FLOAT(KEPT_WALL_KP, rl.params.step.wall.kp);
         TEST_ASSERT_EQUAL(fast && KEPT_FAST_ARCS, rl.params.step.arc.on);
-        // The line keeps the explore's controller.
-        TEST_ASSERT_EQUAL_FLOAT(exploring.lineControl.ffPwmPerMmS,
+        // The line keeps the explore's controller; the fast run's drives on the measured wheels.
+        TEST_ASSERT_EQUAL_FLOAT(fast && KEPT_FAST_LINE_MEASURED_FF
+                                    ? KEPT_FAST_FF_PWM_PER_MM_S
+                                    : exploring.lineControl.ffPwmPerMmS,
                                 rl.params.lineControl.ffPwmPerMmS);
+        TEST_ASSERT_EQUAL_FLOAT(exploring.lineControl.kpTurn, rl.params.lineControl.kpTurn);
         TEST_ASSERT_TRUE(rl.params.step.sampleLeadMm <=
                          (fast ? KEPT_FAST_SAMPLE_LEAD_MAX_MM : KEPT_SAMPLE_LEAD_MAX_MM));
-        TEST_ASSERT_EQUAL(static_cast<int>(Part::AExit), static_cast<int>(rl.params.parts.first));
+        TEST_ASSERT_EQUAL(static_cast<int>(KEPT_RUN_PART_FIRST),
+                          static_cast<int>(rl.params.parts.first));
         TEST_ASSERT_TRUE(rl.mission.sectionB.finishKnown);
         TEST_ASSERT_TRUE(rl.mission.marker.exitKnown);
         TEST_ASSERT_EQUAL(StoreMapB::kStart + 1, rl.mission.sectionB.finish);

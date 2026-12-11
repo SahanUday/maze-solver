@@ -11,6 +11,7 @@
 //      an old map B (ADR 0032, 0033);
 //    - at the first finish (Section B's finish told: the robot has stopped on the tile, and the
 //      race clock stopped there too, rules p.5): map B with the finish;
+//    - at the first finish too: the line's shape as this run drove it (motion/LineProfile.h);
 //    - when the proof has ended (BProve done): map B again, with the proved length, unless what
 //      the proof recorded has left the map with no way to the finish (the copy saved there stays).
 //
@@ -23,7 +24,8 @@
 //  one before it. These are made only in a run that may overwrite the maps (explore mode, `armed`).
 //  The safe run saves its corrections (`writeBack`, ADR 0038): when it has ended, each map it
 //  changed that still has a way to its goal, with the proved length cleared. It leaves the other
-//  map as it is. ADR 0030, docs/architecture/modules/storage.md
+//  map as it is. It saves the line it drove too, as the explore's settings drive it: the bends the
+//  fast run slows for (motion/LineProfile.h). ADR 0030, docs/architecture/modules/storage.md
 // ============================================================================
 
 #pragma once
@@ -46,10 +48,11 @@ struct RunSave {
     bool sectionASeen = false;
     bool finishSeen = false;
     bool proofSeen = false;
-    bool due = false;    // a save is due
-    bool dueA = false;   // ... and includes map A (when armed, unreadying map B)
-    bool dueB = false;   // ... and includes map B
-    bool failed = false; // the last save could not be read back
+    bool due = false;     // a save is due
+    bool dueA = false;    // ... and includes map A (when armed, unreadying map B)
+    bool dueB = false;    // ... and includes map B
+    bool dueLine = false; // ... and includes the line's shape
+    bool failed = false;  // the last save could not be read back
 
     int8_t goodSlot = -1; // map B's newest good slot, or -1
     uint16_t goodSeq = 0;
@@ -121,7 +124,9 @@ inline void runSaveTick(RunSave &rs, MissionManager &ms)
         rs.dueB =
             ms.exploreB.edits > 0 &&
             keptRunDrivable(ms.exploreB.map, static_cast<StoreMapB::Index>(ms.sectionB.finish));
-        rs.due = rs.dueA || rs.dueB;
+        // The line as the safe run drove it, at the explore's settings: the fast run's bends.
+        rs.dueLine = ms.lineRec.on && ms.lineRec.profile.count >= 2;
+        rs.due = rs.dueA || rs.dueB || rs.dueLine;
     }
     if (!rs.armed) {
         return;
@@ -135,6 +140,7 @@ inline void runSaveTick(RunSave &rs, MissionManager &ms)
         rs.finishSeen = true;
         rs.due = true;
         rs.dueB = true;
+        rs.dueLine = ms.lineRec.on && ms.lineRec.profile.count >= 2;
     }
     if (rs.finishSeen && !rs.proofSeen && ms.part == Part::BProve && ms.stage == RunStage::Done) {
         rs.proofSeen = true;
@@ -154,9 +160,11 @@ inline bool runSaveNow(RunSave &rs, const MissionManager &ms)
 {
     const bool withA = rs.dueA;
     const bool withB = rs.dueB;
+    const bool withLine = rs.dueLine;
     rs.due = false;
     rs.dueA = false;
     rs.dueB = false;
+    rs.dueLine = false;
     rs.written = 0;
 
     const EepromPort &p = rs.port;
@@ -193,6 +201,9 @@ inline bool runSaveNow(RunSave &rs, const MissionManager &ms)
         } else {
             ok = false;
         }
+    }
+    if (headerOk && withLine) {
+        ok = storeSaveLine(p, ms.lineRec.profile, &rs.written) && ok;
     }
     rs.failed = !ok;
     return ok;

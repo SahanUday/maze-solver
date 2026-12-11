@@ -23,7 +23,8 @@ over ([mission_manager](mission_manager.md), [0037](../decisions/0037-end-the-li
   when the array met the floor (`LineFollow::floorFromMm`), `headingDeg` the heading to drive in on. It
   keeps what the watches have seen.
 - `bridgeEntryStep(be, params, pattern, wall, plan, perception, dtMs, target)` - `Running`, `Done` (stopped on the
-  marker's centre, or where the walls put it), `NoMarker` (the manager's fault of that name) or `Stuck` (no progress, the
+  marker's centre, or where the walls put it), `RolledIn` (`rollThrough`: the axle has passed the
+  marker's centre, moving), `NoMarker` (the manager's fault of that name) or `Stuck` (no progress, the
   manager's `StuckStep`). `markerSeen` and `markerCentreMm` say whether and where the marker was told.
 
 ## How it works
@@ -35,8 +36,16 @@ that tells marker A (`floorPatternStep`) reads the array's path (`arrayPosMm`), 
 crossed before the hand-over is not lost: where the board ends close to the frame, the end is told
 only in the box. The marker is told once the far frame is under the array, with the axle about 15 mm
 short of the box's middle; the straight's end is moved onto that middle (`straightRetarget`, never
-nearer than braking allows), and the robot stops there. No distance from the board's end to the
-centre is assumed.
+nearer than braking allows, at the plan's braking rate), and the robot stops there. No distance from
+the board's end to the centre is assumed.
+
+**Rolling in.** The fast run, where its kept route goes straight on from the entry tile
+(`keptFirstStepAhead`), sets `rollThrough`: once the marker is told, the straight is not stopped, and
+the entry ends as the axle passes the box's middle. The manager begins Section B's map there and hands
+over in the same tick (`HandOver`); its first step starts from the speed the robot has. Stopping, the
+robot had run past the middle and backed up, 1.1 s on the tile; rolling, 0.5 s (2026-12-09,
+[0045](../decisions/0045-the-fast-run-drives-the-line-from-a-record-of-it.md)). Rolling in, the marker
+alone gives the centre: the side walls' stop is not used.
 
 **Walls.** With no marker told, the straight's end is moved to `ENTRY_WALLS_TO_CENTRE_MM` past where both
 side walls were first heard, less `ENTRY_WALLS_LAG_S` of travel at the speed then; a marker told later

@@ -25,6 +25,7 @@
 #include "mission/SectionB.h"
 #include "motion/DriveCommand.h"
 #include "motion/LineFollow.h"
+#include "motion/LineProfile.h"
 #include "motion/MotionControl.h"
 #include "sense/Perception.h"
 #include "spec/tuning/Run.h"
@@ -58,6 +59,14 @@ struct MissionManager {
     SectionB sectionB;
     MarkerExit marker;
     LineFollow line;
+    // The line's shape: recorded as this run drives it, or the explore's, read with the kept maps
+    // (p.lineUse), and where along it the line part began.
+    LineProfileRec lineRec;
+    // A sharp corner of the record driven as one planned arc (LineProfileUse::planDeg), and the
+    // corner last taken so (its LineCorner::atMm), so that each is taken once.
+    Arc lineArc;
+    bool lineArcOn = false;
+    float lineCornerDoneMm = -1.0e9f;
     BridgeEntry entry;
     bool entering = false; // BEntry is driving from the line's end onto the tile
     // The safe run found no way left on the kept map and is looking for one (driveToStep), and
@@ -216,7 +225,10 @@ inline void beginExit(MissionManager &ms, const MissionParams &p, const MotionFe
             // A kept run starts here from the start tile: the safe run checks the walls read there
             // against the map.
             cellExplorerDriveKept(ms.explore, ms.marker.tile, p.kept == KeptMode::Fast,
-                                  p.kept == KeptMode::Safe);
+                                  p.kept == KeptMode::Safe, p.arcIntoMarker);
+            if (p.rollOffMarker) {
+                cellExplorerRollOut(ms.explore, ms.marker.exitDir, p.approachSpeedMmS);
+            }
         }
     } else if (ms.explore.map.heading == ms.marker.exitDir) {
         beginApproach(ms, p, fb);
@@ -225,6 +237,18 @@ inline void beginExit(MissionManager &ms, const MissionParams &p, const MotionFe
         ms.marker.phase = ExitPhase::Turn;
         cellExplorerBeginTurn(ms.explore, fb, ms.marker.exitDir);
     }
+}
+
+// The kept route from Section B's entry tile to `finish` begins straight on, the way the robot
+// drives in (map North): it can roll on into it. Plans on the map's scratch; the drive plans again.
+inline bool keptFirstStepAhead(CellExplorerB &ce, const MissionParams &p, uint16_t finish)
+{
+    maze::TimedRoute route;
+    maze::Dir step = maze::Dir::South;
+    const auto goal = static_cast<SectionBMap::Index>(finish);
+    return ce.map.pos == SectionBMap::kStart && ce.map.heading == maze::Dir::North &&
+           maze::explorerPlanRoute(ce.map, goal, maze::kRouteCost, p.keepOutOfStart, route) &&
+           maze::explorerRouteNext(ce.map, route, step) && step == maze::Dir::North;
 }
 
 // Begin `next` from where the robot stands.
@@ -253,6 +277,13 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
             break;
         case Part::Line:
             lineFollowBegin(ms.line, fb, true);
+            ms.lineArcOn = false;
+            ms.lineCornerDoneMm = -1.0e9f;
+            if (lineProfileUsable(ms.lineRec.profile, p.lineUse)) {
+                ms.lineRec.startMm = fb.distMm;
+            } else {
+                lineProfileRecBegin(ms.lineRec, fb.distMm, fb.headingDeg);
+            }
             ms.entry = BridgeEntry{}; // marker B is watched for from here on (runLine)
             break;
         case Part::BEntry:
@@ -262,6 +293,8 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
                 bridgeEntryBegin(ms.entry, p.entry, fb, ms.line.floorFromMm,
                                  bridgeEntrySquare(ms.line.holdHeadingDeg, ms.explore.h0));
                 ms.entering = true;
+                ms.entry.rollThrough =
+                    p.rollIntoB && keptFirstStepAhead(ms.exploreB, p, ms.sectionB.finish);
             } else {
                 // Placed on the entry tile, the bridge's opening behind it.
                 sectionBEnter(ms.sectionB, ms.exploreB, fb, true);
@@ -485,8 +518,63 @@ inline PartStatus runAExit(MissionManager &ms, const MissionParams &p, const Per
 inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perception &pc,
                           MotionTarget &target)
 {
-    const LineStatus ls = lineFollowStep(ms.line, p.line, pc.motion, pc.line, pc.floor,
-                                         pc.inclineCounts, p.dtMs, target);
+    LineParams lp = p.line;
+    const bool kept = lineProfileUsable(ms.lineRec.profile, p.lineUse);
+    const float along = pc.motion.distMm - ms.lineRec.startMm;
+    LineCorner corner;
+    const bool planned =
+        kept && lineProfileCornerAhead(ms.lineRec.profile, p.lineUse, along, corner) &&
+        corner.atMm > ms.lineCornerDoneMm && lineProfileInPlanned(corner, p.lineUse, along);
+    if (ms.lineArcOn) {
+        if (arcStep(ms.lineArc, p.step.plan, pc.motion, p.dtMs, target) == MoveStatus::Running) {
+            return PartStatus::Running;
+        }
+        // Round (or held up): the line follower takes over, the line on the corner's side.
+        ms.lineArcOn = false;
+        lineFollowBegin(ms.line, pc.motion, true);
+        ms.line.side = ms.lineArc.sweepDeg < 0.0f ? -1.0f : 1.0f;
+    } else if (planned) {
+        // The array tells the corner: the line runs off to its side, or is gone. The arc's start is
+        // where the axle is its radius short of the corner, which the array is over now.
+        const float side = corner.turnDeg < 0.0f ? -1.0f : 1.0f;
+        if ((pc.line.onLine && pc.line.errMm * side >= p.lineUse.planTriggerErrMm) ||
+            pc.line.allWhite) {
+            ms.lineCornerDoneMm = corner.atMm;
+            const float wait = IR_ARRAY_FORWARD_OFFSET_MM - p.lineUse.planRadiusMm;
+            arcBegin(ms.lineArc, pc.motion.distMm + (wait > 0.0f ? wait : 0.0f), pc.motion.distMm,
+                     ms.line.refSpeedMmS, p.lineUse.planSpeedMmS, p.lineUse.planRadiusMm,
+                     pc.motion.headingDeg, corner.turnDeg, p.lineUse.planRampFrac);
+            ms.lineArcOn = true;
+            arcStep(ms.lineArc, p.step.plan, pc.motion, p.dtMs, target);
+            return PartStatus::Running;
+        }
+    }
+    if (kept) {
+        const float vMax = p.lineUse.straightMmS > 0.0f ? p.lineUse.straightMmS : lp.speedMmS;
+        lp.speedMmS = lineProfileSpeedCap(ms.lineRec.profile, p.lineUse, along, vMax);
+        if (planned || lineProfileCornerRate(ms.lineRec.profile, p.lineUse, along, 1.0f) != 0.0f) {
+            // A known corner: the array always sees the line far off in it, and the speed is
+            // already held to the corner's.
+            lp.slowdownErrMm = 0.0f;
+        }
+    } else {
+        lineProfileRecPut(ms.lineRec, pc.motion.distMm, pc.motion.headingDeg);
+    }
+    const LineStatus ls =
+        lineFollowStep(ms.line, lp, pc.motion, pc.line, pc.floor, pc.inclineCounts, p.dtMs, target);
+    if (kept && !planned && ls == LineStatus::Following && pc.line.onLine) {
+        // Into the bend ahead before the array sees it; the line's own steering corrects the rest.
+        target.headingRefDeg = headingWrapDeg(
+            target.headingRefDeg + lineProfileSteerAhead(ms.lineRec.profile, p.lineUse, along));
+        // A corner: turn at its rate, and let the inner wheel slow as far as that takes.
+        const float rate =
+            lineProfileCornerRate(ms.lineRec.profile, p.lineUse, along, target.speedRefMmS);
+        if (rate != 0.0f) {
+            target.yawRateRefDps = rate;
+            target.rolling = true;
+            target.forwardOnly = false;
+        }
+    }
     if (ls != LineStatus::Searching) { // as marker A: a length along the path, not a pivot's sweep
         bridgeEntryWatch(ms.entry, p.pattern, pc);
     }
@@ -520,17 +608,20 @@ inline PartStatus runBEntry(MissionManager &ms, const MissionParams &p, const Pe
     if (!ms.entering) {
         return PartStatus::Done;
     }
-    switch (bridgeEntryStep(ms.entry, p.entry, p.pattern, p.step.wall, p.step.plan, pc, p.dtMs,
-                            target)) {
+    const EntryStatus st =
+        bridgeEntryStep(ms.entry, p.entry, p.pattern, p.step.wall, p.step.plan, pc, p.dtMs, target);
+    switch (st) {
         case EntryStatus::Running:
             return PartStatus::Running;
-        case EntryStatus::Done: {
+        case EntryStatus::Done:
+        case EntryStatus::RolledIn: {
             ms.entering = false;
             // Map North is the way the robot drove in, not how far centring has it turned here.
             MotionFeedback square = pc.motion;
             square.headingDeg = ms.entry.drive.headingRefDeg;
             sectionBEnter(ms.sectionB, ms.exploreB, square, true);
-            return PartStatus::Done;
+            // Rolling in, Section B's first step begins in this tick, from the speed it has.
+            return st == EntryStatus::RolledIn ? PartStatus::HandOver : PartStatus::Done;
         }
         case EntryStatus::NoMarker:
             ms.fault = MissionFault::NoMarker;

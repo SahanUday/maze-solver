@@ -650,19 +650,81 @@ static void test_a_side_wall_that_ends_moves_the_centre_onto_the_boundary()
     }
 }
 
-// An arc is entered 100 mm short of the corner tile's centre: a side edge moves the entry, and the
-// move still arrives rolling.
+// An arc is entered 100 mm short of the corner tile's centre, less its late start: a side edge
+// moves the entry, and the move still arrives rolling.
 static void test_a_side_edge_moves_the_entry_of_an_arc()
 {
+    for (const float late : {0.0f, 15.0f}) {
+        Rig r;
+        exactEdges(r);
+        r.p.arc = ArcParams{true, 175.0f, 100.0f, 8};
+        r.p.arc.entryLateMm = late;
+        r.p.sampleLeadMm = 10.0f; // the walls are sampled after the edge
+        r.world.leftEndX = 110.0f;
+        stepCellBeginToArc(r.sc, r.p, r.sim.feedback(), 0.0f);
+        runMove(r);
+        TEST_ASSERT_FLOAT_WITHIN(4.0f, 135.0f + late, r.sc.straight.targetMm); // 110 + 125 - 100
+        TEST_ASSERT_EQUAL_FLOAT(175.0f, r.sc.straight.vEndMmS);
+    }
+}
+
+// Between two arcs with no straight, the leg is the arc's late start: none, or that much.
+static void test_the_leg_between_two_arcs_is_the_late_start()
+{
+    for (const float late : {0.0f, 15.0f}) {
+        Rig r;
+        r.p.arc = ArcParams{true, 300.0f, 0.0f, 8}; // half the pitch: corners touch
+        r.p.arc.entryLateMm = late;
+        stepCellBeginAfterArc(r.sc, r.p, r.sim.feedback(), 500.0f, 500.0f, 300.0f, 0.0f,
+                              stepCellArcRadius(r.sc, r.p), true);
+        TEST_ASSERT_FLOAT_WITHIN(0.01f, 500.0f + late, r.sc.straight.targetMm);
+    }
+    // An arc after an arc has its own speed and late start; one after a tile of straight has not.
     Rig r;
-    exactEdges(r);
-    r.p.arc = ArcParams{true, 175.0f, 100.0f, 8};
-    r.p.sampleLeadMm = 10.0f; // the walls are sampled after the edge
-    r.world.leftEndX = 110.0f;
-    stepCellBeginToArc(r.sc, r.p, r.sim.feedback(), 0.0f);
-    runMove(r);
-    TEST_ASSERT_FLOAT_WITHIN(4.0f, 135.0f, r.sc.straight.targetMm); // 110 + 125 - 100
-    TEST_ASSERT_EQUAL_FLOAT(175.0f, r.sc.straight.vEndMmS);
+    r.p.cruiseMmS = 650.0f;
+    r.p.arc = ArcParams{true, 475.0f, 0.0f, 8};
+    r.p.arc.entryLateMm = 35.0f;
+    r.p.arc.chainSpeedMmS = 450.0f;
+    r.p.arc.chainEntryLateMm = 25.0f;
+    stepCellBeginAfterArc(r.sc, r.p, r.sim.feedback(), 500.0f, 500.0f, 450.0f, 0.0f,
+                          stepCellArcRadius(r.sc, r.p), true);
+    TEST_ASSERT_EQUAL_FLOAT(450.0f, r.sc.straight.vEndMmS);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 525.0f, r.sc.straight.targetMm);
+    stepCellBegin(r.sc, r.p, r.sim.feedback(), 0.0f);
+    stepCellContinueToArc(r.sc, r.p);
+    TEST_ASSERT_EQUAL_FLOAT(475.0f, r.sc.straight.vEndMmS);
+}
+
+// From rest to an arc in the next tile, within the cap, at the arc's speed or the leg's own, if
+// lower; past the cap, or with no cap, at the cruise speed.
+static void test_a_short_leg_from_rest_keeps_to_the_arc_speed()
+{
+    const struct {
+        float capMm;
+        float legSpeedMmS; // 0 = the arc's
+        float want;
+    } rows[] = {{600.0f, 0.0f, 450.0f},
+                {600.0f, 380.0f, 380.0f},
+                {0.0f, 380.0f, 650.0f},
+                {100.0f, 0.0f, 650.0f}};
+    for (const auto &row : rows) {
+        Rig r;
+        r.p.cruiseMmS = 650.0f;
+        r.p.arc = ArcParams{true, 450.0f, 0.0f, 8};
+        r.p.arc.restLegCapMm = row.capMm;
+        r.p.arc.restLegSpeedMmS = row.legSpeedMmS;
+        stepCellBeginToArc(r.sc, r.p, r.sim.feedback(), 0.0f); // the arc in the next tile
+        TEST_ASSERT_EQUAL_FLOAT(row.want, r.sc.straight.vMaxMmS);
+    }
+    // A corner found on the way, the robot already up to speed, does not slow it to the cap.
+    Rig r;
+    r.p.cruiseMmS = 650.0f;
+    r.p.arc = ArcParams{true, 450.0f, 0.0f, 8};
+    r.p.arc.restLegCapMm = 600.0f;
+    r.p.arc.restLegSpeedMmS = 380.0f;
+    stepCellBegin(r.sc, r.p, r.sim.feedback(), 0.0f);
+    stepCellContinueToArc(r.sc, r.p);
+    TEST_ASSERT_EQUAL_FLOAT(650.0f, r.sc.straight.vMaxMmS);
 }
 
 // Through three tiles of 270 mm the boundaries move each centre and teach the tile size, and the
@@ -723,6 +785,8 @@ int main()
     RUN_TEST(test_a_long_reverse_learns_the_heading_error);
     RUN_TEST(test_a_side_wall_that_ends_moves_the_centre_onto_the_boundary);
     RUN_TEST(test_a_side_edge_moves_the_entry_of_an_arc);
+    RUN_TEST(test_the_leg_between_two_arcs_is_the_late_start);
+    RUN_TEST(test_a_short_leg_from_rest_keeps_to_the_arc_speed);
     RUN_TEST(test_boundaries_along_a_run_teach_the_tile_size);
     return UNITY_END();
 }

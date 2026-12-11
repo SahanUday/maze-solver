@@ -54,6 +54,10 @@ inline bool keptRunRead(MissionManager &ms, const EepromPort &port)
 {
     StoredMarker marker;
     StoredRun run;
-    return storeReadMapA(port, ms.explore.map, marker) &&
-           storeReadMapB(port, ms.exploreB.map, run) && keptRunAdopt(ms, marker, run);
+    if (!storeReadMapA(port, ms.explore.map, marker) ||
+        !storeReadMapB(port, ms.exploreB.map, run) || !keptRunAdopt(ms, marker, run)) {
+        return false;
+    }
+    storeReadLine(port, ms.lineRec.profile); // the line's bends, if the explore saved them
+    return true;
 }

@@ -11,6 +11,7 @@
 #include "mission/MarkerExit.h"
 #include "mission/Parts.h"
 #include "motion/LineFollow.h"
+#include "motion/LineProfile.h"
 #include "motion/MotionControl.h"
 #include "motion/MotionPrimitives.h"
 #include "spec/fixed/Hardware.h"
@@ -39,6 +40,12 @@ struct MissionParams : CellExplorerParams, MarkerExitParams {
     KeptMode kept = KeptMode::Off;
     // The fast run takes the last corner before Section B's finish as an arc (it needs arcs on).
     bool arcIntoFinish = false;
+    // ... and the last corner before Section A's marker tile (the way out).
+    bool arcIntoMarker = false;
+    // ... and rolls on over marker B into Section B when its route goes straight on.
+    bool rollIntoB = false;
+    // ... and rolls off the marker's tile without stopping when it arrives facing the way out.
+    bool rollOffMarker = false;
     FinishSource finish; // what tells Section B's exploring the finish is reached
     // AProve and AExit's way back never enter the start tile (rules p.5: a re-entry before the
     // finish aborts the attempt), so a look that lies only behind it is not made and the path may
@@ -47,6 +54,7 @@ struct MissionParams : CellExplorerParams, MarkerExitParams {
     MotionControlParams control;     // every move but the line's
     MotionControlParams lineControl; // the line, and from its end onto Section B's entry tile
     LineParams line;
+    LineProfileUse lineUse;  // slowing for the bends the explore recorded (the fast run)
     BridgeEntryParams entry; // from the line's end onto Section B's entry tile
 };
 
@@ -135,7 +143,7 @@ inline MissionParams missionParams()
 // Lengthen the wall sampling lead towards the braking distance, up to the run's limit.
 inline void keptLeadFit(MissionParams &p)
 {
-    const float brakeMm = p.step.cruiseMmS * p.step.cruiseMmS / (2.0f * p.step.plan.accelMmS2);
+    const float brakeMm = p.step.cruiseMmS * p.step.cruiseMmS / (2.0f * planDecel(p.step.plan));
     if (p.step.sampleLeadMm < brakeMm) {
         const float limit =
             p.kept == KeptMode::Fast ? KEPT_FAST_SAMPLE_LEAD_MAX_MM : KEPT_SAMPLE_LEAD_MAX_MM;
@@ -148,29 +156,72 @@ inline void keptLeadFit(MissionParams &p)
 inline void keptParamsSet(MissionParams &p, bool fast)
 {
     p.kept = fast ? KeptMode::Fast : KeptMode::Safe;
-    p.parts = PartRange{Part::AExit, Part::BExplore};
+    p.parts = PartRange{KEPT_RUN_PART_FIRST, Part::BExplore};
     p.step.cruiseMmS = fast ? KEPT_FAST_SPEED_MM_S : KEPT_SAFE_SPEED_MM_S;
     p.step.plan.accelMmS2 = fast ? KEPT_FAST_ACCEL_MM_S2 : KEPT_SAFE_ACCEL_MM_S2;
+    p.step.plan.decelMmS2 = fast ? KEPT_FAST_DECEL_MM_S2 : 0.0f;
     p.step.plan.turnRateMaxDps = fast ? KEPT_FAST_TURN_RATE_DPS : KEPT_SAFE_TURN_RATE_DPS;
     p.step.wall.kp = KEPT_WALL_KP;
     p.step.arc.on = fast && KEPT_FAST_ARCS;
     p.step.arc.speedMmS = KEPT_FAST_ARC_SPEED_MM_S;
     p.step.arc.radiusMm = KEPT_FAST_ARC_RADIUS_MM;
     p.step.arc.chainMax = KEPT_FAST_ARC_CHAIN_MAX;
+    p.step.arc.rampFrac = KEPT_FAST_ARC_RAMP;
+    p.step.arc.entryLateMm = KEPT_FAST_ARC_ENTRY_LATE_MM;
+    p.step.arc.leadMs = KEPT_FAST_ARC_LEAD_MS;
+    p.step.arc.restLegCapMm = KEPT_FAST_ARC_REST_LEG_CAP_MM;
+    p.step.arc.restLegSpeedMmS = KEPT_FAST_ARC_REST_LEG_SPEED_MM_S;
+    p.step.arc.chainSpeedMmS = KEPT_FAST_ARC_CHAIN_SPEED_MM_S;
+    p.step.arc.chainEntryLateMm = KEPT_FAST_ARC_CHAIN_LATE_MM;
+    // Each run's own gains (KeptRun.h); the line keeps lineControl.
+    p.control.kpTurn = fast ? KEPT_FAST_KP_TURN : KEPT_SAFE_KP_TURN;
+    p.control.kdTurn = fast ? KEPT_FAST_KD_TURN : KEPT_SAFE_KD_TURN;
+    p.control.kiHold = fast ? KEPT_FAST_KI_TURN_HOLD : KEPT_SAFE_KI_TURN_HOLD;
+    p.control.kpDist = fast ? KEPT_FAST_KP_DISTANCE : KEPT_SAFE_KP_DISTANCE;
+    p.control.kiDist = fast ? KEPT_FAST_KI_DISTANCE : KEPT_SAFE_KI_DISTANCE;
     if (fast) {
         p.step.plan.turnAccelDps2 = KEPT_FAST_TURN_ACCEL_DPS2;
         // The maze moves drive on the wheels as measured; the line keeps lineControl.
         p.control.ffPwmPerMmS = KEPT_FAST_FF_PWM_PER_MM_S;
         p.control.ffPwmFriction = KEPT_FAST_FF_FRICTION_DUTY;
         p.control.ffScaleR = KEPT_FAST_FF_RIGHT_SCALE;
+        if (KEPT_FAST_LINE_MEASURED_FF) { // the line's speeds then are the robot's own
+            p.lineControl.ffPwmPerMmS = KEPT_FAST_FF_PWM_PER_MM_S;
+            p.lineControl.ffPwmFriction = KEPT_FAST_FF_FRICTION_DUTY;
+            p.lineControl.ffScaleR = KEPT_FAST_FF_RIGHT_SCALE;
+        }
         p.control.ffPwmPerDpsRolling = KEPT_FAST_FF_PWM_PER_DPS_ROLLING;
         p.approachSpeedMmS = KEPT_FAST_APPROACH_SPEED_MM_S;
         p.arcIntoFinish = KEPT_FAST_ARC_INTO_FINISH;
+        p.arcIntoMarker = KEPT_FAST_ARC_INTO_MARKER;
+        p.rollOffMarker = KEPT_FAST_ROLL_OFF_MARKER;
+        p.rollIntoB = KEPT_FAST_ROLL_INTO_B;
         // The line: the safe run keeps the explore's settings; the fast run has its own to raise.
         p.line.holdSpeed = KEPT_FAST_LINE_HOLD_SPEED;
         p.line.speedMmS = KEPT_FAST_LINE_SPEED_MM_S;
         p.line.slowdownPct = KEPT_FAST_LINE_SLOWDOWN_PCT;
         p.line.slowdownErrMm = KEPT_FAST_LINE_SLOWDOWN_ERR_MM;
+        p.line.accelMmS2 = KEPT_FAST_LINE_ACCEL_MM_S2;
+        p.line.searchRateDps = KEPT_FAST_LINE_SEARCH_RATE_DPS;
+        p.lineUse.turnDps = KEPT_FAST_LINE_TURN_DPS;
+        p.lineUse.minMmS = KEPT_FAST_LINE_BEND_MIN_MM_S;
+        p.lineUse.decelMmS2 = KEPT_FAST_LINE_BEND_DECEL_MM_S2;
+        p.lineUse.aheadMm = KEPT_FAST_LINE_BEND_AHEAD_MM;
+        p.lineUse.earlyMm = KEPT_FAST_LINE_BEND_EARLY_MM;
+        p.lineUse.straightMmS = KEPT_FAST_LINE_STRAIGHT_MM_S;
+        p.lineUse.steerLeadMm = KEPT_FAST_LINE_STEER_LEAD_MM;
+        p.lineUse.steerMaxDeg = KEPT_FAST_LINE_STEER_MAX_DEG;
+        p.lineUse.tightDeg = KEPT_FAST_LINE_CORNER_DEG;
+        p.lineUse.planDeg = KEPT_FAST_LINE_PLAN_DEG;
+        p.lineUse.planRadiusMm = KEPT_FAST_LINE_PLAN_RADIUS_MM;
+        p.lineUse.planSpeedMmS = KEPT_FAST_LINE_PLAN_SPEED_MM_S;
+        p.lineUse.planBeforeMm = KEPT_FAST_LINE_PLAN_BEFORE_MM;
+        p.lineUse.planAfterMm = KEPT_FAST_LINE_PLAN_AFTER_MM;
+        p.lineUse.planTriggerErrMm = KEPT_FAST_LINE_PLAN_TRIGGER_ERR_MM;
+        p.lineUse.planBrakeMm = KEPT_FAST_LINE_PLAN_BRAKE_MM;
+        p.lineUse.planRampFrac = KEPT_FAST_LINE_PLAN_RAMP;
+        p.lineControl.ffPwmPerDpsRolling = KEPT_FAST_FF_PWM_PER_DPS_ROLLING;
+        p.entry.speedMmS = KEPT_FAST_ENTRY_SPEED_MM_S;
     }
     keptLeadFit(p);
 }

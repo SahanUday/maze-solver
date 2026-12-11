@@ -109,6 +109,11 @@ template <uint8_t N> struct CellExplorerT {
     // target a little off its middle. Off, that corner is taken from rest, so that the side walls
     // can centre the robot before it stops.
     bool arcIntoTarget = false;
+    // Arriving on the target facing `rollOutDir`, roll on over its centre at `rollOutMmS` instead
+    // of stopping (0 = stop). `rollingOut`: this move does.
+    float rollOutMmS = 0.0f;
+    maze::Dir rollOutDir = maze::Dir::North;
+    bool rollingOut = false;
     // Times a reading turned a checked edge of the cell the robot stood in the other way. On a kept
     // map that is a correction: the safe run saves the corrected map for the fast run (RunSave.h).
     uint16_t edits = 0;
@@ -166,7 +171,7 @@ template <uint8_t N> struct CellExplorerT {
     bool lateTaken = false; // the stop was taken from the offer: the caller is to be told
     bool crept = false;     // this step has carried on for a stop due farther on (creepOffer)
     bool braking = false;
-    uint16_t stillMs = 0; // standing still since braking
+    uint16_t stillMs = 0; // standing still since braking, or on the target
 
     float headingFixDeg = 0.0f;
     uint16_t moves = 0;
@@ -392,9 +397,9 @@ inline void beginArc(CellExplorerT<N> &ce, const CellExplorerParams &p, float en
                      float refSpeedMmS)
 {
     const bool left = ce.arcTurn > 0;
-    arcBegin(ce.arc, entryMm, refMm, refSpeedMmS, stepCellArcSpeed(p.step),
+    arcBegin(ce.arc, entryMm, refMm, refSpeedMmS, stepCellArcSpeed(ce.step, p.step),
              stepCellArcRadius(ce.step, p.step), gridHeading(ce.h0, ce.map.heading),
-             left ? 90.0f : -90.0f);
+             left ? 90.0f : -90.0f, p.step.arc.rampFrac, p.step.arc.leadMs);
     ce.arcTo = left ? maze::turnLeft(ce.map.heading) : maze::turnRight(ce.map.heading);
     ce.arcPending = false;
     ce.phase = ExplorePhase::Arc;
@@ -424,14 +429,18 @@ inline bool finishArc(CellExplorerT<N> &ce, const CellExplorerParams &p, const M
     if (ce.arcChain < 255) {
         ++ce.arcChain;
     }
+    ce.step.afterArc = true; // an arc from here on is the next of a chain
     ce.steppedIn = false;
     ce.reversed = 0;
     resetMove(ce);
     const float radius = stepCellArcRadius(ce.step, p.step);
     ce.arcTurn = ce.arcChain < p.step.arc.chainMax ? cornerAfter(ce, ce.map.heading) : 0;
     const bool toArc = ce.arcTurn != 0;
-    // Corner after corner with no straight between: the next arc begins where this one ended.
-    if (toArc && stepCellPitch(ce.step, p.step) - 2.0f * radius < 1.0f) {
+    // Corner after corner with no straight between: the next arc begins where this one ended. With
+    // a late start the leg between them is that start (two left corners in a row came out on the
+    // inside, both level 4 runs of 2026-12-09).
+    if (toArc &&
+        stepCellPitch(ce.step, p.step) - radius - stepCellArcEntryShortMm(ce.step, p.step) < 1.0f) {
         beginArc(ce, p, ce.arc.targetMm, ce.arc.refMm, ce.arc.refSpeedMmS);
         return true;
     }
@@ -513,6 +522,7 @@ inline bool planNext(CellExplorerT<N> &ce, const CellExplorerParams &p, const Mo
         }
         ce.frontTries = 0;
         ce.arcChain = 0; // standing still: no arcs behind
+        ce.step.afterArc = false;
         ce.arcTurn = arcsOn(ce, p) ? cornerAfter(ce, ce.map.heading) : 0;
         ce.arcPending = ce.arcTurn != 0;
         if (ce.arcPending) {
@@ -572,12 +582,13 @@ template <uint8_t N> inline bool onWallsReady(CellExplorerT<N> &ce, const CellEx
                        : maze::explorerPlan(ce.map, next, p.keepOutOfStart) && ce.frontHeard);
     if (straightOn && next == ce.map.heading) {
         ce.arcChain = 0; // a full tile straight on
+        ce.step.afterArc = false;
         ce.arcTurn = arcsOn(ce, p) ? cornerAfter(ce, ce.map.heading) : 0;
         if (ce.arcTurn != 0 &&
             stepCellCanBrakeToArc(ce.step, p.step,
                                   ce.step.straight.targetMm - ce.step.straight.refMm +
                                       stepCellPitch(ce.step, p.step) -
-                                      stepCellArcRadius(ce.step, p.step))) {
+                                      stepCellArcEntryShortMm(ce.step, p.step))) {
             stepCellContinueToArc(ce.step, p.step); // the next tile is straight on, then an arc
             ce.step.arcWallAhead = cornerWallAhead(ce);
             ce.arcPending = true;
@@ -589,6 +600,13 @@ template <uint8_t N> inline bool onWallsReady(CellExplorerT<N> &ce, const CellEx
             ce.step.openAhead || ce.targetMode || (w.frontHeard && !w.front && !ce.stopHere);
         ce.entered = false;
         return true;
+    }
+    if (ce.targetMode && ce.rollOutMmS > 0.0f && ce.map.pos == ce.target &&
+        ce.map.heading == ce.rollOutDir && !ce.stopHere) {
+        // On the target and facing the way on: pass its centre rolling.
+        ce.step.straight.vEndMmS =
+            ce.rollOutMmS < ce.step.straight.vMaxMmS ? ce.rollOutMmS : ce.step.straight.vMaxMmS;
+        ce.rollingOut = true;
     }
     ce.decided = true; // the step stops on this centre by itself
     return true;
@@ -636,6 +654,8 @@ inline void cellExplorerDriveTo(CellExplorerT<N> &ce, typename maze::ExplorerT<N
     ce.quickest = false;
     ce.mapFrozen = false;
     ce.arcIntoTarget = false;
+    ce.rollOutMmS = 0.0f;
+    ce.rollingOut = false;
     cell_explorer_detail::beginSense(ce);
 }
 
@@ -650,6 +670,15 @@ inline void cellExplorerDriveKept(CellExplorerT<N> &ce, typename maze::ExplorerT
     ce.quickest = true;
     ce.mapFrozen = freezeMap;
     ce.arcIntoTarget = arcIntoTarget;
+}
+
+// A drive to the target that, arriving facing `dir`, passes its centre at `speedMmS` instead of
+// stopping (the fast run off Section A's marker tile). After cellExplorerDriveKept.
+template <uint8_t N>
+inline void cellExplorerRollOut(CellExplorerT<N> &ce, maze::Dir dir, float speedMmS)
+{
+    ce.rollOutDir = dir;
+    ce.rollOutMmS = speedMmS;
 }
 
 // Stop on the tile the step is heading for. No wall or planner decides this centre any more.
@@ -834,7 +863,7 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                 // going (rolling on through the centre, or stopping on it).
                 reconcile(ce, p.step, fb); // the tile the odometer says it is on
                 ce.braking = true;
-                straightRetarget(ce.step.straight, fb.distMm, 0.0f, p.step.plan.accelMmS2);
+                straightRetarget(ce.step.straight, fb.distMm, 0.0f, planDecel(p.step.plan));
             }
             if (ce.braking) {
                 // Where it stops does not matter, only that it has: a wheel that sticks a little
@@ -846,6 +875,17 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                         ce.decided && !ce.step.blocked; // facing on from the tile it came in by
                     ce.reversed = 0;
                     return ExploreStatus::Braked;
+                }
+            }
+            // Standing still on the target, the move's profile run out: arrived, wherever on the
+            // tile. From 500 mm/s the robot stopped 20+ mm past its point (2026-12-09), and the
+            // step, backing to it too gently to move, would have called itself stuck.
+            if (!ce.braking) {
+                const bool still = ce.targetMode && ce.map.pos == ce.target &&
+                                   ce.step.straight.refSpeedMmS == 0.0f && standingStill(fb);
+                ce.stillMs = still ? static_cast<uint16_t>(ce.stillMs + p.dtMs) : 0;
+                if (ce.stillMs >= STOP_STILL_MS) {
+                    return searchOver(ce);
                 }
             }
             // Not before an arc: the corner tile is entered when the arc is done.
@@ -861,6 +901,10 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
             if (st == MoveStatus::Stuck && !ce.braking) {
                 ce.fault = MissionFault::StuckStep;
                 return ExploreStatus::Fault;
+            }
+            if (st == MoveStatus::Done && ce.rollingOut) {
+                ce.rollingOut = false; // over the target's centre, still rolling
+                return searchOver(ce);
             }
             // The robot runs ahead of its profile (15-25 mm, 2026-12-08): start the arc where the
             // robot reaches the entry, or it swings wide.
