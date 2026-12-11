@@ -1,6 +1,6 @@
 # 0042: Let the side walls end the line and give the entry's stop
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-08
 
 ## Context

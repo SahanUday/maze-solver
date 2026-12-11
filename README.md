@@ -20,13 +20,13 @@ two constants, flash, and place the robot where the first part expects it:
 
 | FIRST | LAST | What runs | Put the robot |
 |---|---|---|---|
-| `AExplore` | `BProve` | The whole course (the competition setting). Today it runs `AExplore`, `AProve`, `AExit`, `Line` and stays in `Line`: the line has no end rule yet (#60), so the Section B parts are never reached. | On the Section A start tile |
-| `AExplore` | `Line` | Section A, out to the line, then the line | On the Section A start tile |
+| `AExplore` | `BProve` | The whole course (the competition setting) | On the Section A start tile |
+| `AExplore` | `Line` | Section A, out to the line, then the line to its end on Section B's floor | On the Section A start tile |
 | `AExplore` | `AExit` | Section A (explore to the marker, prove the path), back to the marker, out to the line, then stop | On the Section A start tile |
 | `AExplore` | `AProve` | Section A and its proof, then stop where the proof ended | On the Section A start tile |
 | `AExplore` | `AExplore` | Explore until the marker, stop on its tile and read the way out | On the Section A start tile |
-| `Line` | `Line` | Follow the line (no end rule yet, #60) | On the line, past the gap |
-| `Line` | `BProve` | The same today. Later it will be the line plus Section B | On the line, past the gap |
+| `Line` | `Line` | Follow the line to its end on Section B's floor | On the line, past the gap |
+| `Line` | `BProve` | The line, onto the entry tile, then Section B | On the line, past the gap |
 | `BEntry` | `BProve` | Section B alone: explore from the entry tile until it stops on the white finish tile, then prove the path. Needs a line calibration (the finish is seen by the IR array) | On the Section B entry tile, facing in, the bridge's opening behind |
 
 Refused selections:
@@ -40,12 +40,6 @@ Refused selections:
 [tools/bench](tools/bench/README.md) is a separate firmware that checks every sensor and motor,
 calibrates the line sensor and takes the measurements the constants in `include/spec/` need. It is
 not the program the robot competes with.
-
-## Hardware: the Mega shield
-
-The modules and the operator panel connect through a shield PCB, designed in KiCad 10:
-[hardware/shield](hardware/shield/README.md) has the pinout, the power rules, the parts list and the
-factory files.
 
 ## Hardware: the Mega shield
 

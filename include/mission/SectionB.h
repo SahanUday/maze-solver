@@ -9,8 +9,8 @@
 //
 //  The explorer is the same as Section A's, on the 17x17 start-relative map (ADR 0014, 0019). The
 //  marker is not watched: the entry tile has one on it and it is not a goal. What says "finish" is
-//  plugged in (FinishSource.h). The proof is Prove.h's, shared with Section A, by tile count
-//  (lib/maze/Proof.h); estimating time is #76. docs/architecture/modules/section_b.md
+//  plugged in (FinishSource.h). The proof is Prove.h's, shared with Section A, by estimated time
+//  (lib/maze/Proof.h, ADR 0035). docs/architecture/modules/section_b.md
 // ============================================================================
 
 #pragma once

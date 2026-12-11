@@ -1,6 +1,6 @@
 # 0041: Run the line at 450 mm/s with the speed held, in every run
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-08
 
 ## Context

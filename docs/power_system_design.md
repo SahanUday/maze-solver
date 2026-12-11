@@ -73,7 +73,7 @@ To ensure absolute safety and stability, the battery must supply the stall curre
 The battery's 99A continuous discharge capability vastly outpaces the 3.5A system requirement.
 
 ### E. Input Stability for the LM2596 Buck Converter
-Sharp input voltage drops force switching regulators to rapidly adjust their duty cycle, which can generate ripple. Keeping the 12V input bus rock-solid (due to the low $R_{int}$) guarantees that the LM2596 produces a perfectly clean 5V output, protecting sensitive analog signals on the MPU-6050 and HC-SR04 sensors from motor-induced electrical noise.
+Sharp input voltage drops force switching regulators to rapidly adjust their duty cycle, which can generate ripple. Keeping the 12V input bus rock-solid (due to the low $R_{int}$) guarantees that the LM2596 produces a perfectly clean 5V output, protecting the IR array's analog readings, and the MPU-6050 and HC-SR04 sensors, from motor-induced electrical noise.
 
 ---
 
