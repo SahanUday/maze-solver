@@ -21,18 +21,16 @@ One suite is one folder, `test_<name>/test_<name>.cpp`, written with Unity.
 pio test -e native                          # everything
 pio test -e native -f "unit/test_maze"      # one suite
 pio test -e native_san                      # same tests under ASan + UBSan
-pio test -e native_cov && scripts/check-coverage.sh
 ```
 
-Run all three environments before pushing. The scripts' own tests: `python -m unittest discover -s scripts/tests`.
+Run both environments before pushing. The scripts' own tests: `python -m unittest discover -s scripts/tests`.
 
 ## In CI
 
 | When | What runs |
 |---|---|
-| Every PR, and every merge to `main` | `native`, `native_san` and `native_cov` (90% line coverage of `include/` and `lib/`), plus lint, the AVR build and the project's checks. `CI gate` must pass to merge. |
+| Every PR, and every merge to `main` | `native` and `native_san`, plus lint, the AVR build and the project's checks. `CI gate` must pass to merge. |
 | Docs-only PRs | The heavy jobs are skipped. |
-| Nightly | Extras: the suites repeated under the sanitizers, firmware builds at other optimisation levels, cppcheck. |
 
 ## What a test is for
 

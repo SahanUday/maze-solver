@@ -134,7 +134,7 @@ error learned over three tiles. It has run on the robot while exploring, over on
 a longer one and wheel slip are untried there
 ([0025](../decisions/0025-back-out-of-a-dead-end.md)).
 
-Host tests, 100% line coverage; `spec/tuning/WallFollow.h` asserts the sampling lead covers the braking
+Host tests; `spec/tuning/WallFollow.h` asserts the sampling lead covers the braking
 distance.
 
 Tile boundaries: host tests of an edge moving the centre, one ignored outside the gate, a size learned

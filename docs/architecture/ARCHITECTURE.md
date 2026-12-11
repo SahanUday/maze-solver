@@ -99,9 +99,7 @@ automatically; see the [testing guide](../testing.md).
 
 Logic that needs no hardware (`Quadrature.h`, `MotorDrive.h`, `LineSense.h`,
 `Heading.h` and the motion headers listed under "Control layer" below) stays in
-`include/` so `env:native` can test it. A header there
-with function bodies in it must appear in the coverage report or declare
-`// coverage-exempt: <reason>`; see the [testing guide](../testing.md).
+`include/` so `env:native` can test it.
 
 `include/` is grouped by layer and headers are included by path
 (`#include "motion/Heading.h"`; [ADR 0012](decisions/0012-group-headers-by-layer.md)):
@@ -246,7 +244,7 @@ Per-module detail is in [`modules/`](modules/); the measured values are in `incl
 
 ## Dual build target
 
-`platformio.ini` defines five environments, all extending `[common]`
+`platformio.ini` defines four environments, all extending `[common]`
 (`-std=gnu++17`, `-Wall`, `-Wextra`, `-Werror`, `-fno-exceptions`) so none
 drifts out of parity
 with the others:
@@ -255,9 +253,8 @@ with the others:
   packages are pinned to exact versions.
 - `env:native` — host-PC build for `lib/maze` and the pure-logic headers in
   `include/`, which must never include `Arduino.h`.
-- `env:native_san`, `env:native_cov` — the same host tests built with
-  sanitizers, and with coverage instrumentation. What they are for is in the
-  [testing guide](../testing.md).
+- `env:native_san` — the same host tests built with sanitizers. What it is
+  for is in the [testing guide](../testing.md).
 - `env:bench` — the bench firmware: `env:mega` with `src/main.cpp` swapped for
   [`tools/bench/`](../../tools/bench/README.md), a serial console that drives the same drivers,
   perception, motion controller and IR calibration to check the robot and
@@ -268,11 +265,9 @@ with the others:
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:
 `lint` and `static-checks` first, then `native` and `avr-build` in parallel,
 then `CI gate`. The gate is the one required status check; it always reports, so
-a docs-only change passes without running the heavy jobs. Beside it, and not part
-of it, an advisory `report` job comments the firmware size change on each PR. `pr-title.yml` (the PR title check) and
-`nightly.yml` (slow extras) are separate workflows because their triggers
-differ. What each check does, how to run it locally and what to do when it
-fails is in the [testing guide](../testing.md).
+a docs-only change passes without running the heavy jobs. What each check does,
+how to run it locally and what to do when it fails is in the
+[testing guide](../testing.md).
 
 ---
 

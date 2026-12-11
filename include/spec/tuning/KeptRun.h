@@ -123,7 +123,6 @@ constexpr float KEPT_FAST_ARC_RAMP = 0.4f;
 constexpr float KEPT_FAST_ARC_LATE_BASE_MM = 15.0f;
 constexpr float KEPT_FAST_ARC_LATE_FROM_MM_S = 425.0f;
 constexpr float KEPT_FAST_ARC_LATE_PER_MM_S = 0.4f;
-// coverage-exempt: compile-time arithmetic on tuned numbers, no behaviour a test should pin
 constexpr float keptFastArcLateMm(float arcSpeedMmS)
 {
     return KEPT_FAST_ARC_LATE_BASE_MM +

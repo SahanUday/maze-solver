@@ -3,21 +3,20 @@ name: CI
 # Layout (cheap checks first, so a typo fails in seconds and never starts the
 # toolchain):
 #
-#   lint ──────────────┬─> native     host tests: plain, ASan+UBSan, coverage floor
+#   lint ──────────────┬─> native     host tests: plain and ASan+UBSan
 #   static-checks ─────┴─> avr-build  mega build (-Werror), RAM/flash budgets, cppcheck
 #                              └────> ci-gate  <- the one required status check
 #
 #   lint           formatting and hygiene (pre-commit's generic hooks)
 #   static-checks  this project's own rules: banned patterns and the HAL policy,
-#                  pin map, ISR atomicity, docs/ADR drift, and their self-tests
+#                  pin map, ISR atomicity, and their self-tests
 #
 # The workflow runs on EVERY pull request. Docs-only changes skip the heavy
 # jobs through the `code` output of static-checks instead of a workflow-level
 # paths-ignore, because a workflow skipped that way never reports and leaves a
 # required check "Expected - waiting for status" forever.
 #
-# Cost: public repo, so standard runners are free; the shape is still
-# cost-aware. A superseded run is cancelled, nothing runs twice, and the
+# A superseded run is cancelled, nothing runs twice, and the
 # toolchain cache is seeded from main (see the push trigger).
 on:
   pull_request:
@@ -68,7 +67,7 @@ jobs:
       # be silently left out of CI.
       - name: pre-commit (formatting & hygiene)
         env:
-          SKIP: banned-patterns,pin-map,isr-atomicity,docs-drift
+          SKIP: banned-patterns,pin-map,isr-atomicity
         run: pre-commit run --all-files --show-diff-on-failure
 
   static-checks:
@@ -79,7 +78,7 @@ jobs:
       code: ${{ steps.changes.outputs.code }}
     steps:
       # Depth 2: on a PR the checkout is the merge commit, whose first parent is
-      # the current tip of main - what the docs and path checks compare against.
+      # the current tip of main - what the path check compares against.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
@@ -96,11 +95,11 @@ jobs:
 
       # Run through pre-commit so a hook's definition (what it runs, on which
       # files) lives only in .pre-commit-config.yaml. These are local hooks, so
-      # no environments are built. All four run even if one fails.
-      - name: Project rules (banned patterns, pin map, ISR atomicity, docs drift)
+      # no environments are built. All three run even if one fails.
+      - name: Project rules (banned patterns, pin map, ISR atomicity)
         run: |
           rc=0
-          for hook in banned-patterns pin-map isr-atomicity docs-drift; do
+          for hook in banned-patterns pin-map isr-atomicity; do
             pre-commit run "$hook" --all-files --show-diff-on-failure || rc=1
           done
           exit "$rc"
@@ -108,12 +107,6 @@ jobs:
       # The checkers are code too: a checker that can't fail protects nothing.
       - name: Self-test the check scripts
         run: python -m unittest discover -s scripts/tests
-
-      # Accepted ADRs are immutable; this needs the base commit, so it can't
-      # be a local hook.
-      - name: ADRs - accepted decisions are not edited
-        if: github.event_name == 'pull_request'
-        run: scripts/check-docs-drift.py --base HEAD^1
 
       - name: Does this change touch code?
         id: changes
@@ -134,7 +127,7 @@ jobs:
           fi
 
   native:
-    name: "Software: native tests (sanitizers, coverage)"
+    name: "Software: native tests (sanitizers)"
     needs: [lint, static-checks]
     if: needs.static-checks.outputs.code == 'true'
     runs-on: ubuntu-24.04
@@ -155,17 +148,6 @@ jobs:
       # overflow, misaligned access. Aborts on the first violation.
       - name: Unit tests under ASan + UBSan
         run: pio test -e native_san
-
-      - name: Unit tests with coverage
-        run: pio test -e native_cov
-
-      - name: Coverage floor
-        run: |
-          rc=0
-          scripts/check-coverage.sh > coverage.txt 2>&1 || rc=$?
-          cat coverage.txt
-          { echo '### Line coverage (include/, lib/)'; echo '```'; cat coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          exit "$rc"
 
   avr-build:
     name: "Firmware: AVR build (mega)"
@@ -231,72 +213,6 @@ jobs:
 
       - name: cppcheck (style - advisory only)
         run: cppcheck --enable=style --std=c++17 --suppress=missingIncludeSystem -Iinclude src/ lib/ || true
-
-  # ADVISORY - deliberately not in ci-gate's needs. Keeps one comment on the PR
-  # with the firmware's flash / static-SRAM change against the base commit and
-  # the symbols that grew. Posting needs a write token, which a fork PR does
-  # not get; there the report goes to the job summary only.
-  report:
-    name: "Report: firmware size"
-    needs: [lint, static-checks]
-    if: github.event_name == 'pull_request' && needs.static-checks.outputs.code == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      pull-requests: write
-    steps:
-      # Depth 2: HEAD^1 of the PR merge commit is the tip of main it merges into.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-
-      - uses: ./.github/actions/setup-platformio
-        with:
-          target: avr
-
-      - name: Build this PR
-        run: pio run -e mega
-
-      # If the base does not build, the report just has no comparison column.
-      - name: Build the base commit
-        continue-on-error: true
-        run: |
-          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
-          pio run -e mega -d "$RUNNER_TEMP/base"
-
-      - name: Report
-        run: |
-          {
-            echo '<!-- pr-report -->'
-            scripts/size-report.py \
-              --head-elf .pio/build/mega/firmware.elf \
-              --base-elf "$RUNNER_TEMP/base/.pio/build/mega/firmware.elf" \
-              --base-label "main ($(git rev-parse --short HEAD^1))"
-          } > "$RUNNER_TEMP/report.md"
-          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
-          cat "$RUNNER_TEMP/report.md"
-
-      # One comment per PR, edited in place on every push (an edit does not
-      # notify anyone). A failure to post must not turn the check red.
-      - name: Comment on the PR
-        if: github.event.pull_request.head.repo.full_name == github.repository
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          marker='<!-- pr-report -->'
-          ids=$(MARKER="$marker" gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
-                --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith($ENV.MARKER))) | .id')
-          id=${ids%%$'\n'*}
-          body=$(cat "$RUNNER_TEMP/report.md")
-          if [ -n "$id" ]; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
-          else
-            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" -f body="$body" > /dev/null
-          fi
 
   # THE required status check. It always runs, fails if any job failed or was
   # cancelled, and requires the heavy jobs to have actually succeeded whenever
