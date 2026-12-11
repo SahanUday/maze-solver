@@ -259,7 +259,7 @@ with the others:
   sanitizers, and with coverage instrumentation. What they are for is in the
   [testing guide](../testing.md).
 - `env:bench` — the bench firmware: `env:mega` with `src/main.cpp` swapped for
-  `tools/bench/bench.cpp`, a serial console that drives the same drivers,
+  [`tools/bench/`](../../tools/bench/README.md), a serial console that drives the same drivers,
   perception, motion controller and IR calibration to check the robot and
   measure it. Not the mission; CI builds it so it keeps compiling.
 
