@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep docs/architecture/ honest (rules from CLAUDE.md).
+"""Keep docs/architecture/ honest.
 
   modules     every src/hal/<name>.cpp has docs/architecture/modules/<name>.md
               ("added in the same PR that introduces the module's first working
@@ -162,7 +162,7 @@ def check_adr_frozen(root: Path, base: str, findings: list[Finding]):
         new_status = STATUS.search(new_text)
         retired = bool(new_status and RETIRED_STATUS.match(new_status.group(1)))
         if not (retired and without_status(new_text) == without_status(old_text)):
-            findings.append(Finding(old, 1, "adr-frozen", f"{old} is Accepted and was edited. Accepted ADRs are immutable (CLAUDE.md): write a new ADR that supersedes it - the only allowed edit is its Status line becoming 'Superseded by NNNN'"))
+            findings.append(Finding(old, 1, "adr-frozen", f"{old} is Accepted and was edited. Accepted ADRs are immutable: write a new ADR that supersedes it - the only allowed edit is its Status line becoming 'Superseded by NNNN'"))
 
 
 def check(root: Path, base: str | None = None) -> list[Finding]:

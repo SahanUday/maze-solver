@@ -5,9 +5,9 @@ What was checked on the robot on 2026-11-25 with the bench firmware (`env:bench`
 `include/spec/` was changed: today's numbers are checks, not calibrations (no tape measure, so
 every distance below was set by eye).
 
-**Raw log:** [`raw/2026-11-25-bench.log`](raw/2026-11-25-bench.log): every line the robot sent,
-prefixed with the host time in seconds, and every command (`>> ...`). The `m` labels below
-(`us_front_15cm`, ...) find the matching block.
+**Raw log:** not kept in the working tree; the git history has it as
+`docs/calibration/raw/2026-11-25-bench.log`. The `m` labels below (`us_front_15cm`, ...) find the
+matching block in it.
 
 **Conditions.** Compact chassis, USB to a laptop and the battery on (except where stated), indoor
 room lighting. Robot on a table, then the floor. IR calibration in EEPROM: the one stored before

@@ -32,6 +32,6 @@ _autosave-*
 .DS_Store
 Thumbs.db
 
-# ---- Simulator binary ----------------------------------------------
-# The prebuilt mms AppImage (54 MB, over the 1 MB large-file hook); see sim/README.md.
+# ---- Downloaded binaries -------------------------------------------
+# Such as a maze simulator's AppImage: over the 1 MB large-file hook.
 *.AppImage
