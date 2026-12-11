@@ -28,6 +28,9 @@ struct MotionControlParams {
     float ffScaleR = 1.0f; // multiplies the whole right command
     float ffPwmPerMmS = 0.0f;
     float ffPwmPerDps = 0.0f;
+    // Yaw feedforward for a rolling target (an arc), where the wheels do not scrub; 0 = the
+    // pivot's.
+    float ffPwmPerDpsRolling = 0.0f;
     // Duty added along the speed reference while it is non-zero: the friction a moving wheel
     // must beat. Without it the profile's last mm are the integral's job, which takes seconds.
     float ffPwmFriction = 0.0f;
@@ -124,19 +127,30 @@ inline MotionOutput motionControlStep(MotionControl &mc, const MotionControlPara
             ? p.ffPwmFriction
             : (target.speedRefMmS < -FRICTION_FF_MIN_SPEED_MM_S ? -p.ffPwmFriction : 0.0f);
     const float linear = p.ffPwmPerMmS * target.speedRefMmS + friction + p.kpDist * distErr +
-                         p.kiDist * mc.distIntegral + p.kdDist * (target.speedRefMmS - fb.speedMmS);
+                         p.kiDist * mc.distIntegral +
+                         p.kdDist * (target.speedRefMmS - fb.speedMmS) + target.boostDuty;
 
     const float headErr = headingWrapDeg(target.headingRefDeg - fb.headingDeg);
     const float kiTurnNow = (target.pivot || p.kiHold < 0.0f) ? p.kiTurn : p.kiHold;
-    // A pivot's integral only breaks the wheels loose. Once the error has flipped sign the wheels
-    // are moving and it points the wrong way: wound on, it overshoots and the turn hunts.
-    if (target.pivot && mc.turnIntegral * headErr < 0.0f) {
+    // A pivot's integral only breaks the wheels loose, an arc's only catches it up, and a line
+    // follower's builds up through an arc: once the error has flipped it points the wrong way and
+    // would overshoot.
+    if ((target.pivot || target.unwindTurn) && mc.turnIntegral * headErr < 0.0f) {
         mc.turnIntegral = 0.0f;
     }
+    const float turnBefore = mc.turnIntegral;
     accumulate(mc.turnIntegral, headErr, dtS, kiTurnNow);
-    const float angular = p.ffPwmPerDps * target.yawRateRefDps + p.kpTurn * headErr +
-                          kiTurnNow * mc.turnIntegral +
-                          p.kdTurn * (target.yawRateRefDps - fb.yawRateDps);
+    const float yawFf =
+        (target.rolling && p.ffPwmPerDpsRolling > 0.0f) ? p.ffPwmPerDpsRolling : p.ffPwmPerDps;
+    float angular = yawFf * target.yawRateRefDps + p.kpTurn * headErr +
+                    kiTurnNow * mc.turnIntegral + p.kdTurn * (target.yawRateRefDps - fb.yawRateDps);
+
+    // Both wheels keep pushing forward: a robot rocking on its casters must not have one wheel
+    // reverse as soon as it touches. The integral holds while limited.
+    if (target.forwardOnly && linear > 0.0f && absf(angular) > 0.5f * linear) {
+        angular = clampSymmetric(angular, 0.5f * linear);
+        mc.turnIntegral = turnBefore;
+    }
 
     MotionOutput out;
     out.left = toDuty(linear - angular, p.minPwmL, p.pwmTop);
@@ -152,7 +166,10 @@ inline MotionOutput motionControlStep(MotionControl &mc, const MotionControlPara
             absf(fb.speedMmS) < p.stallMinSpeedMmS && absf(fb.yawRateDps) < p.stallMinYawDps;
         if (pushing && still) {
             mc.stallMs = static_cast<uint16_t>(mc.stallMs + dtMs);
-            if (mc.stallMs >= p.stallTimeMs) {
+            // A boost is given as long again to get the robot over what holds it.
+            const uint16_t limitMs =
+                target.boostDuty > 0.0f ? static_cast<uint16_t>(2 * p.stallTimeMs) : p.stallTimeMs;
+            if (mc.stallMs >= limitMs) {
                 mc.stalled = true;
             }
         } else {

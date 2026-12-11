@@ -49,7 +49,8 @@ Decisions: [0009](../decisions/0009-explore-in-a-start-relative-map.md),
   (`Proof.h`) - the cheapest way by the cost model over checked edges from where the map's robot stands, facing
   as it does, keeping out of the start tile as `explorerRoute` does; then its step from the tile the robot is
   on. The way stays in the planner's scratch until the next plan or proof. `explorerRouteNext` is false off the
-  way or with a wall recorded on the rest of it.
+  way or with a wall recorded on the rest of it. `explorerRouteStepFrom(e, route, tile, step)` is the same from
+  any tile of the way, for looking ahead (a corner taken as an arc).
 - `explorerForgetWalls(e)` - every wall back to not looked at, open edges kept
   ([kept_run](kept_run.md)).
 - `explorerRoute(e, from, goal, step, mustAvoidStart)` (`Proof.h`) - the first step of the shortest path
@@ -102,12 +103,9 @@ erased, so a path "proved" around it may not be the true shortest.
 
 ## Status
 
-Host tests (`env:native`, `env:native_san`). A simulator runs the photo maze from all 16 tiles and
-4 headings: every start reaches the white tile without driving into a wall, in at most 31 tile
-moves, and still does with 40 % of the side readings missed (5 seeds each). Every checked edge in
-the map is what the maze has there. The start tile is re-entered in 10 of the 60 runs that do not
-start on the white tile, all starts whose only way on goes through it. Ignoring walls in the planner
-fails the maze tests.
+Host tests (`env:native`, `env:native_san`): the planner from every start tile and heading of the
+photo maze, with missed side readings; the proof and the placements against brute force. Ignoring
+walls in the planner fails them.
 
 The maze in the test was read from the photograph of the arena and its eight wall edges checked
 against it; it has not been measured in the arena. It ran on the robot as part of the Section A run

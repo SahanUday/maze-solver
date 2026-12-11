@@ -32,11 +32,19 @@ wheel.
   breaks the wheels loose; once the error has flipped the wheels are moving and it would carry the
   turn past the target and hunt. A straight keeps its heading integral through an overshoot, as it
   holds a steady disturbance.
+- **Following a line** ([0041](../decisions/0041-run-the-line-at-450-mm-s-with-the-speed-held.md)):
+  `unwindTurn` drops an integral pointing against the error, as a pivot does; `forwardOnly` limits the angular
+  part to half the linear one while driving forward, the integral holding while limited; `boostDuty` is added
+  to the linear part, and the stall time is doubled while it is above 0.
 - **New move:** `target.newMove` (the first tick of a begun move) clears both integrals before
   the step. A chain of cells (`straightExtend`) does not set it.
 - **Right scale:** `ffScaleR` multiplies the whole right command.
 - **Minimum PWM:** non-zero commands are rescaled onto `[minPwm, pwmTop]`. `spec/tuning/Motion.h` sets
   `CONTROL_MIN_PWM_*` to 0.
+
+A target with `rolling` set (an arc) uses `ffPwmPerDpsRolling` for the yaw feedforward (the wheels' speed
+difference, no scrub) in place of the pivot's `ffPwmPerDps`; 0 means the pivot's. The value is derived, not
+measured ([0039](../decisions/0039-corners-as-arcs-in-the-fast-run.md)).
 
 ## Stall latch
 

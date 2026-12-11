@@ -67,21 +67,6 @@ inline uint16_t convert(uint8_t channel)
 
 } // namespace
 
-void lineSensorsSetEmitters(bool on)
-{
-    const bool isOn = (PORTC & kEmitterBit) != 0;
-    if (on == isOn) {
-        return;
-    }
-    // PORTC also carries the ultrasonic triggers; one sbi/cbi is atomic against ISRs.
-    if (on) {
-        PORTC |= kEmitterBit;
-    } else {
-        PORTC &= ~kEmitterBit;
-    }
-    _delay_us(IR_EMITTER_SETTLE_US);
-}
-
 void lineSensorsInit()
 {
     DDRF = 0x00;  // all 8 channels are inputs

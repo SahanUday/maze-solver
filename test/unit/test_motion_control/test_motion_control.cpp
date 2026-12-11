@@ -62,6 +62,25 @@ static void test_each_term_turns_into_duty()
          },
          -260, 260, "yaw rate: 2*100 + 1*(100-40)"},
         {[](MotionControlParams &p, MotionTarget &t, MotionFeedback &) {
+             p.ffPwmPerDps = 1.0f;
+             p.ffPwmPerDpsRolling = 2.0f;
+             t.yawRateRefDps = 50.0f;
+         },
+         -50, 50, "a pivot keeps its own yaw feedforward"},
+        {[](MotionControlParams &p, MotionTarget &t, MotionFeedback &) {
+             p.ffPwmPerDps = 1.0f;
+             p.ffPwmPerDpsRolling = 2.0f;
+             t.yawRateRefDps = 50.0f;
+             t.rolling = true;
+         },
+         -100, 100, "an arc takes the rolling one"},
+        {[](MotionControlParams &p, MotionTarget &t, MotionFeedback &) {
+             p.ffPwmPerDps = 1.0f;
+             t.yawRateRefDps = 50.0f;
+             t.rolling = true;
+         },
+         -50, 50, "no rolling one set"},
+        {[](MotionControlParams &p, MotionTarget &t, MotionFeedback &) {
              p.ffPwmPerMmS = 1.0f;
              p.ffScaleR = 1.2f;
              t.speedRefMmS = 200.0f;

@@ -70,7 +70,7 @@ struct MarkerExitParams {
     PatternParams pattern;
     // After the marker: drive on at approachSpeedMmS through the gap, hand over to the follower at
     // the first line past it, give up if there is none within noLineMm of the marker's centre.
-    float approachSpeedMmS = LINE_SPEED_MM_S;
+    float approachSpeedMmS = LINE_APPROACH_SPEED_MM_S;
     float noLineMm = APPROACH_NO_LINE_MM;
     float handoverMinMm = BRIDGE_HANDOVER_MIN_MM;
     // The gap may not read as air on this robot (it read 915-1010 on the real course, below the
@@ -194,14 +194,13 @@ inline void markerExitBeginStand(MarkerExit &me)
     me.exitN = 0;
 }
 
-// One tick standing. After `senseMs`, the way out is told from the three edges: a tile's far wall
-// is within 2.5 m, the room beyond the exit is not (unmeasured on the robot). Each sensor's reading
-// is the median of the samples (a dropout is counted as silence, a silence as the sensor's range),
-// and an edge counts only if the map holds no wall there and no tile the robot has been in beyond
-// it (`front`, `left`, `right`: the caller's say). The edge that reads farthest is the way out, and
-// it must not read as a wall. A silent front may be a wall inside the sensor's dead zone; a silent
-// side cannot, so a side that is as far wins over it. Two edges as far as each other, or no edge
-// that is not a wall, are `NoWay`: the robot does not guess the way out of the maze.
+// One tick standing. After `senseMs` the way out is told from the three edges: a tile's far wall is
+// within 2.5 m, the room beyond the exit is not (unmeasured on the robot). Each reading is the
+// median of the samples (a dropout counts as silence, a silence as the sensor's range). An edge
+// counts only if the map holds no wall there and no visited tile beyond it (`front`, `left`,
+// `right`: the caller's say). The farthest edge is the way out, and it must not read as a wall. A
+// silent front may be a wall in the dead zone; a silent side cannot, so a side as far wins. Two
+// edges as far as each other, or none that is not a wall, are `NoWay`: no guessing.
 inline ExitChoice markerExitStandStep(MarkerExit &me, const Perception &pc, const WallParams &wall,
                                       uint16_t senseMs, uint16_t dtMs, bool front, bool left,
                                       bool right)

@@ -11,6 +11,9 @@
 //  used where none is seen. A wall ahead moves the stop onto the front reading. The corridor's
 //  direction, measured along the walls, is handed back as a correction to the gyro heading:
 //  stepCellTakeHeadingFix().
+//  Where the tile after is a corner taken as an arc, the move ends at the arc's entry instead,
+//  rolling at the arc's speed: stepCellBeginToArc(), stepCellContinueToArc(),
+//  stepCellBeginAfterArc().
 //  A finished move can be driven back a tile at a time: stepCellBeginBack(), stepCellBackStep().
 //  docs/architecture/modules/step_cell.md
 // ============================================================================
@@ -56,6 +59,8 @@ struct StepCellParams {
     float pitchMinMm = TILE_PITCH_MIN_MM;
     float pitchMaxMm = TILE_PITCH_MAX_MM;
     float pitchGain = PITCH_LEARN_GAIN;
+    // Off unless the caller turns it on.
+    ArcParams arc;
 };
 static_assert(SIDE_EDGE_BEAM_DEG == 0.0f, "edgeBeamTan holds tan(SIDE_EDGE_BEAM_DEG): update both");
 
@@ -120,6 +125,10 @@ struct StepCell {
     float lastBoundaryMm = 0.0f;
     bool haveBoundary = false;
     uint16_t boundaries = 0; // since the explorer began
+    // The move ends at an arc's entry, `radius` short of the corner tile's centre, still rolling.
+    bool arcApproach = false;
+    // The corner tile has a wall straight on, so the front sensor may place the entry.
+    bool arcWallAhead = true;
 };
 
 // The tile size the step plans with: the learned one, or the expected one before any.
@@ -170,6 +179,8 @@ inline void begin(StepCell &sc, const StepCellParams &p, const MotionFeedback &f
     sideEdgeReset(sc.edges[0]);
     sideEdgeReset(sc.edges[1]);
     sc.haveBoundary = false;
+    sc.arcApproach = false;
+    sc.arcWallAhead = true;
 }
 
 } // namespace step_detail
@@ -182,7 +193,7 @@ inline void stepCellBegin(StepCell &sc, const StepCellParams &p, const MotionFee
     sc.originMm = fb.distMm;
 }
 
-// Begin again toward the centre a blocked move was planned to reach (stepCellRemainingMm()).
+// Begin again toward the centre a blocked move was planned to reach.
 inline void stepCellResume(StepCell &sc, const StepCellParams &p, const MotionFeedback &fb,
                            float headingRefDeg)
 {
@@ -204,6 +215,82 @@ inline void stepCellContinue(StepCell &sc, const StepCellParams &p)
         ++sc.cells;
     }
     stepCellClearCell(sc);
+    sc.arcApproach = false;
+}
+
+// ---- Corners as arcs -------------------------------------------------------
+
+// The radius asked for, at most half the pitch (0 = half).
+inline float stepCellArcRadius(const StepCell &sc, const StepCellParams &p)
+{
+    const float half = 0.5f * stepCellPitch(sc, p);
+    return p.arc.radiusMm > 0.0f && p.arc.radiusMm < half ? p.arc.radiusMm : half;
+}
+
+// The speed the move in arrives at, and the arc holds: never above the cruise speed.
+inline float stepCellArcSpeed(const StepCellParams &p)
+{
+    return p.arc.speedMmS < p.cruiseMmS ? p.arc.speedMmS : p.cruiseMmS;
+}
+
+// Whether the move can still brake to the arc speed within `lengthMm`.
+inline bool stepCellCanBrakeToArc(const StepCell &sc, const StepCellParams &p, float lengthMm)
+{
+    const float va = stepCellArcSpeed(p);
+    const float v = sc.straight.refSpeedMmS;
+    const float needed =
+        v > va && p.plan.accelMmS2 > 0.0f ? (v * v - va * va) / (2.0f * p.plan.accelMmS2) : 0.0f;
+    return needed <= lengthMm;
+}
+
+// Roll through this centre to the entry of an arc in the tile after.
+inline void stepCellContinueToArc(StepCell &sc, const StepCellParams &p)
+{
+    const float add = stepCellPitch(sc, p) - stepCellArcRadius(sc, p);
+    straightExtend(sc.straight, add, stepCellArcSpeed(p));
+    sc.plannedMm += add;
+    stepCellClearCell(sc);
+    sc.arcApproach = true;
+}
+
+// How far short of a centre the move ends, and at what speed: only an arc approach has either.
+inline float stepCellEndShortMm(const StepCell &sc, const StepCellParams &p)
+{
+    return sc.arcApproach ? stepCellArcRadius(sc, p) : 0.0f;
+}
+
+inline float stepCellEndSpeed(const StepCell &sc, const StepCellParams &p)
+{
+    return sc.arcApproach ? stepCellArcSpeed(p) : 0.0f;
+}
+
+// Begin from a centre, at rest, to the entry of an arc through the next tile.
+inline void stepCellBeginToArc(StepCell &sc, const StepCellParams &p, const MotionFeedback &fb,
+                               float headingRefDeg)
+{
+    step_detail::begin(sc, p, fb, headingRefDeg, stepCellPitch(sc, p) - stepCellArcRadius(sc, p));
+    sc.straight.vEndMmS = stepCellArcSpeed(p);
+    sc.originMm = fb.distMm;
+    sc.cells = 0; // no centre is planned: the move ends short of the corner tile's
+    sc.arcApproach = true;
+}
+
+// Begin where an arc ended (`endMm`), on its reference (`refMm`). To the next arc's entry
+// (`toArc`) or the centre of the tile ahead.
+inline void stepCellBeginAfterArc(StepCell &sc, const StepCellParams &p, const MotionFeedback &fb,
+                                  float endMm, float refMm, float refSpeedMmS, float headingRefDeg,
+                                  float radiusMm, bool toArc)
+{
+    const float pitch = stepCellPitch(sc, p);
+    const float legMm = toArc ? pitch - 2.0f * radiusMm : pitch - radiusMm;
+    const float distMm = endMm - refMm + legMm;           // from the reference to the leg's end
+    step_detail::begin(sc, p, fb, headingRefDeg, distMm); // the per-cell state; the move below
+    straightBeginFrom(sc.straight, refMm, refSpeedMmS, distMm, p.cruiseMmS,
+                      toArc ? stepCellArcSpeed(p) : 0.0f, headingRefDeg);
+    sc.plannedMm = sc.straight.targetMm;
+    sc.originMm = endMm - radiusMm;
+    sc.cells = toArc ? 0 : 1;
+    sc.arcApproach = toArc;
 }
 
 // Whole cells the robot has covered since the move began: the cells it was planned through, less
@@ -221,12 +308,6 @@ inline int stepCellCells(const StepCell &sc, const StepCellParams &p, const Moti
         cells += static_cast<int>(-behind + 0.5f); // ran on past the planned centre
     }
     return cells; // negative once backed up behind where the move began
-}
-
-// Signed distance still to the centre the move was planned to reach.
-inline float stepCellRemainingMm(const StepCell &sc, const MotionFeedback &fb)
-{
-    return sc.plannedMm - fb.distMm;
 }
 
 // Degrees to subtract from the gyro heading (headingSet(hd, hd.deg - fix)): the wall steer has
@@ -265,16 +346,13 @@ inline bool heard(const uint8_t (&v)[3])
     return v[0] > 0 || v[1] > 0;
 }
 
-// Take in the front echo; true while the move should wait for a pair. Only an echo that
-// agrees with the one before it moves the wall, so a stray reading cannot. A wall the robot can no
-// longer stop short of the stop point for (braking distance and one echo of travel included) is a
-// safety stop: any amount, shortening only. A wall this cell's vote confirmed is a drift
-// correction, believed only while small.
-//
-// The wall is kept as a position on the odometer, so a sensor gone quiet (the dead zone below
-// ~114 mm from the axle, a dropout) does not make it vanish. A move with no agreeing pair of echoes
-// yet is held at rest until one forms; if none does within blindMs the wall is taken to be inside
-// the dead zone.
+// Take in the front echo; true while the move should wait for a pair. Only an echo that agrees
+// with the one before it moves the wall. A wall the robot can no longer stop short of the stop
+// point for (braking distance and one echo of travel included) is a safety stop, shortening only;
+// one this cell's vote confirmed is a drift correction, believed only while small.
+// The wall is kept as an odometer position, so a quiet sensor (the dead zone below ~114 mm, a
+// dropout) does not make it vanish. A move with no agreeing pair is held at rest until one forms;
+// none within blindMs puts the wall inside the dead zone.
 inline bool frontLogic(StepCell &sc, const StepCellParams &p, const MotionFeedback &fb,
                        const WallView &wv, uint16_t dtMs)
 {
@@ -322,10 +400,18 @@ inline bool frontLogic(StepCell &sc, const StepCellParams &p, const MotionFeedba
         return false;
     }
 
+    // On an arc approach the target is `radius` short of the stop point.
+    const float shortOf = stepCellEndShortMm(sc, p);
+    const float vEnd = stepCellEndSpeed(sc, p);
     const float v = sc.straight.refSpeedMmS > 0.0f ? sc.straight.refSpeedMmS : 0.0f;
-    const float brakeMm = p.plan.accelMmS2 > 0.0f ? v * v / (2.0f * p.plan.accelMmS2) : 0.0f;
-    const bool inside = sc.wallMm <= fb.distMm + brakeMm + v * p.echoMs * 0.001f;
-    const bool confirmed = sc.wallsReady && sc.walls.front && sc.lastFrontMm < p.wall.frontMm;
+    const float brakeMm = p.plan.accelMmS2 > 0.0f && v > vEnd
+                              ? (v * v - vEnd * vEnd) / (2.0f * p.plan.accelMmS2)
+                              : 0.0f;
+    // An arc's entry is placed from the first steady echo; a stop only within braking distance.
+    const bool inside =
+        sc.arcApproach || sc.wallMm - shortOf <= fb.distMm + brakeMm + v * p.echoMs * 0.001f;
+    const bool confirmed =
+        !sc.arcApproach && sc.wallsReady && sc.walls.front && sc.lastFrontMm < p.wall.frontMm;
     if (!inside && !confirmed) {
         return false;
     }
@@ -335,8 +421,16 @@ inline bool frontLogic(StepCell &sc, const StepCellParams &p, const MotionFeedba
             sc.haveAnchor ? sc.anchorMm + p.anchorFilter * (sc.wallMm - sc.anchorMm) : sc.wallMm;
         sc.haveAnchor = true;
     }
-    const float shift = sc.anchorMm - sc.straight.targetMm;
-    if (inside && shift < 0.0f) {
+    const float shift = sc.anchorMm - shortOf - sc.straight.targetMm;
+    if (inside && sc.arcApproach) {
+        // Either way, but only by the corner's own wall and within `believed` of the planned entry:
+        // measured from the target, a smoothed anchor creeps out to a farther wall a step at a
+        // time.
+        const float fromPlan = sc.anchorMm - shortOf - sc.plannedMm;
+        if (sc.arcWallAhead && fromPlan > -believed && fromPlan < believed) {
+            straightRetarget(sc.straight, sc.anchorMm - shortOf, vEnd, p.plan.accelMmS2);
+        }
+    } else if (inside && shift < 0.0f) {
         sc.blocked = sc.blocked || shift <= -believed;
         straightRetarget(sc.straight, sc.anchorMm, 0.0f, p.plan.accelMmS2);
     } else if (confirmed && shift > -believed && shift < believed) {
@@ -405,7 +499,10 @@ inline void takeEdge(StepCell &sc, const StepCellParams &p, int side, const Edge
     const float face = static_cast<float>(ev.wallMm) - p.sideFaceMm[side];
     const float reach = (face > 0.0f ? face : 0.0f) * p.edgeBeamTan;
     const float boundary = ev.distMm + p.sideForwardMm + (ev.rising ? reach : -reach);
-    const float expected = sc.straight.targetMm - 0.5f * pitch;
+    // The corner tile's centre is `shortOf` past the target.
+    const float shortOf = stepCellEndShortMm(sc, p);
+    const float vEnd = stepCellEndSpeed(sc, p);
+    const float expected = sc.straight.targetMm + shortOf - 0.5f * pitch;
     const float off = boundary - expected;
     if (off > p.edgeGateMm || off < -p.edgeGateMm) {
         return;
@@ -424,13 +521,14 @@ inline void takeEdge(StepCell &sc, const StepCellParams &p, int side, const Edge
         // The other side's edge of the same boundary: average them.
         const float mean = 0.5f * (boundary + sc.lastBoundaryMm);
         const float before = sc.straight.targetMm;
-        straightRetarget(sc.straight, before + (mean - sc.lastBoundaryMm), 0.0f, p.plan.accelMmS2);
+        straightRetarget(sc.straight, before + (mean - sc.lastBoundaryMm), vEnd, p.plan.accelMmS2);
         sc.plannedMm += sc.straight.targetMm - before;
         sc.lastBoundaryMm = mean;
         return;
     }
     const float before = sc.straight.targetMm;
-    straightRetarget(sc.straight, boundary + 0.5f * stepCellPitch(sc, p), 0.0f, p.plan.accelMmS2);
+    straightRetarget(sc.straight, boundary + 0.5f * stepCellPitch(sc, p) - shortOf, vEnd,
+                     p.plan.accelMmS2);
     sc.plannedMm += sc.straight.targetMm - before;
     sc.lastBoundaryMm = boundary;
     sc.haveBoundary = true;

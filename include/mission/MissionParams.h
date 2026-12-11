@@ -37,12 +37,15 @@ enum class KeptMode : uint8_t {
 struct MissionParams : CellExplorerParams, MarkerExitParams {
     PartRange parts; // which parts to run: the whole course by default
     KeptMode kept = KeptMode::Off;
+    // The fast run takes the last corner before Section B's finish as an arc (it needs arcs on).
+    bool arcIntoFinish = false;
     FinishSource finish; // what tells Section B's exploring the finish is reached
     // AProve and AExit's way back never enter the start tile (rules p.5: a re-entry before the
     // finish aborts the attempt), so a look that lies only behind it is not made and the path may
     // end unproved.
     bool proveKeepsOutOfStart = SECTION_A_PROVE_KEEPS_OUT_OF_START;
-    MotionControlParams control;
+    MotionControlParams control;     // every move but the line's
+    MotionControlParams lineControl; // the line, and from its end onto Section B's entry tile
     LineParams line;
     BridgeEntryParams entry; // from the line's end onto Section B's entry tile
 };
@@ -81,6 +84,7 @@ inline MissionParams missionParams()
     c.stallTimeMs = STALL_TIME_MS;
     c.stallMinSpeedMmS = STALL_MIN_SPEED_MM_S;
     c.stallMinYawDps = STALL_MIN_YAW_DPS;
+    p.lineControl = c;
 
     p.pattern.frameMinMm = MARKER_FRAME_MIN_MM;
     p.pattern.frameMaxMm = MARKER_FRAME_MAX_MM;
@@ -99,10 +103,18 @@ inline MissionParams missionParams()
     l.accelMmS2 = LINE_ACCEL_MM_S2;
     l.slowdownErrMm = LINE_SLOWDOWN_ERR_MM;
     l.slowdownPct = LINE_SLOWDOWN_PCT;
+    l.slowdownFromMm = LINE_SLOWDOWN_FROM_MM;
+    l.cornerErrMm = LINE_CORNER_ERR_MM;
     l.searchRateDps = LINE_SEARCH_RATE_DPS;
     l.searchSpeedMmS = LINE_SEARCH_SPEED_MM_S;
     l.lostTimeoutMs = LINE_LOST_TIMEOUT_MS;
     l.endLostMm = LINE_END_LOST_MM;
+    l.holdSpeed = LINE_HOLD_SPEED;
+    l.holdLagMm = LINE_HOLD_LAG_MM;
+    l.stuckSpeedMmS = LINE_STUCK_SPEED_MM_S;
+    l.stuckMs = LINE_STUCK_MS;
+    l.boostMaxDuty = LINE_BOOST_MAX_DUTY;
+    l.boostDutyPerS = LINE_BOOST_DUTY_PER_S;
     l.rampInclineCounts = RAMP_INCLINE_COUNTS;
     l.floorBlackMm = LINE_FLOOR_BLACK_MM;
     l.floorLongMm = LINE_FLOOR_LONG_MM;
@@ -112,12 +124,27 @@ inline MissionParams missionParams()
     e.speedMmS = ENTRY_SPEED_MM_S;
     e.markerWithinMm = ENTRY_MARKER_WITHIN_MM;
     e.frontStopMm = ENTRY_FRONT_STOP_MM;
+    e.wallKp = ENTRY_WALL_KP;
+    e.steerMaxDeg = ENTRY_STEER_MAX_DEG;
+    e.wallsToCentreMm = ENTRY_WALLS_TO_CENTRE_MM;
+    e.wallsLagS = ENTRY_WALLS_LAG_S;
+    e.wallsArmMm = ENTRY_WALLS_ARM_MM;
     return p;
 }
 
-// The parameters of a run on the kept maps, from the way out of Section A to the finish tile. The
-// wall sampling lead is lengthened towards what the speed brakes in, up to
-// KEPT_SAMPLE_LEAD_MAX_MM.
+// Lengthen the wall sampling lead towards the braking distance, up to the run's limit.
+inline void keptLeadFit(MissionParams &p)
+{
+    const float brakeMm = p.step.cruiseMmS * p.step.cruiseMmS / (2.0f * p.step.plan.accelMmS2);
+    if (p.step.sampleLeadMm < brakeMm) {
+        const float limit =
+            p.kept == KeptMode::Fast ? KEPT_FAST_SAMPLE_LEAD_MAX_MM : KEPT_SAMPLE_LEAD_MAX_MM;
+        const float lead = brakeMm + 2.0f;
+        p.step.sampleLeadMm = lead < limit ? lead : limit;
+    }
+}
+
+// The parameters of a run on the kept maps, from the way out of Section A to the finish tile.
 inline void keptParamsSet(MissionParams &p, bool fast)
 {
     p.kept = fast ? KeptMode::Fast : KeptMode::Safe;
@@ -126,9 +153,24 @@ inline void keptParamsSet(MissionParams &p, bool fast)
     p.step.plan.accelMmS2 = fast ? KEPT_FAST_ACCEL_MM_S2 : KEPT_SAFE_ACCEL_MM_S2;
     p.step.plan.turnRateMaxDps = fast ? KEPT_FAST_TURN_RATE_DPS : KEPT_SAFE_TURN_RATE_DPS;
     p.step.wall.kp = KEPT_WALL_KP;
-    const float brakeMm = p.step.cruiseMmS * p.step.cruiseMmS / (2.0f * p.step.plan.accelMmS2);
-    if (p.step.sampleLeadMm < brakeMm) {
-        const float lead = brakeMm + 2.0f;
-        p.step.sampleLeadMm = lead < KEPT_SAMPLE_LEAD_MAX_MM ? lead : KEPT_SAMPLE_LEAD_MAX_MM;
+    p.step.arc.on = fast && KEPT_FAST_ARCS;
+    p.step.arc.speedMmS = KEPT_FAST_ARC_SPEED_MM_S;
+    p.step.arc.radiusMm = KEPT_FAST_ARC_RADIUS_MM;
+    p.step.arc.chainMax = KEPT_FAST_ARC_CHAIN_MAX;
+    if (fast) {
+        p.step.plan.turnAccelDps2 = KEPT_FAST_TURN_ACCEL_DPS2;
+        // The maze moves drive on the wheels as measured; the line keeps lineControl.
+        p.control.ffPwmPerMmS = KEPT_FAST_FF_PWM_PER_MM_S;
+        p.control.ffPwmFriction = KEPT_FAST_FF_FRICTION_DUTY;
+        p.control.ffScaleR = KEPT_FAST_FF_RIGHT_SCALE;
+        p.control.ffPwmPerDpsRolling = KEPT_FAST_FF_PWM_PER_DPS_ROLLING;
+        p.approachSpeedMmS = KEPT_FAST_APPROACH_SPEED_MM_S;
+        p.arcIntoFinish = KEPT_FAST_ARC_INTO_FINISH;
+        // The line: the safe run keeps the explore's settings; the fast run has its own to raise.
+        p.line.holdSpeed = KEPT_FAST_LINE_HOLD_SPEED;
+        p.line.speedMmS = KEPT_FAST_LINE_SPEED_MM_S;
+        p.line.slowdownPct = KEPT_FAST_LINE_SLOWDOWN_PCT;
+        p.line.slowdownErrMm = KEPT_FAST_LINE_SLOWDOWN_ERR_MM;
     }
+    keptLeadFit(p);
 }

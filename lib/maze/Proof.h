@@ -406,25 +406,33 @@ inline bool explorerPlanRoute(ExplorerT<N> &e, typename ExplorerT<N>::Index goal
                                    route.state, reached) != detail::kNoPath;
 }
 
-// The step the planned route takes from where the robot stands. False: the robot is not on it, or a
-// wall has been recorded on the rest of it: plan again.
+// The step the planned route takes from `tile`. False: the route does not pass through `tile`, or a
+// wall has been recorded on the rest of it from there: plan again.
 template <uint8_t N>
-inline bool explorerRouteNext(const ExplorerT<N> &e, const TimedRoute &route, Dir &step)
+inline bool explorerRouteStepFrom(const ExplorerT<N> &e, const TimedRoute &route,
+                                  typename ExplorerT<N>::Index tile, Dir &step)
 {
     bool found = false;
     bool cut = false;
-    // Walked from the goal back, so every edge met before the robot's tile is still ahead of it.
+    // Walked from the goal back, so every edge met before `tile` is still ahead of it.
     detail::walkRoute<N>(e, route.win, route.state, [&](typename ExplorerT<N>::Index prev, Dir d) {
         if (found) {
             return;
         }
         cut = cut || (e.cell[prev] & wallBit(d)) != 0;
-        if (prev == e.pos) {
+        if (prev == tile) {
             found = true;
             step = d;
         }
     });
     return found && !cut;
+}
+
+// The same from where the robot stands: the next step of the drive.
+template <uint8_t N>
+inline bool explorerRouteNext(const ExplorerT<N> &e, const TimedRoute &route, Dir &step)
+{
+    return explorerRouteStepFrom(e, route, e.pos, step);
 }
 
 } // namespace maze

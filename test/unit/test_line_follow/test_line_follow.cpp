@@ -101,6 +101,53 @@ static void test_the_speed_ramps_to_the_line_speed_or_slower_on_a_big_error()
     }
 }
 
+// A held speed moves the reference on, at most holdLagMm ahead of the robot, and starts again from
+// the robot after a search.
+static void test_a_held_speed_keeps_its_reference_near_the_robot()
+{
+    LineParams p = params();
+    p.holdSpeed = true;
+    p.accelMmS2 = 1e6f; // at speed from the first tick
+    LineFollow lf;
+    MotionFeedback fb;
+    fb.distMm = 500.0f;
+    lineFollowBegin(lf, fb, true);
+    MotionTarget t;
+    lineFollowStep(lf, p, fb, onLine(0.0f), 0, DT, t);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 501.3f, t.distRefMm);
+    for (int i = 0; i < 100; ++i) { // the robot stands
+        lineFollowStep(lf, p, fb, onLine(0.0f), 0, DT, t);
+    }
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 500.0f + p.holdLagMm, t.distRefMm);
+    fb.distMm = 400.0f;
+    lineFollowStep(lf, p, fb, allWhite(), 0, DT, t); // lost
+    lineFollowStep(lf, p, fb, onLine(0.0f), 0, DT, t);
+    TEST_ASSERT_FLOAT_WITHIN(5.0f, 400.0f, t.distRefMm);
+}
+
+// Stopped to search there is nothing to hold, and the wound-up integral is dropped once.
+static void test_stopping_to_search_lets_go_of_the_distance_reference()
+{
+    LineParams p = params();
+    p.holdSpeed = true;
+    p.holdLagMm = 20.0f;
+    LineFollow lf;
+    MotionFeedback fb;
+    lineFollowBegin(lf, fb, true);
+    MotionTarget t;
+    for (int i = 0; i < 100; ++i) {
+        lineFollowStep(lf, p, fb, onLine(0.0f), 0, DT, t);
+    }
+    int restarts = 0;
+    for (int i = 0; i < 100; ++i) {
+        lineFollowStep(lf, p, fb, allWhite(), 0, DT, t);
+        restarts += t.newMove ? 1 : 0;
+    }
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, t.speedRefMmS);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, fb.distMm, t.distRefMm);
+    TEST_ASSERT_EQUAL(1, restarts);
+}
+
 static void test_a_lost_line_is_searched_for_toward_the_side_it_was_last_seen()
 {
     LineFollow lf;
@@ -288,6 +335,8 @@ int main()
     UNITY_BEGIN();
     RUN_TEST(test_a_line_to_the_left_steers_left_by_kp_times_the_error_up_to_the_limit);
     RUN_TEST(test_the_speed_ramps_to_the_line_speed_or_slower_on_a_big_error);
+    RUN_TEST(test_a_held_speed_keeps_its_reference_near_the_robot);
+    RUN_TEST(test_stopping_to_search_lets_go_of_the_distance_reference);
     RUN_TEST(test_a_lost_line_is_searched_for_toward_the_side_it_was_last_seen);
     RUN_TEST(test_the_search_gives_up_after_the_timeout);
     RUN_TEST(test_all_black_is_not_a_lost_line);

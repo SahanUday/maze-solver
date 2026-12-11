@@ -17,7 +17,6 @@ logic in `include/sense/WallSense.h` and `include/sense/WallEdge.h`, tested by
   centre; false with no side wall in view, or with two that disagree with the corridor width.
 - `wallSteerTrim(steer, view, params, headingDeg, dtMs)` - heading offset in degrees (CCW positive)
   toward the centre line. `headingDeg` is the gyro heading.
-- `wallSteerReset(steer)` - forget the filter and the learned bias.
 - `wallSteerShiftFrame(steer, deltaDeg)` - the caller moved the heading frame (`headingSet`): keep
   the bias anchored to it.
 - `sideEdgeStep(edge, valid, mm, distMm, params, ev)` (`WallEdge.h`) - one tick of one side sensor;

@@ -35,8 +35,6 @@ struct Perception {
     LineView line;
     FloorClass floor = FloorClass::Black; // the line view, and "nothing under the array"
     float whiteRunMm = 0.0f; // how far the array has run over white without a break (WhiteRun)
-    bool startPressed =
-        false; // the run has begun; set by the run loop, not derived from RobotState
 };
 
 // The IR array's sensing line on the odometer: the floor patterns are lengths along its path, and a
@@ -70,7 +68,6 @@ struct EchoMedian {
 
 struct Perceiver {
     Odometry odo;
-    int16_t levelCounts = IMU_ACCEL_FORWARD_LEVEL_COUNTS; // forward-axis reading on level ground
     uint16_t sideLastMm[2] = {0, 0}; // left, right: last reading, and the odometer where it changed
     float sideSinceMm[2] = {0.0f, 0.0f};
     uint16_t sideBlindMs = 0;
@@ -87,12 +84,6 @@ struct Perceiver {
 inline void perceiverReset(Perceiver &pc)
 {
     pc = Perceiver{};
-}
-
-// Install the level reading captured at boot (InclineLevel::counts).
-inline void perceiverSetLevel(Perceiver &pc, int16_t levelCounts)
-{
-    pc.levelCounts = levelCounts;
 }
 
 // Install a calibration and work out which channels it accepts.
@@ -151,7 +142,7 @@ inline void perceive(Perceiver &pc, const RobotState &state, const PerceiveParam
     out.motion.speedMmS = pc.odo.speedMmS;
     out.motion.headingDeg = state.headingDeg;
     out.motion.yawRateDps = state.yawRateDps;
-    out.inclineCounts = inclineCounts(state.imu, pc.levelCounts);
+    out.inclineCounts = inclineCounts(state.imu, IMU_ACCEL_FORWARD_LEVEL_COUNTS);
     out.walls = wallView(state, p.wall);
     if (sideFrozen(pc.sideLastMm[0], pc.sideSinceMm[0], out.walls.leftValid, out.walls.leftMm,
                    pc.odo.distMm, p.sideFrozenMm)) {

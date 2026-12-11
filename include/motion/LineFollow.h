@@ -28,6 +28,13 @@ struct LineParams {
     float accelMmS2 = 0.0f;
     float slowdownErrMm = 0.0f; // error at which the speed has dropped to slowdownPct; 0 = never
     uint8_t slowdownPct = 100;
+    // Hold the speed with the distance loop: the reference advances at the reference speed, at most
+    // holdLagMm from the robot. false = feedforward alone.
+    bool holdSpeed = false;
+    float holdLagMm = 30.0f;
+    float slowdownFromMm = 0.0f; // no slowing for an error up to this
+    // A line this far off is a sharp corner: one wheel may reverse to turn. 0 = never.
+    float cornerErrMm = 0.0f;
     float searchRateDps = 0.0f;  // spin rate while the line is lost; 0 = straight on
     float searchSpeedMmS = 0.0f; // forward speed while it searches; 0 = stop and turn on the spot
     uint16_t lostTimeoutMs = 0;  // searched this long without finding it: Lost; 0 = for ever
@@ -35,6 +42,13 @@ struct LineParams {
     // seen. The robot keeps rolling at searchSpeedMmS while it checks, so the distance adds up.
     // 0 = never.
     float endLostMm = 0.0f;
+    // A bump at the foot of a slope can hold the robot: asked to roll but under `stuckSpeedMmS` for
+    // `stuckMs`, extra duty builds up to `boostMaxDuty`, and is taken away once it moves. Both at
+    // `boostDutyPerS`. boostMaxDuty 0 = never.
+    float stuckSpeedMmS = 0.0f;
+    uint16_t stuckMs = 0;
+    float boostMaxDuty = 0.0f;
+    float boostDutyPerS = 0.0f;
     // Above this nose-up slope (accel counts, Tilt.h) the array may be lifted off the floor, and an
     // all-white view is not a lost line (off the board it is still the floor's end, below); 0 =
     // never.
@@ -61,6 +75,10 @@ struct LineFollow {
     enum class Mode : uint8_t { Follow, Search, Ended, Lost, OnFloor };
     Mode mode = Mode::Follow;
     float refSpeedMmS = 0.0f;
+    float refDistMm = 0.0f;  // the reference position of a held speed (LineParams::holdSpeed)
+    bool wasRolling = false; // a held speed was asked for
+    uint16_t stuckForMs = 0;
+    float boostDuty = 0.0f;
     float holdHeadingDeg = 0.0f; // last heading with the line in view
     float filtErrMm = 0.0f;
     bool haveErr = false;
@@ -88,6 +106,7 @@ inline void lineFollowBegin(LineFollow &lf, const MotionFeedback &fb, bool alrea
 {
     lf = LineFollow{};
     lf.refSpeedMmS = fb.speedMmS;
+    lf.refDistMm = fb.distMm;
     lf.holdHeadingDeg = fb.headingDeg;
     lf.lastDistMm = fb.distMm;
     lf.sawLine = alreadyOnLine;
@@ -111,6 +130,25 @@ inline void floorRun(LineFollow &lf, const LineParams &p, FloorClass floor, floa
         lf.offBoard = true;
         lf.floorFromMm = lf.floorRun.startMm;
     }
+}
+
+// Extra duty while the robot is held up.
+inline void boostWhenStuck(LineFollow &lf, const LineParams &p, const MotionFeedback &fb,
+                           uint16_t dtMs, MotionTarget &out)
+{
+    const bool asked = out.speedRefMmS > p.stuckSpeedMmS;
+    const bool stuck = p.boostMaxDuty > 0.0f && asked && fb.speedMmS < p.stuckSpeedMmS;
+    const float step = p.boostDutyPerS * static_cast<float>(dtMs) / 1000.0f;
+    lf.stuckForMs = stuck ? static_cast<uint16_t>(lf.stuckForMs + dtMs) : 0;
+    lf.stuckForMs = lf.stuckForMs > p.stuckMs ? p.stuckMs : lf.stuckForMs;
+    if (!asked) {
+        lf.boostDuty = 0.0f;
+    } else if (stuck && lf.stuckForMs >= p.stuckMs) {
+        lf.boostDuty = lf.boostDuty + step > p.boostMaxDuty ? p.boostMaxDuty : lf.boostDuty + step;
+    } else if (!stuck) {
+        lf.boostDuty = lf.boostDuty > step ? lf.boostDuty - step : 0.0f;
+    }
+    out.boostDuty = lf.boostDuty;
 }
 
 } // namespace line_follow_detail
@@ -160,6 +198,9 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
 
     out = MotionTarget{};
     out.distRefMm = fb.distMm; // speed-controlled: no position to chase
+    if (lf.mode != LineFollow::Mode::Follow) {
+        lf.refDistMm = fb.distMm; // a held speed starts again from the robot
+    }
     out.newMove = lf.fresh;
     lf.fresh = false;
 
@@ -180,8 +221,9 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
                     lf.side = lv.errMm > 0.0f ? 1.0f : -1.0f;
                 }
                 if (p.slowdownErrMm > 0.0f) {
-                    float frac = absf(lv.errMm) / p.slowdownErrMm;
-                    frac = frac > 1.0f ? 1.0f : frac;
+                    float frac =
+                        (absf(lv.errMm) - p.slowdownFromMm) / (p.slowdownErrMm - p.slowdownFromMm);
+                    frac = frac > 1.0f ? 1.0f : (frac < 0.0f ? 0.0f : frac);
                     speed *= 1.0f - frac * (1.0f - static_cast<float>(p.slowdownPct) / 100.0f);
                 }
                 lf.holdHeadingDeg = fb.headingDeg;
@@ -190,21 +232,40 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
             }
             lf.refSpeedMmS = profileStep(lf.refSpeedMmS, 1e9f, speed, p.accelMmS2, speed, dtS);
             out.speedRefMmS = lf.refSpeedMmS;
+            if (p.holdSpeed) {
+                float lead = lf.refDistMm + lf.refSpeedMmS * dtS - fb.distMm;
+                lead =
+                    lead > p.holdLagMm ? p.holdLagMm : (lead < -p.holdLagMm ? -p.holdLagMm : lead);
+                lf.refDistMm = fb.distMm + lead;
+                out.distRefMm = lf.refDistMm;
+                lf.wasRolling = out.speedRefMmS > 0.0f;
+            }
             out.headingRefDeg =
                 headingWrapDeg((lv.onLine ? fb.headingDeg : lf.holdHeadingDeg) + trim);
+            line_follow_detail::boostWhenStuck(lf, p, fb, dtMs, out);
+            out.unwindTurn = true;
+            out.forwardOnly = p.cornerErrMm <= 0.0f || absf(lf.filtErrMm) < p.cornerErrMm;
             return LineStatus::Following;
         }
         case LineFollow::Mode::Search:
             // Roll on at the search speed. With a search rate, turn toward where the line was last
             // seen; without one, go straight on along the last heading.
-            lf.refSpeedMmS = profileStep(lf.refSpeedMmS, 1e9f, p.searchSpeedMmS, p.accelMmS2,
-                                         p.searchSpeedMmS, dtS);
+            lf.refSpeedMmS = p.searchSpeedMmS > 0.0f
+                                 ? profileStep(lf.refSpeedMmS, 1e9f, p.searchSpeedMmS, p.accelMmS2,
+                                               p.searchSpeedMmS, dtS)
+                                 : 0.0f;
             out.speedRefMmS = lf.refSpeedMmS;
             if (p.searchRateDps > 0.0f) {
                 out.headingRefDeg = headingWrapDeg(fb.headingDeg + lf.side * LINE_SEARCH_LEAD_DEG);
                 out.yawRateRefDps = lf.side * p.searchRateDps;
             } else {
                 out.headingRefDeg = headingWrapDeg(lf.holdHeadingDeg);
+            }
+            // Stopped to turn: drop once what the distance loop wound up while the speed was held,
+            // so it does not drive the standing robot.
+            if (lf.wasRolling && out.speedRefMmS <= 0.0f) {
+                out.newMove = true;
+                lf.wasRolling = false;
             }
             return LineStatus::Searching;
 

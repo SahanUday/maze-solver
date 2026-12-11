@@ -491,17 +491,15 @@ static void test_the_learned_bias_is_handed_back_as_a_heading_fix()
     }
 }
 
-static void test_cells_covered_and_the_remaining_distance_come_from_the_odometer()
+static void test_cells_covered_come_from_the_odometer()
 {
     Rig r;
     r.begin();
     r.sim.distMm = 100.0f;
     TEST_ASSERT_EQUAL(0, stepCellCells(r.sc, r.p, r.sim.feedback()));
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, 150.0f, stepCellRemainingMm(r.sc, r.sim.feedback()));
     r.sim.distMm = 130.0f;
     TEST_ASSERT_EQUAL(1, stepCellCells(r.sc, r.p, r.sim.feedback()));
     stepCellContinue(r.sc, r.p);
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, 370.0f, stepCellRemainingMm(r.sc, r.sim.feedback()));
     r.sim.distMm = -130.0f; // backwards counts too
     TEST_ASSERT_EQUAL(-1, stepCellCells(r.sc, r.p, r.sim.feedback()));
 }
@@ -652,6 +650,21 @@ static void test_a_side_wall_that_ends_moves_the_centre_onto_the_boundary()
     }
 }
 
+// An arc is entered 100 mm short of the corner tile's centre: a side edge moves the entry, and the
+// move still arrives rolling.
+static void test_a_side_edge_moves_the_entry_of_an_arc()
+{
+    Rig r;
+    exactEdges(r);
+    r.p.arc = ArcParams{true, 175.0f, 100.0f, 8};
+    r.p.sampleLeadMm = 10.0f; // the walls are sampled after the edge
+    r.world.leftEndX = 110.0f;
+    stepCellBeginToArc(r.sc, r.p, r.sim.feedback(), 0.0f);
+    runMove(r);
+    TEST_ASSERT_FLOAT_WITHIN(4.0f, 135.0f, r.sc.straight.targetMm); // 110 + 125 - 100
+    TEST_ASSERT_EQUAL_FLOAT(175.0f, r.sc.straight.vEndMmS);
+}
+
 // Through three tiles of 270 mm the boundaries move each centre and teach the tile size, and the
 // cells are still counted three.
 static void test_boundaries_along_a_run_teach_the_tile_size()
@@ -703,12 +716,13 @@ int main()
     RUN_TEST(test_no_walls_holds_the_gyro_heading);
     RUN_TEST(test_the_wall_bias_survives_into_the_next_cell_but_not_a_turn);
     RUN_TEST(test_the_learned_bias_is_handed_back_as_a_heading_fix);
-    RUN_TEST(test_cells_covered_and_the_remaining_distance_come_from_the_odometer);
+    RUN_TEST(test_cells_covered_come_from_the_odometer);
     RUN_TEST(test_a_blocked_move_can_resume_to_its_planned_centre);
     RUN_TEST(test_a_reverse_is_as_long_as_the_tiles_driven);
     RUN_TEST(test_a_reverse_centres_between_the_walls_in_view);
     RUN_TEST(test_a_long_reverse_learns_the_heading_error);
     RUN_TEST(test_a_side_wall_that_ends_moves_the_centre_onto_the_boundary);
+    RUN_TEST(test_a_side_edge_moves_the_entry_of_an_arc);
     RUN_TEST(test_boundaries_along_a_run_teach_the_tile_size);
     return UNITY_END();
 }

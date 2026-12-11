@@ -113,6 +113,8 @@ inline MissionPhase explorePhase(ExplorePhase ph)
             return MissionPhase::Step;
         case ExplorePhase::BackOut:
             return MissionPhase::BackOut;
+        case ExplorePhase::Arc:
+            return MissionPhase::Step; // a corner taken at speed is a move, not a stop and a turn
     }
     return MissionPhase::Fault;
 }
@@ -258,7 +260,7 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
                 // Off the board: on to the tile's centre along the line's last heading, and the map
                 // begins there (runBEntry).
                 bridgeEntryBegin(ms.entry, p.entry, fb, ms.line.floorFromMm,
-                                 ms.line.holdHeadingDeg);
+                                 bridgeEntrySquare(ms.line.holdHeadingDeg, ms.explore.h0));
                 ms.entering = true;
             } else {
                 // Placed on the entry tile, the bridge's opening behind it.
@@ -274,7 +276,7 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
             if (p.kept != KeptMode::Off) {
                 // The finish and the map are the kept ones: drive there over its checked edges.
                 cellExplorerDriveKept(ms.exploreB, ms.sectionB.finish, p.kept == KeptMode::Fast,
-                                      p.kept == KeptMode::Safe);
+                                      p.kept == KeptMode::Safe, p.arcIntoFinish);
             }
             break;
         case Part::BProve:
@@ -368,11 +370,10 @@ inline PartStatus runAProve(MissionManager &ms, const MissionParams &p, const Pe
 
 // One tick of a drive to a chosen tile: AExit's way back to the marker's tile, and a kept run's way
 // to Section B's finish. Done: standing on `goal`. A wall the safe run finds can leave no way on
-// the kept map: it then looks at the unchecked edges that could make one (Prove.h, `look`) and
-// drives on as soon as there is a way. If even those cannot make one, a wall on the map is wrong:
-// it forgets them all, once, but for the edge `shutDir` of `shutTile`, which the course has closed
-// (the way out of Section A, the way back onto the bridge), and looks again. The fast run writes no
-// wall, so its way cannot be lost so.
+// the kept map: it looks at the unchecked edges that could make one (Prove.h, `look`) and drives on
+// once there is a way. If even those cannot make one, a wall on the map is wrong: it forgets them
+// all, once, except the edge `shutDir` of `shutTile` that the course has closed, and looks again.
+// The fast run writes no wall, so its way cannot be lost so.
 template <uint8_t N>
 inline PartStatus driveToStep(MissionManager &ms, CellExplorerT<N> &ce, ProveT<N> &look,
                               const CellExplorerParams &ep, KeptMode kept,
@@ -489,6 +490,13 @@ inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perc
     if (ls != LineStatus::Searching) { // as marker A: a length along the path, not a pivot's sweep
         bridgeEntryWatch(ms.entry, p.pattern, pc);
     }
+    // The IR array may miss the board's end: both side walls, off the line, are Section B too.
+    const bool walls = bridgeEntryWalls(ms.entry, p.entry, pc);
+    if (walls && !pc.line.onLine && ls != LineStatus::OnFloor) {
+        ms.line.mode = LineFollow::Mode::OnFloor;
+        ms.line.floorFromMm = ms.entry.wallsFromMm;
+        return PartStatus::HandOver;
+    }
     switch (ls) {
         case LineStatus::Lost:
             ms.fault = MissionFault::LineLost;
@@ -512,13 +520,18 @@ inline PartStatus runBEntry(MissionManager &ms, const MissionParams &p, const Pe
     if (!ms.entering) {
         return PartStatus::Done;
     }
-    switch (bridgeEntryStep(ms.entry, p.entry, p.pattern, p.step.plan, pc, p.dtMs, target)) {
+    switch (bridgeEntryStep(ms.entry, p.entry, p.pattern, p.step.wall, p.step.plan, pc, p.dtMs,
+                            target)) {
         case EntryStatus::Running:
             return PartStatus::Running;
-        case EntryStatus::Done:
+        case EntryStatus::Done: {
             ms.entering = false;
-            sectionBEnter(ms.sectionB, ms.exploreB, pc.motion, true);
+            // Map North is the way the robot drove in, not how far centring has it turned here.
+            MotionFeedback square = pc.motion;
+            square.headingDeg = ms.entry.drive.headingRefDeg;
+            sectionBEnter(ms.sectionB, ms.exploreB, square, true);
             return PartStatus::Done;
+        }
         case EntryStatus::NoMarker:
             ms.fault = MissionFault::NoMarker;
             return PartStatus::Fault;
@@ -697,7 +710,10 @@ inline DriveCommand tick(MissionManager &ms, const MissionParams &p, const Perce
             return cmd;
     }
 
-    const MotionOutput out = motionControlStep(ms.control, p.control, target, fb, p.dtMs);
+    // The line and the way from its end onto the entry tile keep their own controller.
+    const bool onLine = ms.part == Part::Line || (ms.part == Part::BEntry && ms.entering);
+    const MotionOutput out =
+        motionControlStep(ms.control, onLine ? p.lineControl : p.control, target, fb, p.dtMs);
     if (ms.control.stalled) {
         const MissionFault f = target.pivot ? explorerTurnStall(ms, p, fb) : MissionFault::Stall;
         if (f == MissionFault::None) {

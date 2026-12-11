@@ -3,7 +3,8 @@
 //  the planner picks, drive it. No hardware, no Arduino.h - testable under env:native.
 //
 //    Sense -> Turn -> Sense -> Step -> ... (Step rolls on through a centre when the tile ahead is
-//    the next one; BackOut reverses where the way on is straight back)
+//    the next one; BackOut reverses where the way on is straight back; on a frozen map
+//    Step -> Arc -> Step takes a corner without stopping)
 //
 //  Sense stands still and reads the cell's three walls; the planner (lib/maze) picks the next
 //  tile; Turn faces it; Step drives it, reading the walls of the tile ahead on the way. Where the
@@ -37,7 +38,7 @@
 constexpr float STOP_STILL_MM_S = 5.0f; // below this the robot has stopped
 constexpr uint16_t STOP_STILL_MS = 150; // ... for this long
 
-enum class ExplorePhase : uint8_t { Sense, Turn, Step, BackOut };
+enum class ExplorePhase : uint8_t { Sense, Turn, Step, BackOut, Arc };
 
 enum class ExploreStatus : uint8_t {
     Running,
@@ -104,6 +105,10 @@ template <uint8_t N> struct CellExplorerT {
     // The kept map is trusted and left as it is. The walls read on the way are not written (a fast
     // drive reads them badly, and a wall wrongly heard would close the route it is driving).
     bool mapFrozen = false;
+    // The corner before the target is taken as an arc too (it needs arcs on): the robot ends on the
+    // target a little off its middle. Off, that corner is taken from rest, so that the side walls
+    // can centre the robot before it stops.
+    bool arcIntoTarget = false;
     // Times a reading turned a checked edge of the cell the robot stood in the other way. On a kept
     // map that is a correction: the safe run saves the corrected map for the fast run (RunSave.h).
     uint16_t edits = 0;
@@ -111,6 +116,13 @@ template <uint8_t N> struct CellExplorerT {
 
     StepCell step;
     Turn turn;
+    // An arc corner (frozen map only). The step ends at its entry (`arcPending`), turning `arcTurn`
+    // (+1 left, -1 right) to face `arcTo`; `arcChain` counts arcs with no full tile between.
+    Arc arc;
+    bool arcPending = false;
+    int8_t arcTurn = 0;
+    maze::Dir arcTo = maze::Dir::North;
+    uint8_t arcChain = 0;
 
     // The cell being read: votes while standing, and what they said.
     uint8_t votes[3][3] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
@@ -337,6 +349,101 @@ inline bool driveStep(CellExplorerT<N> &ce, const CellExplorerParams &p, bool st
     return maze::explorerRouteNext(ce.map, ce.route, next);
 }
 
+// Arcs need a route known ahead: the drive on a frozen map.
+template <uint8_t N> inline bool arcsOn(const CellExplorerT<N> &ce, const CellExplorerParams &p)
+{
+    return p.step.arc.on && ce.quickest && ce.mapFrozen && !ce.stopHere;
+}
+
+// Whether the route turns at the tile ahead: +1 left, -1 right, 0 no arc. The turn into the target
+// is taken from rest unless `arcIntoTarget` says the target needs no centring.
+template <uint8_t N> inline int8_t cornerAfter(const CellExplorerT<N> &ce, maze::Dir heading)
+{
+    typename maze::ExplorerT<N>::Index ahead = 0;
+    typename maze::ExplorerT<N>::Index into = 0;
+    maze::Dir next = heading;
+    if (!maze::ExplorerT<N>::neighbour(ce.map.pos, heading, ahead) || ahead == ce.target ||
+        !maze::explorerRouteStepFrom(ce.map, ce.route, ahead, next) ||
+        (!ce.arcIntoTarget && maze::ExplorerT<N>::neighbour(ahead, next, into) &&
+         into == ce.target)) {
+        return 0;
+    }
+    if (next == maze::turnLeft(heading)) {
+        return 1;
+    }
+    return next == maze::turnRight(heading) ? -1 : 0;
+}
+
+// Whether the front wall may place the entry: not where the corner tile is known open ahead, the
+// wall seen being beyond it.
+template <uint8_t N> inline bool cornerWallAhead(const CellExplorerT<N> &ce)
+{
+    typename maze::ExplorerT<N>::Index ahead = 0;
+    if (!maze::ExplorerT<N>::neighbour(ce.map.pos, ce.map.heading, ahead)) {
+        return true;
+    }
+    const uint8_t c = ce.map.cell[ahead];
+    return (c & maze::wallBit(ce.map.heading)) != 0 || (c & maze::checkedBit(ce.map.heading)) == 0;
+}
+
+// Begin the arc at `entryMm` on the odometer, from the move in's running reference.
+template <uint8_t N>
+inline void beginArc(CellExplorerT<N> &ce, const CellExplorerParams &p, float entryMm, float refMm,
+                     float refSpeedMmS)
+{
+    const bool left = ce.arcTurn > 0;
+    arcBegin(ce.arc, entryMm, refMm, refSpeedMmS, stepCellArcSpeed(p.step),
+             stepCellArcRadius(ce.step, p.step), gridHeading(ce.h0, ce.map.heading),
+             left ? 90.0f : -90.0f);
+    ce.arcTo = left ? maze::turnLeft(ce.map.heading) : maze::turnRight(ce.map.heading);
+    ce.arcPending = false;
+    ce.phase = ExplorePhase::Arc;
+}
+
+// What every move to the tile ahead starts with.
+template <uint8_t N> inline void resetMove(CellExplorerT<N> &ce)
+{
+    ce.entered = false;
+    ce.advanced = 0;
+    ce.decided = false;
+    ce.resumeNext = false;
+    ce.crept = false;
+}
+
+// The arc is round: move the map into the corner tile and start the leg out, or the next arc.
+// False: the map has no edge to cross.
+template <uint8_t N>
+inline bool finishArc(CellExplorerT<N> &ce, const CellExplorerParams &p, const MotionFeedback &fb)
+{
+    if (!maze::explorerAdvance(ce.map)) {
+        ce.fault = MissionFault::NoRoute;
+        return false;
+    }
+    maze::explorerFace(ce.map, ce.arcTo);
+    ++ce.moves;
+    if (ce.arcChain < 255) {
+        ++ce.arcChain;
+    }
+    ce.steppedIn = false;
+    ce.reversed = 0;
+    resetMove(ce);
+    const float radius = stepCellArcRadius(ce.step, p.step);
+    ce.arcTurn = ce.arcChain < p.step.arc.chainMax ? cornerAfter(ce, ce.map.heading) : 0;
+    const bool toArc = ce.arcTurn != 0;
+    // Corner after corner with no straight between: the next arc begins where this one ended.
+    if (toArc && stepCellPitch(ce.step, p.step) - 2.0f * radius < 1.0f) {
+        beginArc(ce, p, ce.arc.targetMm, ce.arc.refMm, ce.arc.refSpeedMmS);
+        return true;
+    }
+    stepCellBeginAfterArc(ce.step, p.step, fb, ce.arc.targetMm, ce.arc.refMm, ce.arc.refSpeedMmS,
+                          gridHeading(ce.h0, ce.map.heading), radius, toArc);
+    ce.step.arcWallAhead = !toArc || cornerWallAhead(ce);
+    ce.step.openAhead = true;
+    ce.arcPending = toArc;
+    ce.phase = ExplorePhase::Step;
+    return true;
+}
+
 // Choose what happens at this centre with the walls known: face and drive, read again, back out,
 // or end. Called when the robot stands still on a centre. True: the search is over (`wallsOnly`
 // and every reachable tile entered, or standing on the target).
@@ -405,13 +512,17 @@ inline bool planNext(CellExplorerT<N> &ce, const CellExplorerParams &p, const Mo
             continue;
         }
         ce.frontTries = 0;
-        stepCellBegin(ce.step, p.step, fb, gridHeading(ce.h0, ce.map.heading));
+        ce.arcChain = 0; // standing still: no arcs behind
+        ce.arcTurn = arcsOn(ce, p) ? cornerAfter(ce, ce.map.heading) : 0;
+        ce.arcPending = ce.arcTurn != 0;
+        if (ce.arcPending) {
+            stepCellBeginToArc(ce.step, p.step, fb, gridHeading(ce.h0, ce.map.heading));
+            ce.step.arcWallAhead = cornerWallAhead(ce);
+        } else {
+            stepCellBegin(ce.step, p.step, fb, gridHeading(ce.h0, ce.map.heading));
+        }
         ce.step.openAhead = ce.targetMode || openOnApproach || maze::explorerAheadVisited(ce.map);
-        ce.entered = false;
-        ce.advanced = 0;
-        ce.decided = false;
-        ce.resumeNext = false;
-        ce.crept = false;
+        resetMove(ce);
         ce.phase = ExplorePhase::Step;
         return false;
     }
@@ -460,7 +571,20 @@ template <uint8_t N> inline bool onWallsReady(CellExplorerT<N> &ce, const CellEx
         (ce.targetMode ? driveStep(ce, p, false, next)
                        : maze::explorerPlan(ce.map, next, p.keepOutOfStart) && ce.frontHeard);
     if (straightOn && next == ce.map.heading) {
-        stepCellContinue(ce.step, p.step); // the next tile is straight on: no stop
+        ce.arcChain = 0; // a full tile straight on
+        ce.arcTurn = arcsOn(ce, p) ? cornerAfter(ce, ce.map.heading) : 0;
+        if (ce.arcTurn != 0 &&
+            stepCellCanBrakeToArc(ce.step, p.step,
+                                  ce.step.straight.targetMm - ce.step.straight.refMm +
+                                      stepCellPitch(ce.step, p.step) -
+                                      stepCellArcRadius(ce.step, p.step))) {
+            stepCellContinueToArc(ce.step, p.step); // the next tile is straight on, then an arc
+            ce.step.arcWallAhead = cornerWallAhead(ce);
+            ce.arcPending = true;
+        } else {
+            ce.arcTurn = 0;
+            stepCellContinue(ce.step, p.step); // the next tile is straight on: no stop
+        }
         ce.step.openAhead =
             ce.step.openAhead || ce.targetMode || (w.frontHeard && !w.front && !ce.stopHere);
         ce.entered = false;
@@ -500,10 +624,8 @@ template <uint8_t N> inline void cellExplorerStart(CellExplorerT<N> &ce, const M
 // Head for map tile `target` over checked edges instead of exploring, by the fewest tiles. Call it
 // standing on a centre, after Explored or AtTarget, or after Stopped once cellExplorerClearStop()
 // has cleared the stop. Ends with AtTarget, or the fault TargetUnreachable when no checked path
-// exists (the map is kept). Lasts until the next reset. `checkHere`: the map was kept from an
-// earlier run (a later trial); the walls read standing here, before the robot moves, must agree
-// with it, or the drive ends in the fault MapMismatch where it stands: the robot is not on the
-// tile, or not facing the way, the map has it (maze::explorerAgrees).
+// exists. Lasts until the next reset. `checkHere`: the map was kept from an earlier run; the walls
+// read standing here must agree with it (maze::explorerAgrees) or the drive ends in MapMismatch.
 template <uint8_t N>
 inline void cellExplorerDriveTo(CellExplorerT<N> &ce, typename maze::ExplorerT<N>::Index target,
                                 bool checkHere = false)
@@ -513,18 +635,21 @@ inline void cellExplorerDriveTo(CellExplorerT<N> &ce, typename maze::ExplorerT<N
     ce.checkFirst = checkHere;
     ce.quickest = false;
     ce.mapFrozen = false;
+    ce.arcIntoTarget = false;
     cell_explorer_detail::beginSense(ce);
 }
 
 // The same on a map kept from an earlier run, by the quickest route (maze::explorerPlanRoute).
-// `freezeMap`: the walls read on the way are not written to the map.
+// `freezeMap`: the walls read on the way are not written to the map, and the robot does not stand
+// to read them. `arcIntoTarget`: see CellExplorerT.
 template <uint8_t N>
 inline void cellExplorerDriveKept(CellExplorerT<N> &ce, typename maze::ExplorerT<N>::Index target,
-                                  bool freezeMap, bool checkHere)
+                                  bool freezeMap, bool checkHere, bool arcIntoTarget = false)
 {
     cellExplorerDriveTo(ce, target, checkHere);
     ce.quickest = true;
     ce.mapFrozen = freezeMap;
+    ce.arcIntoTarget = arcIntoTarget;
 }
 
 // Stop on the tile the step is heading for. No wall or planner decides this centre any more.
@@ -647,7 +772,12 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
         case ExplorePhase::Sense: {
             voteStanding(ce.votes[0], ce.votes[1], ce.votes[2], pc.walls);
             ce.senseMs = static_cast<uint16_t>(ce.senseMs + p.dtMs);
-            if (ce.senseMs >= p.senseMs && ce.afterStop) {
+            // A frozen map records nothing and the route over it is checked, so the votes decide
+            // nothing: only a stop that no wall explains, or the start check, needs the robot to
+            // stand and look.
+            const uint16_t standMs =
+                ce.mapFrozen && !ce.afterStop && !ce.checkFirst ? 0 : p.senseMs;
+            if (ce.senseMs >= standMs && ce.afterStop) {
                 ce.afterStop = false;
                 bool unreliable = false;
                 const bool wallAhead = step_detail::verdict(ce.votes[0], unreliable) ||
@@ -666,7 +796,7 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                         return searchOver(ce);
                     }
                 }
-            } else if (ce.senseMs >= p.senseMs) {
+            } else if (ce.senseMs >= standMs) {
                 if (ce.checkFirst) {
                     ce.checkFirst = false;
                     // Nothing compared does not agree: a check that compared nothing has not shown
@@ -718,7 +848,9 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                     return ExploreStatus::Braked;
                 }
             }
-            if (ce.step.wallsReady && !ce.decided && !ce.step.blocked && !ce.stopHere) {
+            // Not before an arc: the corner tile is entered when the arc is done.
+            if (ce.step.wallsReady && !ce.decided && !ce.step.blocked && !ce.stopHere &&
+                !ce.arcPending) {
                 if (!onWallsReady(ce, p)) {
                     return ExploreStatus::Fault;
                 }
@@ -729,6 +861,21 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
             if (st == MoveStatus::Stuck && !ce.braking) {
                 ce.fault = MissionFault::StuckStep;
                 return ExploreStatus::Fault;
+            }
+            // The robot runs ahead of its profile (15-25 mm, 2026-12-08): start the arc where the
+            // robot reaches the entry, or it swings wide.
+            if (st == MoveStatus::Running && ce.arcPending &&
+                fb.distMm >= ce.step.straight.targetMm) {
+                st = MoveStatus::Done;
+            }
+            if (st == MoveStatus::Done && ce.arcPending) {
+                // At the entry and rolling. A move cut short by a wall falls through to the stop.
+                ce.arcPending = false;
+                if (!ce.step.blocked && !ce.stopHere && ce.step.straight.vEndMmS > 0.0f) {
+                    beginArc(ce, p, ce.step.straight.targetMm, ce.step.straight.refMm,
+                             ce.step.straight.refSpeedMmS);
+                    break;
+                }
             }
             if (st == MoveStatus::Done && !ce.stopHere && !ce.crept && in.creepOffer &&
                 in.creepToMm > fb.distMm) {
@@ -770,6 +917,18 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                         return searchOver(ce);
                     }
                 }
+            }
+            break;
+        }
+
+        case ExplorePhase::Arc: {
+            const MoveStatus st = arcStep(ce.arc, p.step.plan, fb, p.dtMs, target);
+            if (st == MoveStatus::Stuck) {
+                ce.fault = MissionFault::StuckStep;
+                return ExploreStatus::Fault;
+            }
+            if (st == MoveStatus::Done && !finishArc(ce, p, fb)) {
+                return ExploreStatus::Fault;
             }
             break;
         }

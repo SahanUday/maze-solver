@@ -21,9 +21,8 @@ logic in
   "not heard" apart from "open" for a caller that records only what it heard.
 - `sc.blocked` - the move ended short of its cell. `Done` with `blocked` is not an arrival.
   `stepCellCells()` gives the cells covered (the cells the move was planned through, less those whose
-  centre is still half a tile or more ahead; after a stop on a wall's stop point, the cell it is in)
-  and `stepCellRemainingMm()` the distance to the planned centre;
-  `stepCellResume()` begins again toward that centre, for a stop that no wall explains.
+  centre is still half a tile or more ahead; after a stop on a wall's stop point, the cell it is in);
+  `stepCellResume()` begins again toward the planned centre, for a stop that no wall explains.
 - `stepCellTakeHeadingFix(sc)` - degrees to subtract from the gyro heading
   (`headingSet(hd, hd.deg - fix)`), and 0 when there is none.
 - `stepCellBeginBack(sc, params, fb, headingRef, tiles)` and `stepCellBackStep(sc, params, fb, view,
@@ -91,6 +90,19 @@ is handed back through `stepCellTakeHeadingFix()` and taken out of the steer's b
 making up for it. Without this the bias is dropped at every turn and the error grows with the run.
 A measured error over `snapMaxDeg` is not taken as the gyro's.
 
+### Arcs
+
+`stepCellBeginToArc`, `stepCellContinueToArc` and `stepCellBeginAfterArc` plan a move that ends `radius`
+short of a corner tile's centre at the arc's speed (`arcApproach`), or runs the leg out of an arc. On an
+arc approach the wall ahead moves the end either way from the first steady echo (a stop acts only once it is
+within braking distance), and a side edge seen before the walls are sampled retargets to the entry rather
+than the centre. Only the corner tile's own wall places the entry (`arcWallAhead`, which the explorer
+clears where the kept map has that corner open ahead: the wall seen is then a tile or more beyond it), and
+only within half a tile of the planned entry in all (`plannedMm`): the smoothed wall position, creeping out to
+a farther wall, would otherwise pass a bound on each step and carry the arc a tile on, as it did on the
+robot on 2026-12-08.
+`stepCellCanBrakeToArc` says whether a corner found late can still be rolled into.
+
 ### Reversing
 
 The length is what the last move really drove (`originMm` to here) divided by the tiles still to go
@@ -107,7 +119,7 @@ carries from the move into the reverse and back. There is no look behind and no 
 - `wallsReady` rises once per cell; begin and continue clear the cell's votes, walls and `blocked`.
 - With no wall in view the move holds the gyro heading. The `WallSteer` keeps its bias across
   `stepCellBegin()` and drops it when the heading moves 20 degrees; a caller that snaps the
-  heading to the grid calls `wallSteerReset()`.
+  heading to the grid calls `wallSteerShiftFrame()`.
 - `frontStopMm == 0` turns off all of the front logic.
 - The stop is never closer than the braking distance.
 

@@ -1,11 +1,12 @@
 // ============================================================================
-//  motion/MotionPrimitives.h  --  Straight and Turn moves. No hardware, no Arduino.h -
+//  motion/MotionPrimitives.h  --  Straight, Turn and Arc moves. No hardware, no Arduino.h -
 //  testable under env:native.
 //
 //  begin, then step once per tick: step writes the MotionTarget for MotionControl and
 //  returns a MoveStatus. Never touches the motors.
 //    Straight   a distance along a held heading
 //    Turn       an in-place pivot to an absolute heading
+//    Arc        a corner as a circular arc, without stopping
 //  docs/architecture/modules/motion_primitives.md
 // ============================================================================
 
@@ -93,19 +94,28 @@ struct Straight {
     ProgressWatch watch;
 };
 
+// Start a move that carries on a reference already running (after an arc): the controller keeps its
+// integrals.
+inline void straightBeginFrom(Straight &s, float refMm, float refSpeedMmS, float distMm,
+                              float vMaxMmS, float vEndMmS, float headingRefDeg)
+{
+    s.targetMm = refMm + distMm;
+    s.forward = distMm >= 0.0f;
+    s.refMm = refMm;
+    s.refSpeedMmS = refSpeedMmS;
+    s.vMaxMmS = vMaxMmS;
+    s.vEndMmS = vEndMmS;
+    s.headingRefDeg = headingRefDeg;
+    s.fresh = false;
+    progressBegin(s.watch, absf(distMm));
+}
+
 // Start a move of `distMm` (signed) from the current position, at the measured speed.
 inline void straightBegin(Straight &s, const MotionFeedback &fb, float distMm, float vMaxMmS,
                           float vEndMmS, float headingRefDeg)
 {
-    s.targetMm = fb.distMm + distMm;
-    s.forward = distMm >= 0.0f;
-    s.refMm = fb.distMm;
-    s.refSpeedMmS = fb.speedMmS;
-    s.vMaxMmS = vMaxMmS;
-    s.vEndMmS = vEndMmS;
-    s.headingRefDeg = headingRefDeg;
+    straightBeginFrom(s, fb.distMm, fb.speedMmS, distMm, vMaxMmS, vEndMmS, headingRefDeg);
     s.fresh = true;
-    progressBegin(s.watch, absf(distMm));
 }
 
 // Move the finish line `addMm` on (signed like `distMm`) and change the arrival speed.
@@ -238,6 +248,88 @@ inline MoveStatus turnStep(Turn &t, const PlanParams &plan, const MotionFeedback
         t.settledMs = 0;
     }
     if (progressStep(t.watch, err, plan.turnToleranceDeg, plan.progressMinDeg, plan.patienceMs,
+                     dtMs)) {
+        return MoveStatus::Stuck;
+    }
+    return MoveStatus::Running;
+}
+
+// ---- Arc ---------------------------------------------------------------------
+
+// A corner taken without stopping, as a circular arc through its tile.
+struct ArcParams {
+    bool on = false;
+    float speedMmS = 0.0f; // held through the corner
+    float radiusMm = 0.0f; // 0 = half the tile pitch (the biggest that fits the tile)
+    uint8_t chainMax = 1;  // arcs in a row, with no full tile of straight between them
+};
+
+struct Arc {
+    float startMm = 0.0f;  // odometer position where the arc begins
+    float targetMm = 0.0f; // ... and where it ends
+    float refMm = 0.0f;
+    float refSpeedMmS = 0.0f;
+    float speedMmS = 0.0f;
+    float radiusMm = 1.0f;
+    float startHeadingDeg = 0.0f; // the heading it begins on (the grid's, not the measured one)
+    float sweepDeg = 0.0f;        // signed, CCW positive: +90 a left, -90 a right
+    ProgressWatch watch;
+};
+
+constexpr float ARC_RAD_TO_DEG = 57.29578f;
+// A heading this far behind the arc's is a robot held by a wall: its wheels turn on, and the
+// odometer alone would call the arc done. 8 deg was the most in clean host runs; not measured.
+constexpr float ARC_STUCK_HEADING_DEG = 30.0f;
+
+// `entryMm`: where on the odometer the arc begins. `refMm`, `refSpeedMmS`: the running reference.
+inline void arcBegin(Arc &a, float entryMm, float refMm, float refSpeedMmS, float speedMmS,
+                     float radiusMm, float startHeadingDeg, float sweepDeg)
+{
+    a.radiusMm = radiusMm > 1.0f ? radiusMm : 1.0f;
+    a.sweepDeg = sweepDeg;
+    a.startMm = entryMm;
+    a.targetMm = entryMm + a.radiusMm * absf(sweepDeg) / ARC_RAD_TO_DEG;
+    a.refMm = refMm;
+    a.refSpeedMmS = refSpeedMmS;
+    a.speedMmS = speedMmS;
+    a.startHeadingDeg = startHeadingDeg;
+    progressBegin(a.watch, a.targetMm - entryMm);
+}
+
+// The heading follows the odometer, not the speed reference: a robot lagging its reference would
+// otherwise turn early and leave the corner off to one side.
+inline MoveStatus arcStep(Arc &a, const PlanParams &plan, const MotionFeedback &fb, uint16_t dtMs,
+                          MotionTarget &out)
+{
+    const float dtS = static_cast<float>(dtMs) / 1000.0f;
+    // The reference keeps its speed past the arc's end, into the move after it.
+    a.refSpeedMmS = profileStep(a.refSpeedMmS, 1e9f, a.speedMmS, plan.accelMmS2, a.speedMmS, dtS);
+    a.refMm += a.refSpeedMmS * dtS;
+
+    const float length = a.targetMm - a.startMm;
+    const bool over = fb.distMm >= a.targetMm;
+    float done = length > 0.0f ? (fb.distMm - a.startMm) / length : 1.0f;
+    done = done > 1.0f ? 1.0f : (done < 0.0f ? 0.0f : done);
+    const float sweepSign = a.sweepDeg >= 0.0f ? 1.0f : -1.0f;
+
+    out.distRefMm = a.refMm;
+    out.speedRefMmS = a.refSpeedMmS;
+    out.headingRefDeg = headingWrapDeg(a.startHeadingDeg + a.sweepDeg * done);
+    out.yawRateRefDps =
+        (over || done <= 0.0f) ? 0.0f : sweepSign * a.refSpeedMmS / a.radiusMm * ARC_RAD_TO_DEG;
+    out.pivot = false;
+    out.rolling = true;
+    out.newMove = false; // the reference carries on from the move into the arc
+    out.unwindTurn = true;
+
+    if (absf(headingWrapDeg(out.headingRefDeg - fb.headingDeg)) > ARC_STUCK_HEADING_DEG) {
+        return MoveStatus::Stuck;
+    }
+    if (over) {
+        return MoveStatus::Done;
+    }
+    const float err = absf(a.targetMm - fb.distMm);
+    if (progressStep(a.watch, err, plan.stepToleranceMm, plan.progressMinMm, plan.patienceMs,
                      dtMs)) {
         return MoveStatus::Stuck;
     }

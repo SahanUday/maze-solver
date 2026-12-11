@@ -12,8 +12,6 @@ Code: `src/hal/line_sensors.{h,cpp}`. Decision and bench measurements:
 - `lineSensorsRead(counts)` - one 10-bit conversion per channel into
   `uint16_t[8]`, index 0 = A0 = D1; lower = more reflected light. Called once per
   tick from `readSensors()` into `RobotState::irRaw`.
-- `lineSensorsSetEmitters(on)` - switches the emitter bank and waits
-  `IR_EMITTER_SETTLE_US` if the state changed. Only after `lineSensorsInit()`.
 
 The module is labelled QYF-750 (no public datasheet found), silkscreen
 `GND, IR, D1…D8, VCC`: D1…D8 go to A0…A7 (`ADC0`…`ADC7` = `PF0`…`PF7`), `IR` to
@@ -53,9 +51,8 @@ from black paper at ~3 mm and at 22.77 mm. A host build against a fake ADC conve
 ADC0-7 even when `MUX5` was left set the way `analogRead(A8)` leaves it; that is a
 simulation, not yet confirmed on the board.
 
-Nothing interprets the counts yet: no calibration or position math until the real
-arena line material and the mount height (`IR_RIDE_HEIGHT_MM`, `<<TBD HARDWARE>>`)
-are known. There is no ambient rejection, and `lineSensorsRead()` blocks ~240 µs of
+The calibration and the line view that interpret the counts are in [line_sense](line_sense.md) and
+[line_view](line_view.md). There is no ambient rejection, and `lineSensorsRead()` blocks ~240 µs of
 the 10 ms tick.
 
 Still to check: the real arena line material (black tape can reflect far more than

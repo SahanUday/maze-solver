@@ -250,20 +250,6 @@ static void test_a_marker_the_strip_and_the_gap_in_the_measured_order()
     TEST_ASSERT_TRUE(r.gapAtMm > r.markerAtMm);
 }
 
-static void test_reset_forgets_the_path()
-{
-    FloorPattern f;
-    floorPatternReset(f);
-    float centre = 0.0f;
-    const PatternParams p = params();
-    for (int i = 0; i < 100; ++i) {
-        floorPatternStep(f, W, static_cast<float>(i), p, centre);
-    }
-    floorPatternReset(f);
-    TEST_ASSERT_FALSE(f.started);
-    TEST_ASSERT_EQUAL(0, f.doneCount);
-}
-
 // ---- the handover to the line follower, after the gap --------------------------------------
 
 // After the air: bare dark floor is not a line, and a line counts only the minimum distance on.
@@ -326,7 +312,6 @@ static WhiteResult whiteRun(const Seg *segs, int n, float ruleMm = FINISH_WHITE_
                             float glitchMm = FINISH_GLITCH_MM)
 {
     WhiteRun r;
-    whiteRunReset(r);
     WhiteResult out;
     float pos = 0.0f;
     for (int i = 0; i < n; ++i) {
@@ -400,7 +385,6 @@ static void test_backing_up_shortens_the_run_and_behind_its_start_ends_it()
 static void test_a_floor_run_counts_black_and_the_line_ends_it()
 {
     FloorRun r;
-    floorRunReset(r);
     float run = 0.0f;
     float pos = 0.0f;
     auto feed = [&](FloorClass c, float mm) {
@@ -433,7 +417,6 @@ int main()
     RUN_TEST(test_a_gap_is_reported_once_after_its_minimum_length);
     RUN_TEST(test_air_shorter_than_the_minimum_is_not_a_gap);
     RUN_TEST(test_a_marker_the_strip_and_the_gap_in_the_measured_order);
-    RUN_TEST(test_reset_forgets_the_path);
     RUN_TEST(test_the_line_takes_over_only_a_way_past_the_gap);
     RUN_TEST(test_the_finish_tile_meets_the_rule_a_rule_length_into_its_white);
     RUN_TEST(test_only_unbroken_white_meets_the_finish_rule);

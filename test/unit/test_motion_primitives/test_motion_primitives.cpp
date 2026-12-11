@@ -1,5 +1,6 @@
 // ============================================================================
-//  test_motion_primitives.cpp  --  Straight and Turn, closed loop against a small plant (sim.h).
+//  test_motion_primitives.cpp  --  Straight, Turn and Arc, closed loop against a small plant
+//  (sim.h).
 // ============================================================================
 
 #include <initializer_list>
@@ -278,13 +279,21 @@ static void test_extending_a_straight_restarts_the_stuck_count()
     TEST_ASSERT_EQUAL(static_cast<int>(MoveStatus::Stuck), static_cast<int>(st));
 }
 
-static void test_straight_begins_at_the_measured_speed()
+static void test_a_straight_begins_at_the_measured_speed_or_a_given_reference()
 {
     Rig r;
     r.sim.speedMmS = 150.0f;
     Straight s;
     straightBegin(s, r.sim.feedback(), 250.0f, 300.0f, 0.0f, 0.0f);
     TEST_ASSERT_EQUAL_FLOAT(150.0f, s.refSpeedMmS);
+
+    straightBeginFrom(s, 400.0f, 180.0f, 130.0f, 300.0f, 0.0f, 0.0f); // the move after an arc
+    TEST_ASSERT_EQUAL_FLOAT(400.0f, s.refMm);
+    TEST_ASSERT_EQUAL_FLOAT(180.0f, s.refSpeedMmS);
+    TEST_ASSERT_EQUAL_FLOAT(530.0f, s.targetMm);
+    MotionTarget t;
+    straightStep(s, r.plan, r.sim.feedback(), 0.0f, DT_MS, t);
+    TEST_ASSERT_FALSE(t.newMove);
 }
 
 // Run a turn to completion; returns the status it ended on.
@@ -455,6 +464,71 @@ static void test_a_move_starts_without_the_previous_moves_integral()
     TEST_ASSERT_EQUAL_FLOAT(0.0f, r.mc.turnIntegral);
 }
 
+// Straight on to the entry, then the heading sweeps with the odometer, at speed / radius.
+static void test_an_arc_follows_the_odometer()
+{
+    const float length = 100.0f * 90.0f / ARC_RAD_TO_DEG;
+    for (const float sweep : {90.0f, -90.0f}) {
+        Arc a;
+        arcBegin(a, 1000.0f, 1012.0f, 200.0f, 200.0f, 100.0f, 30.0f, sweep);
+        PlanParams plan = simPlanParams();
+        MotionFeedback fb;
+        MotionTarget t;
+        fb.distMm = 990.0f; // short of the entry, the reference already past it
+        fb.headingDeg = 30.0f;
+        expectStatus(MoveStatus::Running, arcStep(a, plan, fb, DT_MS, t));
+        TEST_ASSERT_EQUAL_FLOAT(30.0f, t.headingRefDeg);
+        TEST_ASSERT_EQUAL_FLOAT(0.0f, t.yawRateRefDps);
+        fb.distMm = 1000.0f + 0.5f * length;
+        fb.headingDeg = 30.0f + 0.5f * sweep;
+        arcStep(a, plan, fb, DT_MS, t);
+        TEST_ASSERT_FLOAT_WITHIN(0.01f, 30.0f + 0.5f * sweep, t.headingRefDeg);
+        TEST_ASSERT_FLOAT_WITHIN(0.5f, (sweep > 0.0f ? 2.0f : -2.0f) * ARC_RAD_TO_DEG,
+                                 t.yawRateRefDps);
+        TEST_ASSERT_FLOAT_WITHIN(0.5f, 200.0f, t.speedRefMmS);
+        TEST_ASSERT_TRUE(t.rolling);
+        TEST_ASSERT_FALSE(t.pivot);
+        fb.distMm = 1000.0f + length;
+        fb.headingDeg = 30.0f + sweep;
+        expectStatus(MoveStatus::Done, arcStep(a, plan, fb, DT_MS, t));
+    }
+}
+
+static void test_a_quarter_circle_turns_the_robot_a_right_angle()
+{
+    Rig r;
+    r.sim.speedMmS = 200.0f;
+    Arc a;
+    arcBegin(a, 0.0f, 0.0f, 200.0f, 200.0f, 130.0f, 0.0f, 90.0f);
+    MoveStatus st = MoveStatus::Running;
+    for (int i = 0; i < 400 && st == MoveStatus::Running; ++i) {
+        MotionTarget t;
+        st = arcStep(a, r.plan, r.sim.feedback(), DT_MS, t);
+        r.drive(t);
+    }
+    expectStatus(MoveStatus::Done, st);
+    TEST_ASSERT_FLOAT_WITHIN(6.0f, 130.0f * 90.0f / ARC_RAD_TO_DEG, r.sim.distMm);
+    TEST_ASSERT_FLOAT_WITHIN(6.0f, 90.0f, r.sim.headingDeg);
+    TEST_ASSERT_FLOAT_WITHIN(40.0f, 200.0f, r.sim.speedMmS);
+}
+
+static void test_an_arc_that_does_not_go_round_is_stuck()
+{
+    for (const float mmPerTick : {0.0f, 0.8f}) { // stalled, or wheels turning against a wall
+        Arc a;
+        arcBegin(a, 0.0f, 0.0f, 200.0f, 200.0f, 100.0f, 0.0f, 90.0f);
+        PlanParams plan = simPlanParams();
+        MotionFeedback fb; // the heading stays at 0
+        MoveStatus st = MoveStatus::Running;
+        for (int i = 0; i < 2000 && st == MoveStatus::Running; ++i) {
+            fb.distMm = mmPerTick * static_cast<float>(i);
+            MotionTarget t;
+            st = arcStep(a, plan, fb, DT_MS, t);
+        }
+        expectStatus(MoveStatus::Stuck, st);
+    }
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -468,7 +542,7 @@ int main()
     RUN_TEST(test_stuck_means_no_progress_for_the_patience);
     RUN_TEST(test_a_robot_shoved_back_near_the_target_recovers);
     RUN_TEST(test_extending_a_straight_restarts_the_stuck_count);
-    RUN_TEST(test_straight_begins_at_the_measured_speed);
+    RUN_TEST(test_a_straight_begins_at_the_measured_speed_or_a_given_reference);
     RUN_TEST(test_a_turn_ends_on_its_grid_heading_on_the_spot);
     RUN_TEST(test_turn_180_goes_the_way_it_was_told);
     RUN_TEST(test_a_turn_on_sticking_wheels_settles_instead_of_hunting);
@@ -477,5 +551,8 @@ int main()
     RUN_TEST(test_only_a_turn_asks_for_the_pivot_integral);
     RUN_TEST(test_only_the_first_step_of_a_move_is_flagged_as_new);
     RUN_TEST(test_a_move_starts_without_the_previous_moves_integral);
+    RUN_TEST(test_an_arc_follows_the_odometer);
+    RUN_TEST(test_a_quarter_circle_turns_the_robot_a_right_angle);
+    RUN_TEST(test_an_arc_that_does_not_go_round_is_stuck);
     return UNITY_END();
 }

@@ -93,12 +93,26 @@ three trials, so the map is never turned.
 comes from the cheapest way by estimated time (`explorerPlanRoute`, [maze](maze.md)), searched at each stop and
 only followed (`explorerRouteNext`) while the robot rolls: where it cannot be followed, a wall just written
 across it, the step ends on the centre and the way is searched again. With `freezeMap` the walls read are not
-written; the steps and stops are otherwise the same. `edits` counts the times a reading turned an edge the map
+written, and a stop on a centre takes no standing read (nothing would be recorded); the steps and stops are
+otherwise the same. `edits` counts the times a reading turned an edge the map
 had looked at the other way: on a kept map, the safe run's corrections.
 
 A requested stop (`cellExplorerStopHere`) means no wall or planner decides the centre any more: the
 step ends on it, and the status is `Stopped`. With `brakeOnStop` the step brakes at once, wherever it
 was going, and the status is `Braked` once the wheels have stood still `STOP_STILL_MS`.
+
+### Arcs
+
+With `step.arc.on` and a frozen map (a kept drive, by the quickest route), `cornerAfter` looks at the planned
+route one tile past the next centre. A corner there is taken as an arc: the move rolls to its entry
+(`arcPending`), `ExplorePhase::Arc` runs the quarter circle, and `finishArc` advances the map one tile, faces
+the new direction and begins the leg out, or the next arc (`chainMax`). A move that a wall cuts short takes no
+arc. The turn into the target tile is an arc only when the caller asks (`arcIntoTarget`, the last argument of
+`cellExplorerDriveKept`; Section B's finish does). Otherwise the robot stops on the corner's centre, pivots and
+drives the last tile with the side walls centring it, since from the marker's tile it goes straight on over the
+gap from where it stands. With the flag the arc's leg out ends in a stop on the target's centre. `cornerWallAhead` tells the step whether the corner tile has a wall straight on to
+place the entry by. The corner tile's walls are not read; the map is not written in any case
+([0039](../decisions/0039-corners-as-arcs-in-the-fast-run.md)).
 
 ### Rules that keep the map true
 
@@ -138,7 +152,5 @@ The start check ran on the robot through the bench firmware's `ck` and `cc`, wit
 ([0036](../decisions/0036-check-the-start-tile-against-a-kept-map.md)).
 
 An edge the robot drove over but no sensor heard open stays unchecked ([maze](maze.md)), so a route
-over it is refused. A one-off simulator check (script not kept) found none: in 16 explorations, clean
-and with 30 % dropped readings and 5 % stray echoes, every open edge between two entered cells was
-checked. Of 45 noisy runs, 9 were refused, all because a false wall cut the target off (walls are
-never erased). What the Section A return (A-02) does on `TargetUnreachable` is for that issue.
+over it is refused. A false wall is never erased, so it can cut the target off (`TargetUnreachable`).
+What the Section A return (A-02) does then is for that issue.

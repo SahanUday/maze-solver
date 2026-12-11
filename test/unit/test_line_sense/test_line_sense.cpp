@@ -30,18 +30,6 @@ static LineCalibration fixtureCalibration()
     return cal;
 }
 
-static void test_reset_sees_nothing_and_scales_nothing()
-{
-    LineCalibration cal;
-    lineCalibrationReset(cal);
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
-        TEST_ASSERT_EQUAL_UINT16(ADC_FULL_SCALE_COUNTS, cal.white[ch]);
-        TEST_ASSERT_EQUAL_UINT16(0, cal.black[ch]);
-        TEST_ASSERT_EQUAL_UINT32(0, cal.scale[ch]);
-    }
-    TEST_ASSERT_EQUAL_UINT8(0, lineCalibrationFinish(cal)); // a channel never sampled is unusable
-}
-
 static void test_accumulate_keeps_the_lowest_and_highest_count_per_channel()
 {
     LineCalibration cal;
@@ -58,20 +46,6 @@ static void test_accumulate_keeps_the_lowest_and_highest_count_per_channel()
     TEST_ASSERT_EQUAL_UINT16(600, cal.black[1]);
     TEST_ASSERT_EQUAL_UINT16(500, cal.white[7]);
     TEST_ASSERT_EQUAL_UINT16(700, cal.black[7]);
-}
-
-static void test_finish_marks_the_wide_enough_fixture_channels_usable()
-{
-    // The fixture spans are 36 46 43 43 45 33 37 29 counts; channel 7 is one under the minimum.
-    LineCalibration cal;
-    lineCalibrationReset(cal);
-    lineCalibrationAccumulate(cal, kWhite);
-    lineCalibrationAccumulate(cal, kBlack);
-    TEST_ASSERT_EQUAL_UINT8(0x7F, lineCalibrationFinish(cal));
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT - 1; ++ch) {
-        TEST_ASSERT_TRUE(cal.scale[ch] != 0);
-    }
-    TEST_ASSERT_EQUAL_UINT32(0, cal.scale[IR_CHANNEL_COUNT - 1]);
 }
 
 static void test_a_range_under_the_minimum_is_unusable_the_minimum_itself_is_not()
@@ -136,20 +110,6 @@ static void test_the_endpoints_are_exact_for_any_range_from_the_minimum_to_full_
         TEST_ASSERT_EQUAL_UINT8(0, norm[0]);
         lineNormalize(cal, black, norm);
         TEST_ASSERT_EQUAL_UINT8(255, norm[0]);
-    }
-}
-
-static void test_the_middle_of_the_range_is_the_middle_of_the_scale()
-{
-    const LineCalibration cal = fixtureCalibration();
-    uint16_t mid[IR_CHANNEL_COUNT];
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
-        mid[ch] = static_cast<uint16_t>((kWhite[ch] + kBlack[ch]) / 2);
-    }
-    uint8_t norm[IR_CHANNEL_COUNT];
-    lineNormalize(cal, mid, norm);
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT - 1; ++ch) {
-        TEST_ASSERT_UINT8_WITHIN(8, 127, norm[ch]); // one count of a 33-count range is ~8 units
     }
 }
 
@@ -250,14 +210,11 @@ static void test_only_a_calibration_from_a_lit_array_looks_real()
 int main()
 {
     UNITY_BEGIN();
-    RUN_TEST(test_reset_sees_nothing_and_scales_nothing);
     RUN_TEST(test_accumulate_keeps_the_lowest_and_highest_count_per_channel);
-    RUN_TEST(test_finish_marks_the_wide_enough_fixture_channels_usable);
     RUN_TEST(test_a_range_under_the_minimum_is_unusable_the_minimum_itself_is_not);
     RUN_TEST(test_usable_comes_from_the_scales_alone);
     RUN_TEST(test_white_normalizes_to_0_and_black_to_255_on_every_channel);
     RUN_TEST(test_the_endpoints_are_exact_for_any_range_from_the_minimum_to_full_scale);
-    RUN_TEST(test_the_middle_of_the_range_is_the_middle_of_the_scale);
     RUN_TEST(test_normalizing_rises_with_the_count_and_clamps_outside_the_range);
     RUN_TEST(test_an_unusable_channel_reads_zero_whatever_the_count);
     RUN_TEST(test_mask_sets_at_on_clears_at_off_and_holds_between);

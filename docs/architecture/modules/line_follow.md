@@ -9,7 +9,7 @@ ends onto Section B's floor ([bridge_entry](bridge_entry.md)).
 ## Interface
 
 - `LineParams` - gains, speed, acceleration, slowdown, search rate and speed, lost timeout, end
-  distance, ramp incline, and the end onto the floor (`floorBlackMm`, `floorLongMm`, `floorGlitchMm`). Every value is in `spec/tuning/LineFollow.h` (`KP_LINE`, `LINE_SPEED_MM_S`, ...).
+  distance, held speed and its lag, extra duty when stuck, ramp incline, and the end onto the floor (`floorBlackMm`, `floorLongMm`, `floorGlitchMm`). Every value is in `spec/tuning/LineFollow.h` (`KP_LINE`, `LINE_SPEED_MM_S`, ...).
 - `lineFollowBegin(lf, fb, alreadyOnLine)`, `lineFollowStep(lf, p, fb, view, floor, inclineCounts,
   dtMs, out)` - returns `Following`, `Searching`, `Ended`, `Lost` or `OnFloor`, and fills a
   `MotionTarget`. `floor` is the perceived floor class; the overload without it derives one from the
@@ -17,11 +17,22 @@ ends onto Section B's floor ([bridge_entry](bridge_entry.md)).
 
 ## How it works
 
-The follower is speed-controlled (`distRefMm` is the current odometer): the line error, filtered,
+With `LineParams::holdSpeed` (every run, [0041](../decisions/0041-run-the-line-at-450-mm-s-with-the-speed-held.md))
+the reference position advances at the reference speed, within `holdLagMm` of the robot, and the distance loop
+holds the speed; it starts again from the robot after a search, and the wound-up integrals are dropped once
+(`newMove`) where it stops to search.
+
+Held below `stuckSpeedMmS` for `stuckMs` while asked to roll, the follower adds duty (`boostDuty`, up to
+`boostMaxDuty`) until the robot moves. It cannot help wheels that spin free.
+
+For steering, the line error, filtered,
 becomes a heading offset from the CURRENT heading (`KP_LINE`, `KD_LINE` on the error rate, clamped
 to `LINE_STEER_MAX_DEG`), so bends are followed. With proportional gain alone this behaves like an
-integrator and oscillates; the derivative term settles it (measured: KP 0.3 + KD 0.15 reached zero
-in 90-140 mm and held +-5 mm).
+integrator and oscillates; the derivative term settles it (measured on a straight line: KP 0.3 +
+KD 0.15 reached zero in 90-140 mm and held +-5 mm). On the competition arena those gains left the line
+12-16 mm off the array's middle on average; they are now 0.9 and 0.3. The speed drops only past
+`slowdownFromMm`. While the error is under `cornerErrMm`, steering may not slow a wheel below half the drive
+(`forwardOnly`); a heading integral pointing against the error is dropped (`unwindTurn`).
 
 - **All black** under the array is never "lost": a lifted array at the ramp's crest, or bare floor.
   It carries on along the last heading, until the end onto the floor below takes it.
@@ -38,12 +49,12 @@ in 90-140 mm and held +-5 mm).
   view (marker B's frame) or black running on to `LINE_FLOOR_LONG_MM` is `OnFloor`. The line coming
   back first clears it: a seam or a dip. The black is a `FloorRun` ([floor_pattern](floor_pattern.md)).
   The slope is not asked: the ramp up into Section B ends on the entry tile, so the robot is nose-up
-  there. `OnFloor` rolls on along the last heading at the line speed.
+  there. `OnFloor` rolls on along the last heading at the line's speed.
 
 ## Invariants
 
 - A line that was never seen cannot end (`sawLine` gates it).
-- The first tick of a follow has `newMove` set (zero integrals); the rest do not.
+- `newMove` (zero integrals) is set on the first tick of a follow and on the tick it stops rolling.
 - Below ~100 mm/s the wheels do not start: the follower is entered while rolling.
 
 ## Status
@@ -51,3 +62,6 @@ in 90-140 mm and held +-5 mm).
 Unit tested. Tuned on the robot in PR #28 (straight line, 50 cm runs, bends at 130 mm/s); the
 S-curve and the ramp itself were not part of that tuning. The end onto Section B's floor ran on the robot on
 2026-12-04.
+On 2026-12-08 four runs of four at 450 mm/s went from the line's start up the ramp into Section B; the line
+was briefly lost at the sharp corner in each. The explore and the safe run have not been run end to end at
+this speed ([0041](../decisions/0041-run-the-line-at-450-mm-s-with-the-speed-held.md)).
