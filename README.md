@@ -1,14 +1,63 @@
 # maze-solver
-Arduino Mega robot that autonomously explores and shortest-path solves a two-section maze connected by a line-followed bridge.
 
-## Development setup
+An Arduino Mega 2560 robot that explores a two-section maze, then drives it again by the best way it
+found. Built for the EE4360 maze solver competition at the University of Moratuwa
+([rules](docs/Maze_Solver.pdf)).
+
+The course is Section A (a 4 x 4 maze), a bridge crossed by following a line, and Section B (a 9 x 9 maze).
+
+## The robot
+
+| Part | Used for |
+|---|---|
+| Arduino Mega 2560 | the controller; sensors and motors are driven through AVR registers |
+| 2 x JGA25-370 motors with encoders, 2 x IBT-2 (BTS7960) drivers | driving and odometry |
+| 3 x HC-SR04 ultrasonic sensors | walls: front, left, right |
+| 8-channel analog IR array | the line, the markers and the finish |
+| MPU-6050 | heading and tilt |
+| Start button, 4-way DIP switch, 2 LEDs | choosing a run and showing what the robot is doing |
+
+## The three runs
+
+The DIP switch picks the run before the start button is pressed, so nothing is reprogrammed between trials.
+
+| DIP: RUN, FAST | Run | What it does | Blinks while waiting |
+|---|---|---|---|
+| off, any | Explore | Explores both sections with flood-fill, proves the quickest path in each (by estimated time) and saves the maps to EEPROM | 1 |
+| on, off | Safe | Drives the saved maps, checking the walls on the way and correcting the map | 2 |
+| on, on | Fast | Drives the saved maps without changing them: higher speeds and arc corners | 3 |
+
+The other two switches (CAL, reserved) stay off. A safe or fast run is refused until an explore run has
+saved the maps. Details: [panel](docs/architecture/modules/panel.md) and
+[kept runs](docs/architecture/modules/kept_run.md).
+
+## How the code is organised
+
+| Folder | Holds |
+|---|---|
+| [src/](src/) | `main.cpp` (a 100 Hz control loop), `hal/` register-level drivers, `app/` serial, IMU and panel glue |
+| [include/](include/) | the robot's logic, by layer: `sense/`, `motion/`, `mission/`, `store/`, `panel/`, `core/` |
+| [include/spec/](include/spec/README.md) | every constant: pins, measurements, tuning, fixed limits |
+| [lib/maze/](lib/maze/) | the map, flood-fill, route cost and path proof |
+| [tools/bench/](tools/bench/README.md) | a second firmware for checking and calibrating the robot |
+| [test/](test/README.md) | unit tests that run on a PC |
+| [hardware/shield/](hardware/shield/README.md) | a PCB design for the Mega |
+
+The logic never touches hardware, so it is tested on a PC. The design is in
+[ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md), one page per module in
+[docs/architecture/modules/](docs/architecture/modules/), and the reason for each decision in
+[docs/architecture/decisions/](docs/architecture/decisions/). The power system is in
+[power_system_design.md](docs/power_system_design.md).
+
+## Build, upload and test
+
+With [PlatformIO](https://platformio.org/) (the VS Code extension includes it):
 
 ```
-pip install -r requirements-dev.txt
-pre-commit install
+pio run -e mega -t upload       # the competition firmware
+pio device monitor -b 250000    # the robot's serial log
+pio test -e native              # unit tests, no robot needed
 ```
-
-Firmware builds/uploads are handled by the PlatformIO VS Code extension - no separate PlatformIO install needed for that.
 
 ## Choosing which parts the robot runs
 
@@ -41,14 +90,24 @@ Refused selections:
 calibrates the line sensor and takes the measurements the constants in `include/spec/` need. It is
 not the program the robot competes with.
 
-## Hardware: the Mega shield
+## Wiring
 
-The modules, the operator panel and the Mega's 5 V switch connect through a shield PCB, designed in
-KiCad 10: [hardware/shield](hardware/shield/README.md) has the pinout, the power rules (turn **MEGA 5V
-off before plugging in USB**), the parts list and the factory files.
+The robot is wired on a hand-routed board, and [PinMap.h](include/spec/pins/PinMap.h) is the reference
+for it. [hardware/shield](hardware/shield/README.md) is a shield PCB designed in KiCad 10 for an earlier
+pin map; its README lists the signals that differ.
 
-## Testing and checks
+## Checks
 
-Commits are checked automatically by pre-commit, and every pull request runs the
-full set in CI. What each check is, how to run it yourself, and what to do when
-one fails: [docs/testing.md](docs/testing.md).
+In the GitHub repository, pre-commit runs on every commit and CI builds and tests every pull request.
+[docs/testing.md](docs/testing.md) describes each check. The tooling itself (`scripts/`, `.github/`,
+pre-commit) is not part of the submission zip.
+
+## Team
+
+- Sahan Udayanga
+- Gaya Ravindu Ranaweera
+- Ravimal Ranathunga
+
+## License
+
+[MIT](LICENSE)
