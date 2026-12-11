@@ -41,8 +41,9 @@ constexpr float FEEDFORWARD_FRICTION_DUTY = 60.0f;
 // encoder counts at duty 340); on a stand they match. Multiplies the whole right command.
 constexpr float FEEDFORWARD_RIGHT_SCALE = 1.2f;
 
-// What the controller lifts non-zero commands to; 0 = no lift. The measured start duty
-// (MOTOR_MIN_PWM_* in measurements/Robot.h) makes a turn chatter around its target.
+// What the controller lifts non-zero commands to; 0 = no lift. The measured start-from-rest duty
+// (160 left, 250 right, from single 150 ms pulses on the floor) makes a turn chatter around its
+// target.
 constexpr uint16_t CONTROL_MIN_PWM_L = 0;
 constexpr uint16_t CONTROL_MIN_PWM_R = 0;
 

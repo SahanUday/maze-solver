@@ -32,13 +32,6 @@ constexpr uint16_t ENCODER_COUNTS_PER_REV = 898; // 10 hand turns: left 8978, ri
 constexpr float MM_PER_ENCODER_COUNT =
     3.14159265f * WHEEL_DIAMETER_MM / ENCODER_COUNTS_PER_REV; // ~0.2274
 
-// ---- Motor start duty ---------------------------------------- [MEASURED] --
-// Start-from-rest duty (0..MOTOR_PWM_TOP), forward, on the floor, from single 150 ms pulses.
-// A wheel already turning keeps going down to ~100-120. Measure at MOTOR_PWM_FREQ_HZ.
-// What the controller lifts commands to: CONTROL_MIN_PWM_* in tuning/Motion.h.
-constexpr uint16_t MOTOR_MIN_PWM_L = 160; // the lowest duty tried
-constexpr uint16_t MOTOR_MIN_PWM_R = 250;
-
 // ---- IR array mounting --------------------------------------- [MEASURED] --
 // Fixed by the chassis. Measured on the robot (PR #28, 2026-10-14/15).
 // Sensor face to floor: the signal falls steeply with height.
@@ -49,7 +42,7 @@ constexpr float IR_ARRAY_FORWARD_OFFSET_MM = 86.0f; // wheel axle to the array's
 // saturated channels 0 and 1, under only the left end channels 6 and 7.
 constexpr bool IR_D1_ON_RIGHT = true;
 
-// ---- Ultrasonic offsets ----------------------------- <<TBD CALIBRATION>> --
+// ---- Ultrasonic offsets -------------------------------------- [MEASURED] --
 // Added to the raw face-to-target reading, per sensor.
 // offset = true distance from the reference point to the wall - raw reading. A sensor that sits
 // ahead of its reference point therefore needs a positive offset.
@@ -84,8 +77,8 @@ constexpr int16_t US_OFFSET_RIGHT_MM = 56;
 // (docs/calibration/2026-11-30-side-sonars-and-the-maze.md).
 constexpr float US_SIDE_FORWARD_MM = 50.0f;
 
-// ---- Ultrasonic range ---------------------------------------- <<TBD HARDWARE>> --
-// Datasheet capability; confirm on the bench.
+// ---- Ultrasonic range ------------------------------------------- [DESIGN] --
+// Datasheet capability, not checked on the robot.
 constexpr uint16_t US_MIN_RANGE_MM = 20;
 constexpr uint16_t US_MAX_RANGE_MM = 4000;
 

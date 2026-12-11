@@ -269,8 +269,7 @@ with the others:
 `lint` and `static-checks` first, then `native` and `avr-build` in parallel,
 then `CI gate`. The gate is the one required status check; it always reports, so
 a docs-only change passes without running the heavy jobs. Beside it, and not part
-of it, an advisory `report` job comments the firmware size change and the open
-`<<TBD>>` placeholders on each PR. `pr-title.yml` (the PR title check) and
+of it, an advisory `report` job comments the firmware size change on each PR. `pr-title.yml` (the PR title check) and
 `nightly.yml` (slow extras) are separate workflows because their triggers
 differ. What each check does, how to run it locally and what to do when it
 fails is in the [testing guide](../testing.md).

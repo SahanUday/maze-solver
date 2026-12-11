@@ -32,8 +32,8 @@ hand (see [Hardware](#what-is-not-tested-automatically)).
 | 10 | PR title | titles that don't follow `type(scope): Subject` | CI |
 | 11 | Nightly extras | problems at other optimisation levels, flaky tests | once a day |
 
-Plus two **reports** that never fail a PR: the firmware size change and the
-list of open `<<TBD>>` placeholders, posted as a comment on every PR.
+Plus one **report** that never fails a PR: the firmware size change, posted as
+a comment on every PR.
 
 ## Where checks run
 
@@ -42,7 +42,7 @@ list of open `<<TBD>>` placeholders, posted as a comment on every PR.
    you fix it before it ever leaves your computer. Set up once:
    `pip install -r requirements-dev.txt` then `pre-commit install`.
 2. **On GitHub, for every PR and every merge to `main`.** The workflow
-   `.github/workflows/ci.yml` runs checks 1-9 and the two reports; the PR title
+   `.github/workflows/ci.yml` runs checks 1-9 and the report; the PR title
    check (10) is its own small workflow, `pr-title.yml`.
 3. **Nightly.** `.github/workflows/nightly.yml` runs the slow extras. It cannot
    block anyone; a failure is a lead to look into.
@@ -203,7 +203,7 @@ scripts have their own tests. Each feeds a script a tiny fake project (a
 duplicated pin, a missing `ATOMIC_BLOCK`) and confirms it is reported, and that
 a clean project passes. Files: `test_pin_map.py`, `test_isr_atomicity.py`,
 `test_docs_drift.py`, `test_banned_patterns.py`, `test_pr_title.py`,
-`test_size_report.py`, `test_tbd_report.py`, `test_untested_headers.py`,
+`test_size_report.py`, `test_untested_headers.py`,
 `test_check_coverage.py` (the shell wiring, run against a stub `gcovr`), with shared helpers in
 `support.py`. They use Python's
 built-in `unittest`; nothing to install.
@@ -226,15 +226,10 @@ when you edit the title. **Run:** `scripts/check-pr-title.py "your title"`.
   that makes a test pass or fail by luck.
 - cppcheck with every check turned on (advisory).
 
-## The two PR reports (they never fail a PR)
-- **Firmware size**: flash and static RAM now versus `main`, and which
-  functions or variables grew most, from `scripts/size-report.py`.
-- **Open placeholders**: every `<<TBD HARDWARE>>` (to measure on the robot) and
-  `<<TBD CALIBRATION>>` (to tune) still in the code, from
-  `scripts/tbd-report.py` (built on `scripts/list-tbds.sh`), so they are not
-  forgotten. List them yourself with `scripts/list-tbds.sh`.
-
-Both appear in one comment that the bot edits on each push.
+## The PR report (it never fails a PR)
+**Firmware size**: flash and static RAM now versus `main`, and which functions
+or variables grew most, from `scripts/size-report.py`. The bot keeps it in one
+comment that it edits on each push.
 
 ## What is not tested automatically
 **The firmware itself running on the robot.** CI compiles it and checks its

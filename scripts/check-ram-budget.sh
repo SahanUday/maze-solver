@@ -2,7 +2,7 @@
 # Checks static RAM (.data+.bss) against the 8KB SRAM budget.
 # Reserves 25% for stack - an assumption, not a measurement. The first ISR
 # driver (encoders) now exists, but no stack high-water mark has been taken.
-# <<TBD FIRST-ISR>>: replace with a real stack high-water-mark measurement.
+# No stack high-water mark has been measured.
 #
 # Usage: scripts/check-ram-budget.sh <path-to-firmware.elf>
 set -euo pipefail

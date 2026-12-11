@@ -29,7 +29,7 @@ low-side FETs on) and EN low should coast. Not yet confirmed on hardware.
 - Reversing is a change of which leg carries PWM; no direction pin is sequenced.
   Reversal under load has not been characterised, so ramp command changes in
   the control layer rather than flipping full-speed.
-- Duty units are timer counts. `MOTOR_MIN_PWM_L/R` must be measured at 20 kHz.
+- Duty units are timer counts. A start duty must be measured at 20 kHz.
 - Nothing enables the drivers at boot; the control layer owns `motorsEnable`.
 
 ## Status

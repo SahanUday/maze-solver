@@ -18,6 +18,5 @@ constexpr uint32_t RUN_LIMIT_MS = 8UL * 60UL * 1000UL;         // 8 minutes per 
 constexpr uint32_t ARENA_TIME_LIMIT_MS = 30UL * 60UL * 1000UL; // total arena access
 constexpr uint8_t TRIAL_COUNT = 3;                             // best-of-3
 
-// ---- Power / memory budget ------------------------------ [RULES, DESIGN] --
-constexpr uint16_t BATTERY_MAX_MV = 15000;   // charged pack must stay under this
-constexpr uint16_t SRAM_BUDGET_BYTES = 8192; // enforced by scripts/check-ram-budget.sh
+// ---- Power budget ---------------------------------------------- [RULES] --
+constexpr uint16_t BATTERY_MAX_MV = 15000; // charged pack must stay under this

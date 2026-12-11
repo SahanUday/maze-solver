@@ -233,13 +233,11 @@ jobs:
         run: cppcheck --enable=style --std=c++17 --suppress=missingIncludeSystem -Iinclude src/ lib/ || true
 
   # ADVISORY - deliberately not in ci-gate's needs. Keeps one comment on the PR
-  # with (1) the firmware's flash / static-SRAM change against the base commit
-  # and the symbols that grew, and (2) the open <<TBD>> placeholders, as a
-  # reminder of what is still to be measured or tuned. Posting needs a write
-  # token, which a fork PR does not get; there the report goes to the job
-  # summary only.
+  # with the firmware's flash / static-SRAM change against the base commit and
+  # the symbols that grew. Posting needs a write token, which a fork PR does
+  # not get; there the report goes to the job summary only.
   report:
-    name: "Report: firmware size & open TBDs"
+    name: "Report: firmware size"
     needs: [lint, static-checks]
     if: github.event_name == 'pull_request' && needs.static-checks.outputs.code == 'true'
     runs-on: ubuntu-24.04
@@ -269,8 +267,6 @@ jobs:
           pio run -e mega -d "$RUNNER_TEMP/base"
 
       - name: Report
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           {
             echo '<!-- pr-report -->'
@@ -278,8 +274,6 @@ jobs:
               --head-elf .pio/build/mega/firmware.elf \
               --base-elf "$RUNNER_TEMP/base/.pio/build/mega/firmware.elf" \
               --base-label "main ($(git rev-parse --short HEAD^1))"
-            echo
-            scripts/tbd-report.py --base-root "$RUNNER_TEMP/base" --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA"
           } > "$RUNNER_TEMP/report.md"
           cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/report.md"

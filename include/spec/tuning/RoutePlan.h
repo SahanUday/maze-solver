@@ -8,7 +8,7 @@
 
 #include <stdint.h>
 
-// ---- Route time ------------------------------------------ <<TBD CALIBRATION>> --
+// ---- Route time ----------------------------------------------- [ESTIMATE] --
 // What the fast run takes, since it is the run that is timed (ADR 0038). A straight of k tiles is a
 // trapezoid at its speed and what it reaches speeding up and braking. A corner rolled as an arc
 // costs about 0.1-0.2 s over the straight through its tile (the fast run's logs of 2026-12-09); the

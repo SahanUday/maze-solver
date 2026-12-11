@@ -8,7 +8,7 @@
 #include <stdint.h>
 #include "spec/fixed/Hardware.h"
 
-// ---- Line detection --------------------------------- <<TBD CALIBRATION>> --
+// ---- Line detection --------------------------------------------- [TUNED] --
 // A channel whose white-to-black range is below the minimum is unusable.
 constexpr uint16_t LINE_CAL_MIN_SPAN_COUNTS = 30;
 

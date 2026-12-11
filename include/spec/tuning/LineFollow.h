@@ -1,7 +1,7 @@
 // ============================================================================
 //  spec/tuning/LineFollow.h  --  line-following gains, speed, search and slowdown, the line's end
 //  onto Section B's floor and the drive onto the entry tile (mission/BridgeEntry.h).
-//  The line's width: BRIDGE_OUT_LINE_WIDTH_MM / BRIDGE_IN_LINE_WIDTH_MM in measurements/Arena.h.
+//  The line's width: BRIDGE_OUT_LINE_WIDTH_MM in measurements/Arena.h.
 // ============================================================================
 
 #pragma once
@@ -31,8 +31,8 @@ constexpr float LINE_ACCEL_MM_S2 = 500.0f; // its acceleration
 constexpr float LINE_APPROACH_SPEED_MM_S = 130.0f;
 constexpr bool LINE_HOLD_SPEED = true;
 constexpr float LINE_HOLD_LAG_MM = 20.0f; // most the distance reference leads or trails
-// Over the bump at the foot of the ramp (<<TBD CALIBRATION>>): extra duty out of 799 for a robot
-// asked to roll that is held below LINE_STUCK_SPEED_MM_S.
+// Over the bump at the foot of the ramp (not verified on the robot): extra duty out of 799 for a
+// robot asked to roll that is held below LINE_STUCK_SPEED_MM_S.
 constexpr float LINE_STUCK_SPEED_MM_S = 50.0f;
 constexpr uint16_t LINE_STUCK_MS = 100;
 constexpr float LINE_BOOST_MAX_DUTY = 200.0f;
@@ -45,20 +45,20 @@ constexpr float LINE_SEARCH_SPEED_MM_S = 0.0f;
 constexpr uint16_t LINE_LOST_TIMEOUT_MS = 3000;
 constexpr float LINE_END_LOST_MM = 0.0f;
 
-// ---- End onto Section B's floor ----------------------- <<TBD CALIBRATION>> --
+// ---- End onto Section B's floor ---------------------------------- [TUNED] --
 // The board ends on the entry tile's black floor, then marker B's white frame: 35 to 100 mm of
 // black between them on the team's arena (photos and robot runs, 2026-12-04). After the line, black
 // (air too) for LINE_FLOOR_BLACK_MM is off the board, and the next white or black running on to
 // LINE_FLOOR_LONG_MM is the floor (ADR 0037). The first must be shorter than the black before the
 // frame and longer than any dark patch on the board that white follows (a seam, a dip). The second
 // ends the line where the frame is reached at an angle and its edge reads as the line again; any
-// dark stretch that long on the board ends it too (an array lifted at a crest). Check both on the
-// robot.
+// dark stretch that long on the board ends it too (an array lifted at a crest). Both worked in the
+// three trials of 2026-12-09.
 constexpr float LINE_FLOOR_BLACK_MM = 12.0f;
 constexpr float LINE_FLOOR_LONG_MM = 60.0f;
 static_assert(LINE_FLOOR_BLACK_MM < LINE_FLOOR_LONG_MM, "the long black must be the longer");
 
-// ---- Onto the entry tile ------------------------------ <<TBD CALIBRATION>> --
+// ---- Onto the entry tile ----------------------------------------- [TUNED] --
 // From the line's end the robot drives straight on, along the line's last heading, and stops on
 // marker B's box centre when the floor pattern tells it (mission/BridgeEntry.h): no distance from
 // the board's end is assumed. The marker lies on the tile the board ends on, so it must be told
@@ -73,8 +73,8 @@ constexpr float ENTRY_FRONT_STOP_MM = FRONT_STOP_MM - 20.0f;
 // offset per mm off the middle, up to the limit.
 constexpr float ENTRY_WALL_KP = 0.6f;
 constexpr float ENTRY_STEER_MAX_DEG = 10.0f;
-// The side walls as the entry's second witness (<<TBD CALIBRATION>>): with no marker told, the
-// robot stops this far past where both were first heard (half a tile plus the 50 mm the side
+// The side walls as the entry's second witness (not verified on the robot): with no marker told,
+// the robot stops this far past where both were first heard (half a tile plus the 50 mm the side
 // sensors sit ahead of the axle), less the distance covered while they were unheard.
 constexpr float ENTRY_WALLS_TO_CENTRE_MM = 180.0f;
 constexpr float ENTRY_WALLS_LAG_S = 0.045f;

@@ -50,7 +50,3 @@ constexpr float BRIDGE_OUT_GAP_FROM_MM = 145.0f;
 constexpr float BRIDGE_OUT_GAP_TO_MM = 182.0f;
 constexpr float BRIDGE_OUT_BOARD_FROM_MM = 190.0f;
 constexpr float BRIDGE_OUT_LINE_WIDTH_MM = 24.0f; // the rules say 30
-
-// ---- Bridge-in floor ----------------------------------- <<TBD HARDWARE>> --
-// The bridge-out line's width until measured (#54).
-constexpr float BRIDGE_IN_LINE_WIDTH_MM = 24.0f;

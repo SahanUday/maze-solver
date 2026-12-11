@@ -97,7 +97,7 @@ Compiles under `-Wall -Wextra -Werror -fno-rtti -Wstack-usage=128`. Both
 `static_assert`s were checked by deliberately breaking them (SDA moved to pin
 22, `IMU_GYRO_AXIS_YAW` set to 3) and both failed the build. Adding this module
 and `Wire.h` took the firmware from 248 to 506 bytes of SRAM (3.1% of
-`SRAM_BUDGET_BYTES`) and 3714 to 8954 bytes of flash; `check-ram-budget.sh` and
+the 8 KB SRAM) and 3714 to 8954 bytes of flash; `check-ram-budget.sh` and
 `check-flash-budget.sh` pass.
 
 **Measured on the robot (2026-10-13).** The sensor answers at `0x68`, `imuInit()`

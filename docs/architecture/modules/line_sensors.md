@@ -1,7 +1,7 @@
 # line_sensors
 
 8-channel analog IR reflectance array for the bridge between Section A and B,
-where a black line (`BRIDGE_OUT_LINE_WIDTH_MM`, `BRIDGE_IN_LINE_WIDTH_MM`) is the only lateral reference.
+where a black line (`BRIDGE_OUT_LINE_WIDTH_MM`) is the only lateral reference.
 Code: `src/hal/line_sensors.{h,cpp}`. Decision and bench measurements:
 [0005](../decisions/0005-analog-ir-array-adc-sampling.md).
 

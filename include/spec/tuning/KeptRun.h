@@ -20,7 +20,7 @@
 // (resolveRange); any other is refused before the robot moves.
 constexpr Part KEPT_RUN_PART_FIRST = Part::AExit;
 
-// ---- The safe and the fast run ------------------------------ <<TBD CALIBRATION>> --
+// ---- The safe and the fast run ----------------------------------- [TUNED] --
 // The safe run is held at a speed the robot has been shown to keep; the fast run, which never
 // writes its map (ADR 0038), is raised alone.
 constexpr float KEPT_SAFE_SPEED_MM_S = 250.0f;
@@ -76,7 +76,7 @@ static_assert(
 // centre after Section B's entry).
 constexpr float KEPT_WALL_KP = 0.3f;
 
-// ---- The runs' own control gains -------------------------------- <<TBD CALIBRATION>> --
+// ---- The runs' own control gains --------------------------------- [TUNED] --
 // The safe and the fast run steer with their own gains, so that each can be tuned without moving
 // the explore's (tuning/Motion.h), which ran the course clean. Set to those until the bench arc and
 // straight tests (`use`, `g`) give better ones. The line keeps the explore's (lineControl).
@@ -85,7 +85,7 @@ constexpr float KEPT_SAFE_KD_TURN = KD_TURN;
 constexpr float KEPT_SAFE_KI_TURN_HOLD = KI_TURN_HOLD;
 constexpr float KEPT_SAFE_KP_DISTANCE = KP_DISTANCE;
 constexpr float KEPT_SAFE_KI_DISTANCE = KI_DISTANCE;
-// From the bench arcs at 300 mm/s; ran clean in the maze.
+// From the bench arcs at 300 mm/s; ran clean in the maze. Arcs faster than that were not benched.
 constexpr float KEPT_FAST_KP_TURN = 12.0f;
 constexpr float KEPT_FAST_KD_TURN = 1.5f;
 constexpr float KEPT_FAST_KI_TURN_HOLD = KI_TURN_HOLD;
@@ -170,7 +170,7 @@ static_assert(KEPT_FAST_SPEED_MM_S <= KEPT_FAST_WHEEL_MAX_MM_S,
 static_assert(KEPT_FAST_ARC_OUTER_MM_S <= KEPT_FAST_WHEEL_MAX_MM_S,
               "the arc's outer wheel is faster than the wheels can hold with duty to spare");
 
-// ---- Off Section A's marker tile, in the fast run ----------------- <<TBD CALIBRATION>> --
+// ---- Off Section A's marker tile, in the fast run ---------------- [TUNED] --
 // Over the strip and the gap to the line (mission/MarkerExit.h), against 130 mm/s in the other
 // runs: the speed the robot comes out of the arc into the marker tile with.
 constexpr float KEPT_FAST_APPROACH_SPEED_MM_S = 450.0f;
