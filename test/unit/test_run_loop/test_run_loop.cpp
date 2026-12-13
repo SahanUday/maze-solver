@@ -53,30 +53,12 @@ static void keepMaps(FakeEeprom &e, bool wayA = true, bool wayB = true)
     TEST_ASSERT_TRUE(storeSaveMapB(e.port(), 0, 0, b, run));
 }
 
-// A robot with no start button: it stands until the delay after power-up, then runs.
-static void test_without_a_button_the_run_begins_after_the_delay()
+// Nothing moves until a press, and the run begins a delay after it is accepted.
+static void test_the_run_begins_a_delay_after_the_press()
 {
     RunLoop rl;
     runLoopInit(rl, true, nullptr);
-    PanelStart ps(false);
-    RobotState s;
-    const uint32_t bootMs = 1500; // the gyro zeroing took this long
-    for (uint32_t t = bootMs; t < bootMs + PANEL_START_DELAY_MS; t += CONTROL_LOOP_PERIOD_MS) {
-        const DriveCommand c = tick(rl, ps, s, t, false);
-        TEST_ASSERT_FALSE(c.enable);
-        TEST_ASSERT_FALSE(rl.mission.start.started);
-    }
-    tick(rl, ps, s, bootMs + PANEL_START_DELAY_MS, false);
-    TEST_ASSERT_TRUE(rl.mission.start.started);
-    TEST_ASSERT_TRUE(rl.mission.phase != MissionPhase::WaitStart);
-}
-
-// With a button: nothing moves until a press, and the run begins a delay after it is accepted.
-static void test_with_a_button_the_run_begins_a_delay_after_the_press()
-{
-    RunLoop rl;
-    runLoopInit(rl, true, nullptr);
-    PanelStart ps(true);
+    PanelStart ps;
     RobotState s;
     uint32_t t = 0;
     for (; t < 1000; t += CONTROL_LOOP_PERIOD_MS) {
@@ -103,11 +85,11 @@ static void test_no_gyro_means_no_run()
 {
     RunLoop rl;
     runLoopInit(rl, false, nullptr);
-    PanelStart ps(false);
+    PanelStart ps;
     RobotState s;
     DriveCommand c;
     for (uint32_t t = 0; t < PANEL_START_DELAY_MS / 10 + 20; ++t) {
-        c = tick(rl, ps, s, t * 10, true);
+        c = tick(rl, ps, s, t * 10, t > 0); // released once, then pressed
         TEST_ASSERT_FALSE(c.enable);
     }
     TEST_ASSERT_EQUAL(static_cast<int>(MissionPhase::Fault), static_cast<int>(rl.mission.phase));
@@ -246,8 +228,7 @@ void tearDown(void) {}
 int main(int, char **)
 {
     UNITY_BEGIN();
-    RUN_TEST(test_without_a_button_the_run_begins_after_the_delay);
-    RUN_TEST(test_with_a_button_the_run_begins_a_delay_after_the_press);
+    RUN_TEST(test_the_run_begins_a_delay_after_the_press);
     RUN_TEST(test_no_gyro_means_no_run);
     RUN_TEST(test_a_speed_run_is_set_up_from_the_kept_maps_or_refused);
     RUN_TEST(test_a_run_whose_map_save_failed_ends_badly);

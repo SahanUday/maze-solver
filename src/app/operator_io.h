@@ -9,13 +9,13 @@
 
 #include "panel/PanelLeds.h"
 
-// Pin modes: LEDs out; the DIP bank, and the button if wired (spec/pins/Wired.h), in with pull-ups.
+// Pin modes: LEDs out; the DIP bank and the start button in with pull-ups.
 void operatorIoInit();
 
 // The DIP bank: bit i is set while PIN_DIP[i] is ON. An unwired bank reads 0.
 uint8_t operatorIoDip();
 
-// The raw start button; always false while it is not wired.
+// The raw start button: true while pressed.
 bool operatorIoStartButton();
 
 // Once per tick: show `view` on the LEDs.

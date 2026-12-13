@@ -25,7 +25,6 @@
 #include "panel/PanelLeds.h"
 #include "panel/PanelStart.h"
 #include "spec/fixed/Hardware.h"
-#include "spec/pins/Wired.h"
 #include "spec/tuning/Run.h"
 #include "store/MapStore.h"
 
@@ -34,7 +33,7 @@ static RunLoop g_run;
 static bool g_motorsEnabled = false;
 static bool g_haveCal = false; // a usable IR line calibration was loaded at boot
 static uint8_t g_dip = 0;      // the DIP bank, read while the run waits for its start
-static PanelStart g_start(BUTTON_WIRED);
+static PanelStart g_start;
 static RunTrace g_trace; // the record of the run, kept in the EEPROM
 
 // A save waits for the chip with the control loop stopped; this keeps the LEDs showing it.

@@ -26,13 +26,12 @@ with no kept maps is passed to the panel as `Refused` (`runLoopPanelMode`, [run_
 
 ## The start
 
-`PanelStart ps(BUTTON_WIRED)` decides `go`, which `main.cpp` hands to the mission. Once per tick,
+`PanelStart ps` decides `go`, which `main.cpp` hands to the mission. Once per tick,
 `panelStartTick(ps, nowMs, buttonDown, mode)` takes the raw button and the DIP setting.
 
-- **Accept.** With a button wired: `PANEL_START_DEBOUNCE_TICKS` ticks down in a row, on a setting that is
-  built, after the button has been seen up since boot (a stuck or shorted line never starts the run). A
-  press on a setting that is not built is used up: it needs a release and a new press. With no button
-  wired: the first tick on a setting that is built; the pin is not read.
+- **Accept.** `PANEL_START_DEBOUNCE_TICKS` ticks down in a row, on a setting that is built, after the
+  button has been seen up since boot (a stuck or shorted line never starts the run). A press on a setting
+  that is not built is used up: it needs a release and a new press.
 - **Countdown.** An accepted start waits `PANEL_START_DELAY_MS` for the hands to come off, whatever the
   button or the DIP do meanwhile, then `go` latches. The mission is not started and the motors are off.
 
@@ -63,7 +62,7 @@ read back, and both stay solid if not.
 
 ## Status
 
-Host tests, and on the robot 2026-11-30 with the button wired: no start for 20 s untouched, then a start after a
+Host tests, and on the robot 2026-11-30: no start for 20 s untouched, then a start after a
 press. The blink timings and how readable the LEDs are have not been judged. The accepted setting is not kept
 after the start. The safe and the fast run work on the maps trial 1 kept ([kept_run](kept_run.md)); the mission
 has no calibration mode. The panel reads the DIP bank only while the run waits: a finished robot must be reset
