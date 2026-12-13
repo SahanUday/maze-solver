@@ -7,12 +7,11 @@ The panel's pins: sets their modes, reads the start button and the DIP bank, wri
 
 ## Interface
 
-- `operatorIoInit()` - the LEDs as outputs; the DIP pins, and the start button if wired (`BUTTON_WIRED`,
-  `spec/pins/Wired.h`), as inputs with pull-ups. A Mega pin starts as an input with no pull-up, so an open
-  switch would float.
+- `operatorIoInit()` - the LEDs as outputs; the DIP pins and the start button as inputs with pull-ups. A
+  Mega pin starts as an input with no pull-up, so an open switch would float.
 - `operatorIoDip()` - bit i set while `PIN_DIP[i]` is ON (pulled to GND). An unwired bank reads 0, which is
   explore. `main.cpp` reads it only while the run waits for its start.
-- `operatorIoStartButton()` - the raw button; always false while it is not wired.
+- `operatorIoStartButton()` - the raw button: true while pressed.
 - `operatorIoTick(nowMs, view)` - shows a `PanelView` on the LEDs; a pin is written only when it changes.
 
 ## Pins
@@ -24,5 +23,5 @@ positions. There is no `Serial` output: the LEDs are the readout.
 ## Status
 
 Wired on the PCB and checked on the robot 2026-11-30 (decisions/0029): each DIP position, both LEDs and the
-button respond on their pins, and `BUTTON_WIRED` is true. With the wheels lifted the run waited 20 s untouched
-and started only after a press. The flag and the no-button start are still to be deleted (#64).
+button respond on their pins. With the wheels lifted the run waited 20 s untouched and started only after a
+press.

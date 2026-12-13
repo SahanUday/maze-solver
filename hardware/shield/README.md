@@ -68,7 +68,7 @@ its pins 5 and 6.
 
 | Part | Board label | What it does |
 |---|---|---|
-| SW1 | START | Starts a run (D38). Ignored while `BUTTON_WIRED` is `false` in `spec/pins/Wired.h` |
+| SW1 | START | Starts a run (D38) |
 | SW2 | MODE: 1 RUN 2 FAST 3 CAL 4 RES | The mode, read while the robot waits (D40–D43). Meanings: [panel](../../docs/architecture/modules/panel.md) |
 | SW3 | RESET | Resets the Mega (RESET to GND). The shield covers the Mega's own button |
 | SW4 | MEGA 5V | Connects the Mega's 5 V pins to the battery 5 V. See [Power](#power) |

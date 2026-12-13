@@ -11,9 +11,6 @@
 #include "spec/tuning/Panel.h"
 
 struct PanelStart {
-    constexpr explicit PanelStart(bool wired = false) : buttonWired(wired) {}
-
-    bool buttonWired;
     bool released = false; // the button has been seen up since boot
     uint8_t pressedTicks = 0;
     bool counting = false; // accepted, waiting for the hands to come off
@@ -36,9 +33,7 @@ inline void panelStartTick(PanelStart &ps, uint32_t nowMs, bool buttonDown, Pane
     }
 
     bool accept = false;
-    if (!ps.buttonWired) {
-        accept = panelModeBuilt(mode); // no button: the first tick with a setting that can run
-    } else if (!buttonDown) {
+    if (!buttonDown) {
         ps.released = true;
         ps.pressedTicks = 0;
     } else if (!ps.released) {

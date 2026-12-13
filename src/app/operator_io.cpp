@@ -8,7 +8,6 @@
 
 #include "panel/PanelMode.h"
 #include "spec/pins/PinMap.h"
-#include "spec/pins/Wired.h"
 
 static_assert(sizeof(PIN_DIP) / sizeof(PIN_DIP[0]) == PANEL_DIP_COUNT,
               "PIN_DIP and PANEL_DIP_COUNT differ in size");
@@ -20,9 +19,7 @@ void operatorIoInit()
     for (uint8_t i = 0; i < PANEL_DIP_COUNT; ++i) {
         pinMode(PIN_DIP[i], INPUT_PULLUP);
     }
-    if (BUTTON_WIRED) {
-        pinMode(PIN_BTN_START, INPUT_PULLUP);
-    }
+    pinMode(PIN_BTN_START, INPUT_PULLUP);
 }
 
 uint8_t operatorIoDip()
@@ -38,7 +35,7 @@ uint8_t operatorIoDip()
 
 bool operatorIoStartButton()
 {
-    return BUTTON_WIRED && digitalRead(PIN_BTN_START) == LOW;
+    return digitalRead(PIN_BTN_START) == LOW;
 }
 
 void operatorIoTick(uint32_t nowMs, const PanelView &view)
