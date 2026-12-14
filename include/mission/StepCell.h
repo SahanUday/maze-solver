@@ -46,8 +46,8 @@ struct StepCellParams {
     EdgeParams edge{EDGE_WALL_MAX_MM, EDGE_OPEN_MIN_MM, EDGE_CONFIRM};
     float edgeGateMm = EDGE_GATE_MM;
     float sideForwardMm = US_SIDE_FORWARD_MM; // the side sensors, ahead of the axle
-    // How far off the centre line, for the next arc: both walls, this far into the move, the
-    // heading this square to it, and no more than the last.
+    // The off-centre distance for the next arc: both walls, this far into a move and this
+    // square to it, clamped to sideMaxMm.
     float sideSettleMm = SIDE_OFFSET_SETTLE_MM;
     float sideSquareDeg = SIDE_OFFSET_SQUARE_DEG;
     float sideMaxMm = SIDE_OFFSET_MAX_MM;
@@ -122,8 +122,7 @@ struct StepCell {
     // The corner tile has a wall straight on, so the front sensor may place the entry.
     bool arcWallAhead = true;
     bool afterArc = false; // began where an arc ended: an arc it leads to is the next of a chain
-    // Off the centre line, + right: as the walls last had it in this move, and as the last arc
-    // since the robot stood left it.
+    // Off the centre line, + right: from both walls in this move, else from the last arc.
     bool sideSeen = false;
     float sideMm = 0.0f;
     float sideFromMm = 0.0f; // the odometer where the move began
@@ -363,8 +362,8 @@ inline float stepCellSideMm(const StepCell &sc, const StepCellParams &p)
 }
 
 // After an arc that ended at `endMm` on `refMm`: to the next arc's entry (`toArc`) or the next
-// centre. `aheadMm`: how much farther along than the odometer says the arc put the robot, having
-// been entered off centre; `exitSideMm`: how far off centre it comes out.
+// centre. Entered off centre, the arc left the robot `aheadMm` farther on than the odometer says,
+// and `exitSideMm` off the new centre line.
 inline void stepCellBeginAfterArc(StepCell &sc, const StepCellParams &p, const MotionFeedback &fb,
                                   float endMm, float refMm, float refSpeedMmS, float headingRefDeg,
                                   float radiusMm, bool toArc, float aheadMm = 0.0f,

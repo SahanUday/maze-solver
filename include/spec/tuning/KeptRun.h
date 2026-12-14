@@ -100,9 +100,8 @@ constexpr float KEPT_FAST_ARC_SPEED_MM_S = KEPT_FAST.arcSpeedMmS;
 constexpr float KEPT_FAST_ARC_RADIUS_MM = 130.0f; // 0 = half the tile pitch
 // Share of the arc that eases the turn rate in, and out (0 = plain circle).
 constexpr float KEPT_FAST_ARC_RAMP = 0.4f;
-// Start this late after the tangent point; an arc comes out wider by about as much. [TUNED]
-// 12 mm: three fast runs clean with the entries placed by the walls (below); at 25 mm the wheels
-// touched the walls (2026-12-14).
+// Start this late after the tangent point; the arc comes out wider by as much. [TUNED] 12 mm at
+// the arc speed: at 25 the wheels touched the outer walls.
 constexpr float KEPT_FAST_ARC_LATE_BASE_MM = 2.0f;
 constexpr float KEPT_FAST_ARC_LATE_FROM_MM_S = 425.0f;
 constexpr float KEPT_FAST_ARC_LATE_PER_MM_S = 0.4f;
@@ -114,14 +113,11 @@ constexpr float keptFastArcLateMm(float arcSpeedMmS)
                 : 0.0f);
 }
 constexpr float KEPT_FAST_ARC_ENTRY_LATE_MM = keptFastArcLateMm(KEPT_FAST_ARC_SPEED_MM_S);
-// How far toward the outside an arc comes out, allowed for in the next leg: about the late
-// start, less 2 mm. [MEASURED] 12 on average over one fast run's corners (2026-12-14).
-// Re-measure if the late start changes.
+// How far toward the outside an arc comes out, for the next leg: the late start less 2 mm.
+// [MEASURED] both walls, one fast run; re-measure if the late start changes.
 constexpr float KEPT_FAST_ARC_EXIT_WIDE_MM = 10.0f;
-// An arc's entry is placed by the map's wall ahead (ArcParams::fixGateMm): the odometer alone
-// began corners 50 mm early to 20 mm late, the same ones in every run; with it, 5 early to 10
-// late. [MEASURED] readings on the way in agreed within 10 mm, off walls up to two tiles beyond
-// the corner (2026-12-14).
+// The map's wall ahead places an arc's entry (ArcParams::fixGateMm): by the odometer alone,
+// corners began up to 50 mm early. [MEASURED] readings agree within 10 mm, two tiles out.
 constexpr float KEPT_FAST_ARC_WALL_GATE_MM = 70.0f;
 constexpr float KEPT_FAST_ARC_WALL_AGREE_MM = 15.0f;
 constexpr float KEPT_FAST_ARC_WALL_SQUARE_DEG = 12.0f;

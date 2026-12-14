@@ -89,8 +89,7 @@ struct Straight {
     float vEndMmS = 0.0f; // arrival speed; 0 = stop
     float headingRefDeg = 0.0f;
     bool fresh = true; // the next step is the first of the move
-    // Up to here on the odometer, a heading integral left by an arc is dropped once the heading
-    // crosses over.
+    // Below this on the odometer, an arc's heading integral is dropped once the heading crosses.
     float unwindUntilMm = -1.0e9f;
     ProgressWatch watch;
 };
@@ -261,7 +260,7 @@ struct ArcParams {
     // Share of the arc at each end over which the turn rate eases in and out (below 0.5; 0 = plain
     // circle). The arc is lengthened to end at the same point.
     float rampFrac = 0.0f;
-    // Start this much late: the robot came out of its arcs on the inside of the corner.
+    // Start this much late after the tangent point.
     float entryLateMm = 0.0f;
     // A move from rest with its first arc entry within this keeps to the arc speed (0 = never).
     float restLegCapMm = 0.0f;
@@ -272,10 +271,9 @@ struct ArcParams {
     float chainEntryLateMm = 0.0f;
     // How far toward the outside the robot comes out of an arc; the next one allows for it.
     float exitWideMm = 0.0f;
-    // An entry placed by the map's wall ahead, over the odometer's (0 = odometer only): two front
-    // readings within fixAgreeMm of each other, within fixGateMm of the plan, taken within
-    // fixSquareDeg of the way in, off a wall at most fixTiles beyond the corner tile. A far wall
-    // is heard late: an arc fixIntoMm in or less can still be put off.
+    // The map's wall ahead places an entry (fixGateMm 0 = odometer only): two front readings
+    // within fixAgreeMm of each other and fixGateMm of the plan, fixSquareDeg square, off a wall
+    // up to fixTiles past the corner tile. An arc no more than fixIntoMm in can still be put off.
     float fixGateMm = 0.0f;
     float fixAgreeMm = 0.0f;
     float fixSquareDeg = 0.0f;

@@ -61,15 +61,9 @@ gyro error would grow all run.
 
 ## Arcs
 
-A step toward a corner ends one radius short of the tile centre. Where the map has no wall ahead, only the
-corner tile's own front wall may move that point, within half a tile: a wall beyond it must not drag the arc a
-tile further on.
-
-The fast run places the point by the map's wall straight on, the corner tile's or one up to two tiles beyond,
-as the odometer's error otherwise carries from corner to corner. The map says what the front sensor should read
-there; two new readings that agree put the point. Corners in a chain leave hardly a leg, so the explorer keeps
-the last readings across moves, taken as the arc before ends, and an arc that has barely begun can still be put
-off.
+A step toward a corner ends one radius short of the tile centre. The fast run places that point by the map's
+wall straight ahead, up to two tiles past the corner tile, so the odometer's error does not carry from corner to
+corner:
 
 ```mermaid
 flowchart LR
@@ -79,10 +73,11 @@ flowchart LR
     p -->|no| o["entry by the odometer"]
 ```
 
-An arc entered off the centre line leaves the robot that much short or long on the new leg, which would put the
-next arc off centre in turn. The step after an arc moves its end to match. How far off the robot is comes from
-the side walls when both were heard, else from the measured amount an arc comes out wide, kept until a move
-from a stop.
+- Readings are kept across moves because in a chain of corners they come as the arc before ends.
+- An arc that has barely begun can still be put off.
+- Where the map gives no wall, only the corner tile's own front wall may move the point, within half a tile.
+- The leg after an arc allows for how far off centre the arc was entered and came out: from the side walls, else
+  from how wide an arc usually comes out.
 
 ## Reversing
 

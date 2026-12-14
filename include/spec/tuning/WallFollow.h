@@ -39,8 +39,7 @@ constexpr uint16_t WALL_CENTER_DIST_MM = 126;   // side reading when centred; on
 constexpr uint16_t WALL_PAIR_TOL_MM = 30;
 // A side reading unchanged over this much travel is frozen. Not applied at rest.
 constexpr float SIDE_FROZEN_MM = 60.0f;
-// How far off centre the robot is, as the fast run's next arc takes it: read this far into a
-// move, the heading this square, clamped to the last.
+// The off-centre distance the fast run's next arc allows for (StepCellParams::sideSettleMm).
 constexpr float SIDE_OFFSET_SETTLE_MM = 60.0f;
 constexpr float SIDE_OFFSET_SQUARE_DEG = 8.0f;
 constexpr float SIDE_OFFSET_MAX_MM = 40.0f;

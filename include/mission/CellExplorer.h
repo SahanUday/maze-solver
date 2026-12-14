@@ -425,7 +425,7 @@ inline void placeArcEntry(CellExplorerT<N> &ce, const CellExplorerParams &p,
     }
 }
 
-// ... or the arc's own start, while it has hardly begun.
+// Put off a running arc that has hardly begun, if the wall says so.
 template <uint8_t N>
 inline void placeRunningArc(CellExplorerT<N> &ce, const CellExplorerParams &p,
                             const MotionFeedback &fb)
