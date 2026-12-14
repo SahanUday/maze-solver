@@ -24,7 +24,8 @@ flowchart TB
 - A wall ahead can only bring the stop nearer.
 - The line may lead in off centre, so the heading is steered gently toward the middle using the side walls. Map
   North is the squared heading, not the angle the robot stops at.
-- The fast run, when its route goes straight on, rolls over the marker without stopping.
+- The fast run, when its route goes straight on, rolls into the tile without stopping: on the marker or, if it
+  is missed, on the side walls.
 
 ## Interface
 
