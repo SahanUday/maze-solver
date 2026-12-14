@@ -27,9 +27,7 @@ constexpr float FEEDFORWARD_PWM_PER_DPS = 1.3f;   // duty counts per deg/s of ya
 // Friction duty along the speed reference: without it a move stops short and waits seconds for
 // the integral. [HOST MODEL] Not measured.
 constexpr float FEEDFORWARD_FRICTION_DUTY = 60.0f;
-// The right wheel's extra duty on the floor. After the wheels were re-spaced and re-aligned
-// (2026-12-14), Section A explored at ~194 mm/s took right/left duty 1.066 (median of 253 cruise
-// samples, middle half 1.01-1.12); at 1.2 every leg began with a 2-5 deg pull to the left.
+// // On the floor the right wheel runs ~20% slower at equal duty.
 constexpr float FEEDFORWARD_RIGHT_SCALE = 1.07f;
 
 // 0 = no lift: lifting to the start-from-rest duty made turns chatter.
