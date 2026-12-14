@@ -278,11 +278,11 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
         case Part::BEntry:
             if (before == Part::Line && ms.line.mode == LineFollow::Mode::OnFloor) {
                 // Off the board: on to the tile's centre along the line's last heading (runBEntry).
+                ms.entry.rollThrough =
+                    p.rollIntoB && keptFirstStepAhead(ms.exploreB, p, ms.sectionB.finish);
                 bridgeEntryBegin(ms.entry, p.entry, fb, ms.line.floorFromMm,
                                  bridgeEntrySquare(ms.line.holdHeadingDeg, ms.explore.h0));
                 ms.entering = true;
-                ms.entry.rollThrough =
-                    p.rollIntoB && keptFirstStepAhead(ms.exploreB, p, ms.sectionB.finish);
             } else {
                 // Placed on the entry tile, the bridge's opening behind it.
                 sectionBEnter(ms.sectionB, ms.exploreB, fb, true);
