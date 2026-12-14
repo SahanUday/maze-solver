@@ -61,6 +61,9 @@ struct LineParams {
     float floorBlackMm = 0.0f;
     float floorLongMm = 0.0f;
     float floorGlitchMm = 0.0f;
+    // The line's first stretch (lineFollowStartZone): it is neither over nor searched for there,
+    // and out of view the robot holds the heading it left by. 0 = none.
+    float startZoneMm = 0.0f;
 };
 
 enum class LineStatus : uint8_t {
@@ -94,6 +97,9 @@ struct LineFollow {
     float floorRunMm = 0.0f;
     float floorFromMm = 0.0f;
     bool offBoard = false;
+    bool startZone = false; // the line's start: where it began, and the heading left by
+    float startMm = 0.0f;
+    float startHeadingDeg = 0.0f;
     bool fresh = true;
 };
 
@@ -110,6 +116,15 @@ inline void lineFollowBegin(LineFollow &lf, const MotionFeedback &fb, bool alrea
     lf.holdHeadingDeg = fb.headingDeg;
     lf.lastDistMm = fb.distMm;
     lf.sawLine = alreadyOnLine;
+}
+
+// This follow is the line's start, left along `headingDeg` (LineParams::startZoneMm). A later
+// lineFollowBegin has none.
+inline void lineFollowStartZone(LineFollow &lf, const MotionFeedback &fb, float headingDeg)
+{
+    lf.startZone = true;
+    lf.startMm = fb.distMm;
+    lf.startHeadingDeg = headingDeg;
 }
 
 namespace line_follow_detail
@@ -164,7 +179,11 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
     lf.lastDistMm = fb.distMm;
 
     if (lf.mode == LineFollow::Mode::Follow || lf.mode == LineFollow::Mode::Search) {
-        const bool floorEnd = p.floorBlackMm > 0.0f;
+        const bool atStart = lf.startZone && fb.distMm - lf.startMm < p.startZoneMm;
+        const bool floorEnd = p.floorBlackMm > 0.0f && !atStart;
+        if (atStart && !lv.onLine) {
+            lf.holdHeadingDeg = lf.startHeadingDeg;
+        }
         if (floorEnd) {
             line_follow_detail::floorRun(lf, p, floor, fb.distMm);
         }
@@ -184,7 +203,7 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
             if (floorEnd && p.floorLongMm > 0.0f && lf.floorRunMm >= p.floorLongMm) {
                 lf.mode = LineFollow::Mode::OnFloor;
             }
-        } else if (lv.allWhite && !onRamp) {
+        } else if (lv.allWhite && !onRamp && !atStart) {
             lf.mode = LineFollow::Mode::Search;
             lf.lostRunMm += travelled > 0.0f ? travelled : 0.0f;
             lf.lostMs = static_cast<uint16_t>(lf.lostMs + dtMs);

@@ -128,7 +128,7 @@ inline uint16_t medianOf(uint16_t *v, uint8_t n)
 inline bool markerWatch(MarkerExit &me, const Perception &pc, const PatternParams &pp)
 {
     float centre = 0.0f;
-    if (floorPatternStep(me.floor, pc.floor, arrayPosMm(pc.motion), pp, centre) ==
+    if (floorPatternStep(me.floor, airAsBlack(pc.floor), arrayPosMm(pc.motion), pp, centre) ==
         PatternEvent::Marker) {
         me.markerCentreMm = centre;
         me.atMarker = true;

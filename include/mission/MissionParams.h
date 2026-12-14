@@ -127,6 +127,7 @@ inline MissionParams missionParams()
     l.floorBlackMm = LINE_FLOOR_BLACK_MM;
     l.floorLongMm = LINE_FLOOR_LONG_MM;
     l.floorGlitchMm = FLOOR_GLITCH_MM;
+    l.startZoneMm = LINE_START_ZONE_MM;
 
     BridgeEntryParams &e = p.entry;
     e.speedMmS = ENTRY_SPEED_MM_S;
@@ -168,7 +169,6 @@ inline void keptParamsSet(MissionParams &p, bool fast)
     p.step.arc.chainMax = KEPT_FAST_ARC_CHAIN_MAX;
     p.step.arc.rampFrac = KEPT_FAST_ARC_RAMP;
     p.step.arc.entryLateMm = KEPT_FAST_ARC_ENTRY_LATE_MM;
-    p.step.arc.leadMs = KEPT_FAST_ARC_LEAD_MS;
     p.step.arc.restLegCapMm = KEPT_FAST_ARC_REST_LEG_CAP_MM;
     p.step.arc.restLegSpeedMmS = KEPT_FAST_ARC_REST_LEG_SPEED_MM_S;
     p.step.arc.chainSpeedMmS = KEPT_FAST_ARC_CHAIN_SPEED_MM_S;
@@ -213,6 +213,7 @@ inline void keptParamsSet(MissionParams &p, bool fast)
         p.lineUse.steerMaxDeg = KEPT_FAST_LINE_STEER_MAX_DEG;
         p.lineUse.tightDeg = KEPT_FAST_LINE_CORNER_DEG;
         p.lineUse.planDeg = KEPT_FAST_LINE_PLAN_DEG;
+        p.lineUse.planMaxDeg = KEPT_FAST_LINE_PLAN_MAX_DEG;
         p.lineUse.planRadiusMm = KEPT_FAST_LINE_PLAN_RADIUS_MM;
         p.lineUse.planSpeedMmS = KEPT_FAST_LINE_PLAN_SPEED_MM_S;
         p.lineUse.planBeforeMm = KEPT_FAST_LINE_PLAN_BEFORE_MM;

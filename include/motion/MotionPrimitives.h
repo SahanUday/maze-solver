@@ -277,9 +277,6 @@ struct ArcParams {
     // How much later than the circle's tangent point the arc begins: the robot came out of its
     // arcs on the inside of the corner (2026-12-09), and a later start moves the exit outwards.
     float entryLateMm = 0.0f;
-    // How far ahead in time the heading and turn-rate references are taken: the robot's turn lags
-    // what it is asked for, so asked a little early it turns on the path (0 = no look-ahead).
-    float leadMs = 0.0f;
     // A move from rest whose first arc's entry is no farther than this keeps to the arc's speed
     // (0 = never).
     float restLegCapMm = 0.0f;
@@ -302,7 +299,6 @@ struct Arc {
     float startHeadingDeg = 0.0f; // the heading it begins on (the grid's, not the measured one)
     float sweepDeg = 0.0f;        // signed, CCW positive: +90 a left, -90 a right
     float rampFrac = 0.0f;        // ArcParams::rampFrac
-    float leadMs = 0.0f;          // ArcParams::leadMs
     ProgressWatch watch;
 };
 
@@ -369,10 +365,8 @@ inline float lengthScale(float sweepRad, float q)
 
 // `entryMm`: where on the odometer the arc begins. `refMm`, `refSpeedMmS`: the running reference.
 inline void arcBegin(Arc &a, float entryMm, float refMm, float refSpeedMmS, float speedMmS,
-                     float radiusMm, float startHeadingDeg, float sweepDeg, float rampFrac = 0.0f,
-                     float leadMs = 0.0f)
+                     float radiusMm, float startHeadingDeg, float sweepDeg, float rampFrac = 0.0f)
 {
-    a.leadMs = leadMs > 0.0f ? leadMs : 0.0f;
     a.radiusMm = radiusMm > 1.0f ? radiusMm : 1.0f;
     a.sweepDeg = sweepDeg;
     a.rampFrac = rampFrac > 0.0f ? (rampFrac < 0.49f ? rampFrac : 0.49f) : 0.0f;
@@ -401,11 +395,6 @@ inline MoveStatus arcStep(Arc &a, const PlanParams &plan, const MotionFeedback &
     const bool over = fb.distMm >= a.targetMm;
     float done = length > 0.0f ? (fb.distMm - a.startMm) / length : 1.0f;
     done = done > 1.0f ? 1.0f : (done < 0.0f ? 0.0f : done);
-    // Inside the arc, the references are taken `leadMs` ahead at the reference speed.
-    if (done > 0.0f && length > 0.0f) {
-        done += a.refSpeedMmS * a.leadMs / 1000.0f / length;
-        done = done > 1.0f ? 1.0f : done;
-    }
     const float sweepSign = a.sweepDeg >= 0.0f ? 1.0f : -1.0f;
 
     out.distRefMm = a.refMm;

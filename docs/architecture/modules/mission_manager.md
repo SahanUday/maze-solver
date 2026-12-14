@@ -27,6 +27,8 @@ The manager owns the one motion controller they feed ([motion_control](motion_co
 - `MissionParams::kept` (`KeptMode`), `keptParamsSet(p, fast)` - a run on the maps kept from trial 1: the
   safe run or the fast run. With it `AExit` begins the explorer on the start tile and `BExplore` drives to the
   kept finish tile ([kept_run](kept_run.md), [0038](../decisions/0038-the-safe-run-verifies-and-the-fast-run-trusts.md)).
+  The fast run also rolls off the marker's tile (`rollOffMarker`) and into Section B (`rollIntoB`) without
+  stopping where its way goes straight on.
 - `MissionParams`, `missionParams()` - the part range, the explorer's and the marker exit's
   parameters, the controller gains and the line follower's, every one at its `spec/` value. The caller
   may set `parts`, `wallsOnly`, `proveKeepsOutOfStart` (Section A's proof keeps out of the start tile;
@@ -79,7 +81,9 @@ No run ends on time: the manager is given no clock, and the officials time the t
   checked edges, as the proof drives), turn to the recorded way out (nothing if the robot already faces
   it), drive on over the strip and the gap. The first line view past the gap hands over. It refuses to
   start without a known way out (`BadConfig`).
-- **Line:** `lineFollowStep`, fed the floor class; marker B is watched for meanwhile
+- **Line:** `lineFollowStep`, fed the floor class; the run records the line, or the fast run drives it from the
+  record kept earlier, a right-angle corner as one planned arc ([line_profile](line_profile.md)). Marker B is
+  watched for meanwhile
   (`bridgeEntryWatch`). A lost line is searched for and then `LineLost` cuts
   the motors. Where the board ends onto Section B's floor (`OnFloor`) it hands over to `BEntry` without
   stopping; both side walls off the line do the same

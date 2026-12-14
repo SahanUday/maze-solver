@@ -34,6 +34,9 @@ KD 0.15 reached zero in 90-140 mm and held +-5 mm). On the competition arena tho
 `slowdownFromMm`. While the error is under `cornerErrMm`, steering may not slow a wheel below half the drive
 (`forwardOnly`); a heading integral pointing against the error is dropped (`unwindTurn`).
 
+- **Start zone** (`LINE_START_ZONE_MM`, 500 mm from the hand-over): the gap before the board and then plain
+  white look like the board's end onto Section B. So there the line is never over and never searched for;
+  out of view, the robot drives on along the heading it left Section A by. The line must be straight that far.
 - **All black** under the array is never "lost": a lifted array at the ramp's crest, or bare floor.
   It carries on along the last heading, until the end onto the floor below takes it.
 - **All white** is a lost line: it turns on the spot toward the side the line was last seen on

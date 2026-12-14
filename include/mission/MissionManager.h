@@ -240,15 +240,13 @@ inline void beginExit(MissionManager &ms, const MissionParams &p, const MotionFe
 }
 
 // The kept route from Section B's entry tile to `finish` begins straight on, the way the robot
-// drives in (map North): it can roll on into it. Plans on the map's scratch; the drive plans again.
+// drives in (map North): it can roll on into it. The drive plans the route again.
 inline bool keptFirstStepAhead(CellExplorerB &ce, const MissionParams &p, uint16_t finish)
 {
-    maze::TimedRoute route;
     maze::Dir step = maze::Dir::South;
     const auto goal = static_cast<SectionBMap::Index>(finish);
     return ce.map.pos == SectionBMap::kStart && ce.map.heading == maze::Dir::North &&
-           maze::explorerPlanRoute(ce.map, goal, maze::kRouteCost, p.keepOutOfStart, route) &&
-           maze::explorerRouteNext(ce.map, route, step) && step == maze::Dir::North;
+           cell_explorer_detail::quickestStep(ce, p, goal, true, step) && step == maze::Dir::North;
 }
 
 // Begin `next` from where the robot stands.
@@ -277,6 +275,9 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
             break;
         case Part::Line:
             lineFollowBegin(ms.line, fb, true);
+            lineFollowStartZone(ms.line, fb,
+                                before == Part::AExit ? ms.marker.approach.headingRefDeg
+                                                      : fb.headingDeg);
             ms.lineArcOn = false;
             ms.lineCornerDoneMm = -1.0e9f;
             if (lineProfileUsable(ms.lineRec.profile, p.lineUse)) {
@@ -519,12 +520,16 @@ inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perc
                           MotionTarget &target)
 {
     LineParams lp = p.line;
-    const bool kept = lineProfileUsable(ms.lineRec.profile, p.lineUse);
     const float along = pc.motion.distMm - ms.lineRec.startMm;
+    // Only an earlier run's record, never this one's own, and only as far as it reaches: a longer
+    // line is driven past its end as one never recorded.
+    const bool kept = !ms.lineRec.on && lineProfileUsable(ms.lineRec.profile, p.lineUse) &&
+                      along < lineProfileLengthMm(ms.lineRec.profile);
     LineCorner corner;
-    const bool planned =
-        kept && lineProfileCornerAhead(ms.lineRec.profile, p.lineUse, along, corner) &&
-        corner.atMm > ms.lineCornerDoneMm && lineProfileInPlanned(corner, p.lineUse, along);
+    const bool inCorner = kept &&
+                          lineProfileCornerAhead(ms.lineRec.profile, p.lineUse, along, corner) &&
+                          lineProfileInPlanned(corner, p.lineUse, along);
+    const bool planned = inCorner && corner.atMm > ms.lineCornerDoneMm;
     if (ms.lineArcOn) {
         if (arcStep(ms.lineArc, p.step.plan, pc.motion, p.dtMs, target) == MoveStatus::Running) {
             return PartStatus::Running;
@@ -562,7 +567,9 @@ inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perc
     }
     const LineStatus ls =
         lineFollowStep(ms.line, lp, pc.motion, pc.line, pc.floor, pc.inclineCounts, p.dtMs, target);
-    if (kept && !planned && ls == LineStatus::Following && pc.line.onLine) {
+    // Not in a planned corner's window, taken or not: after its arc the record may still show it
+    // ahead, and the robot would turn it again.
+    if (kept && !inCorner && ls == LineStatus::Following && pc.line.onLine) {
         // Into the bend ahead before the array sees it; the line's own steering corrects the rest.
         target.headingRefDeg = headingWrapDeg(
             target.headingRefDeg + lineProfileSteerAhead(ms.lineRec.profile, p.lineUse, along));

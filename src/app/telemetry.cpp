@@ -109,11 +109,11 @@ void logStatus(const RunLoop &run, const RobotState &state, const DriveCommand &
     Serial.print(',');
     Serial.print(static_cast<int>(p.motion.headingDeg));
     Serial.print(',');
-    Serial.print((state.usValid & 1u) != 0 ? state.distFrontMm : 0);
+    Serial.print((state.usValid & RobotState::kUsFront) != 0 ? state.distFrontMm : 0);
     Serial.print(',');
-    Serial.print((state.usValid & 2u) != 0 ? state.distLeftMm : 0);
+    Serial.print((state.usValid & RobotState::kUsLeft) != 0 ? state.distLeftMm : 0);
     Serial.print(',');
-    Serial.print((state.usValid & 4u) != 0 ? state.distRightMm : 0);
+    Serial.print((state.usValid & RobotState::kUsRight) != 0 ? state.distRightMm : 0);
     Serial.print(',');
     Serial.print(static_cast<uint8_t>(p.floor));
     Serial.print(',');
@@ -211,6 +211,9 @@ void telemetryTick(const RunLoop &run, const RobotState &state, const DriveComma
 
 void telemetryTrace(RunTrace &rt, const RunLoop &run, const RobotState &state)
 {
+    static_assert(static_cast<uint8_t>(MissionPhase::BackOut) < 16 &&
+                      static_cast<uint8_t>(MissionFault::NoMarker) < 16,
+                  "the trace keeps four bits of each");
     static bool finished = false;
     static bool firstDue = false;
     static uint32_t startMs = 0;
@@ -250,15 +253,13 @@ void telemetryTrace(RunTrace &rt, const RunLoop &run, const RobotState &state)
             sinceStart < 0 ? 0 : (sinceStart > 65535 ? 65535 : static_cast<uint16_t>(sinceStart));
         s.speedMmS = static_cast<int16_t>(p.motion.speedMmS);
         s.headingDeg = static_cast<int16_t>(p.motion.headingDeg);
-        s.usFrontMm = (state.usValid & 1u) != 0 ? state.distFrontMm : 0;
-        s.usLeftMm = (state.usValid & 2u) != 0 ? state.distLeftMm : 0;
-        s.usRightMm = (state.usValid & 4u) != 0 ? state.distRightMm : 0;
+        s.usFrontMm = (state.usValid & RobotState::kUsFront) != 0 ? state.distFrontMm : 0;
+        s.usLeftMm = (state.usValid & RobotState::kUsLeft) != 0 ? state.distLeftMm : 0;
+        s.usRightMm = (state.usValid & RobotState::kUsRight) != 0 ? state.distRightMm : 0;
         if (runTracePut(rt, s)) {
             lastMs = state.timestampMs;
             lastDistMm = distMm;
             finished = ended; // the sample at the end is the last
-        } else if (rt.full) {
-            finished = true;
         }
     }
     runTraceDrain(rt);
@@ -268,7 +269,8 @@ void telemetryTraceDump(const EepromPort &port)
 {
     uint8_t id = 0;
     uint16_t n = 0;
-    if (!runTraceRead(port, id, n)) {
+    uint16_t first = 0;
+    if (!runTraceRead(port, id, n, first)) {
         Serial.println(F("trace: none"));
         return;
     }
@@ -278,7 +280,7 @@ void telemetryTraceDump(const EepromPort &port)
     Serial.println(n);
     Serial.println(F("# trace t_ms,dist_mm,phase,fault,moves,speed,heading,usF,usL,usR"));
     for (uint16_t i = 0; i < n; ++i) {
-        const TraceSample s = runTraceGet(port, i);
+        const TraceSample s = runTraceGet(port, first, i);
         Serial.print(F("trace,"));
         Serial.print(s.tMs);
         Serial.print(',');

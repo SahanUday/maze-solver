@@ -40,6 +40,15 @@ static void test_the_record_is_the_heading_every_step_from_the_start()
     TEST_ASSERT_INT_WITHIN(1, 15, p.heading[11]);                 // 660 mm: 30 degrees
     TEST_ASSERT_EQUAL(45, p.heading[20]);                         // past it: 90 degrees
     TEST_ASSERT_EQUAL(LINE_PROFILE_MAX, recorded(9000.0f).count); // a longer line: as far as fits
+
+    // Round past 180 degrees from the start, it goes on counting: not back from -180.
+    LineProfileRec r;
+    lineProfileRecBegin(r, 0.0f, 0.0f);
+    const float turned[] = {0.0f, 90.0f, 170.0f, -150.0f};
+    for (uint8_t i = 0; i < 4; ++i) {
+        lineProfileRecPut(r, static_cast<float>(i) * LINE_PROFILE_STEP_MM, turned[i]);
+    }
+    TEST_ASSERT_EQUAL(105, r.profile.heading[3]); // 210 degrees
 }
 
 static void test_the_speed_falls_for_a_bend_by_its_sharpness_and_rises_after()
@@ -132,6 +141,10 @@ static void test_a_sharp_corner_is_found_halfway_round_and_slowed_for_before_it(
     TEST_ASSERT_FLOAT_WITHIN(0.5f, 642.0f, c.atMm); // -42 of -84, 0.7 of the way from 600 to 660
     TEST_ASSERT_FLOAT_WITHIN(0.01f, -84.0f, c.turnDeg);
     TEST_ASSERT_FALSE(lineProfileCornerAhead(p, u, 760.0f, c)); // past its window
+    u.planMaxDeg = 80.0f; // sharper than the arc is shaped for: the follower's
+    TEST_ASSERT_FALSE(lineProfileCornerAhead(p, u, 0.0f, c));
+    u.planMaxDeg = 110.0f;
+    TEST_ASSERT_TRUE(lineProfileCornerAhead(p, u, 0.0f, c));
     // Down to the arc's speed 100 mm before it, held there through it, not to the steps' own.
     TEST_ASSERT_FLOAT_WITHIN(1.0f, 700.0f, lineProfileSpeedCap(p, u, 342.0f, 700.0f));
     TEST_ASSERT_FLOAT_WITHIN(1.0f, 538.5f, lineProfileSpeedCap(p, u, 442.0f, 700.0f));

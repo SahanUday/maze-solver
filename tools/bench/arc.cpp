@@ -1,6 +1,6 @@
 // ============================================================================
 //  tools/bench/arc.cpp  --  `a`: a corner as the fast run takes it (the mission's arcBegin/arcStep,
-//  with no wall steering), and its two settings (`rq`, `la`).
+//  with no wall steering), and its setting (`rq`).
 // ============================================================================
 
 #include <stdlib.h>
@@ -72,9 +72,9 @@ void arcLog(const MotionTarget &t)
     printCsvF(g_per.motion.speedMmS, 0);
     printCsv(g_dutyL);
     printCsv(g_dutyR);
-    printCsv(usValid(2) ? g_state.distLeftMm : 0);
-    printCsv(usValid(4) ? g_state.distRightMm : 0);
-    printCsv(usValid(1) ? g_state.distFrontMm : 0);
+    printCsv(usValid(RobotState::kUsLeft) ? g_state.distLeftMm : 0);
+    printCsv(usValid(RobotState::kUsRight) ? g_state.distRightMm : 0);
+    printCsv(usValid(RobotState::kUsFront) ? g_state.distFrontMm : 0);
     Serial.println();
 }
 
@@ -105,8 +105,9 @@ void arcEnd(const __FlashStringHelper *why)
     printCsv(g_arcInnerMin);
     printCsv(g_arcOuterMax);
     printCsvF(g_per.motion.distMm - g_moveDist0, 0);
-    printCsv(usValid(2) ? g_state.distLeftMm : 0); // the side walls where it stopped
-    printCsv(usValid(4) ? g_state.distRightMm : 0);
+    printCsv(usValid(RobotState::kUsLeft) ? g_state.distLeftMm
+                                          : 0); // the side walls where it stopped
+    printCsv(usValid(RobotState::kUsRight) ? g_state.distRightMm : 0);
     Serial.print(',');
     Serial.println(why);
 }
@@ -194,7 +195,7 @@ void arcTick()
         const float toEntry = g_straight.targetMm - g_per.motion.distMm;
         if (g_arcByWall) {
             atEntry =
-                (toEntry <= ARC_WALL_WINDOW_MM && usValid(1) &&
+                (toEntry <= ARC_WALL_WINDOW_MM && usValid(RobotState::kUsFront) &&
                  static_cast<float>(g_state.distFrontMm) <= ARC_FRONT_AT_CENTRE_MM + g_arcRadius) ||
                 toEntry <= -ARC_WALL_LATE_MM;
         } else if (g_arcAtMeasured) {
@@ -219,12 +220,13 @@ void arcTick()
     if (st == MoveStatus::Done) {
         if (g_arcLeg == ArcLeg::In) {
             g_arcLateMm = g_per.motion.distMm - g_straight.targetMm;
-            g_arcEntryFront = usValid(1) ? static_cast<int16_t>(g_state.distFrontMm) : 0;
+            g_arcEntryFront =
+                usValid(RobotState::kUsFront) ? static_cast<int16_t>(g_state.distFrontMm) : 0;
             // Begun early or late by m or w: the arc starts here, not at the odometer's entry.
             const float entry =
                 (g_arcAtMeasured || g_arcByWall) ? g_per.motion.distMm : g_straight.targetMm;
             arcBegin(g_arc, entry, g_straight.refMm, g_straight.refSpeedMmS, g_arcSpeed,
-                     g_arcRadius, g_moveHeading0, g_arcSweep, g_arcRamp, g_fast.step.arc.leadMs);
+                     g_arcRadius, g_moveHeading0, g_arcSweep, g_arcRamp);
             g_arcFirst = true;
             g_arcLeg = ArcLeg::Arc;
             g_arcLegStartMs = g_state.timestampMs;
@@ -249,7 +251,7 @@ void arcTick()
         arcEnd(F("STALLED: pushing, not moving"));
     } else if (ms >= MOVE_MAX_MS) {
         arcEnd(F("TIME CAP"));
-    } else if (usValid(1) &&
+    } else if (usValid(RobotState::kUsFront) &&
                g_state.distFrontMm <=
                    (g_arcLeg == ArcLeg::Arc ? ARC_FRONT_CUT_IN_ARC_MM : FRONT_CUT_MM) &&
                g_per.motion.speedMmS > FRONT_CUT_MIN_MM_S) {
@@ -289,16 +291,6 @@ void cmdRamp(const char *a1)
     }
     Serial.print(F("ramp,"));
     Serial.println(g_fast.step.arc.rampFrac, 2);
-}
-
-// la [ms]: how far ahead the arcs' references are taken (KEPT_FAST_ARC_LEAD_MS).
-void cmdLead(const char *a1)
-{
-    if (a1 != nullptr) {
-        g_fast.step.arc.leadMs = static_cast<float>(atof(a1));
-    }
-    Serial.print(F("lead_ms,"));
-    Serial.println(g_fast.step.arc.leadMs, 0);
 }
 
 } // namespace bench

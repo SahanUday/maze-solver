@@ -14,6 +14,7 @@
 //    TRACE_ADDR   header: magic, format, run id        4 bytes
 //                 samples, one after the other         TRACE_RECORD_BYTES each
 //
+//  A full region goes round again: the end of a run, where it went wrong, is always kept.
 //  Each sample carries the run id, so the samples a longer earlier run left behind are not read as
 //  this run's. The region lies past the maps' layout (store/MapStore.h) and touches nothing of it.
 // ============================================================================
@@ -28,11 +29,12 @@
 
 constexpr uint16_t TRACE_ADDR = 1024;
 constexpr uint16_t TRACE_MAGIC = 0x5452;   // "RT"
-constexpr uint8_t TRACE_FORMAT = 2;        // 2: speed in 8 mm/s (4 capped it at 508)
+constexpr uint8_t TRACE_FORMAT = 3;        // 3: four bits of phase, and the region goes round
 constexpr uint16_t TRACE_HEADER_BYTES = 4; // magic (2), format, run id
 constexpr uint16_t TRACE_RECORD_BYTES = 13;
 constexpr uint16_t TRACE_FIRST_ADDR = TRACE_ADDR + TRACE_HEADER_BYTES;
 constexpr uint16_t TRACE_RECORDS_MAX = (EEPROM_BYTES - TRACE_FIRST_ADDR) / TRACE_RECORD_BYTES;
+constexpr uint16_t TRACE_END_ADDR = TRACE_FIRST_ADDR + TRACE_RECORDS_MAX * TRACE_RECORD_BYTES;
 // A sample every 90 mm: at 650 mm/s, the fast run's top level, 94 bytes a second of the 100 a
 // byte-a-tick writer can start. Standing still: a sample every 300 ms.
 constexpr uint16_t TRACE_EVERY_MM = 90;
@@ -69,7 +71,7 @@ inline void pack(const TraceSample &s, uint8_t runId, uint8_t out[TRACE_RECORD_B
     t10 = t10 > 0xFFFEu ? 0xFFFEu : t10; // 0xFFFF is never a time: an unwritten cell reads FF
     out[0] = static_cast<uint8_t>(t10 & 0xFFu);
     out[1] = static_cast<uint8_t>(t10 >> 8);
-    out[2] = static_cast<uint8_t>((s.phase & 7u) | ((s.fault & 31u) << 3));
+    out[2] = static_cast<uint8_t>((s.phase & 15u) | ((s.fault & 15u) << 4));
     out[3] = s.moves;
     out[4] = runId;
     int32_t sp = s.speedMmS / 8;
@@ -99,7 +101,6 @@ struct RunTrace {
     bool began = false;
     uint16_t records = 0; // samples queued
     uint16_t dropped = 0; // samples that found no room
-    bool full = false;    // the region is full: no more samples
 };
 
 inline void runTraceInit(RunTrace &rt, const EepromPort &port)
@@ -111,6 +112,18 @@ inline void runTraceInit(RunTrace &rt, const EepromPort &port)
 namespace run_trace_detail
 {
 
+// The address after `a`: from the region's end back to the first sample.
+inline uint16_t after(uint16_t a)
+{
+    return a + 1u == TRACE_END_ADDR ? TRACE_FIRST_ADDR : static_cast<uint16_t>(a + 1u);
+}
+
+inline uint16_t timeAt(const EepromPort &p, uint16_t slot)
+{
+    const uint16_t a = static_cast<uint16_t>(TRACE_FIRST_ADDR + slot * TRACE_RECORD_BYTES);
+    return static_cast<uint16_t>(p.read(p.ctx, a) | (p.read(p.ctx, a + 1) << 8));
+}
+
 inline bool put(RunTrace &rt, uint8_t b)
 {
     if (rt.count >= RunTrace::kQueue) {
@@ -118,7 +131,7 @@ inline bool put(RunTrace &rt, uint8_t b)
     }
     rt.fifo[static_cast<uint8_t>((rt.head + rt.count) % RunTrace::kQueue)] = b;
     ++rt.count;
-    ++rt.nextAddr;
+    rt.nextAddr = after(rt.nextAddr);
     return true;
 }
 
@@ -156,14 +169,10 @@ inline void runTraceBegin(RunTrace &rt)
     run_trace_detail::put(rt, rt.runId);
 }
 
-// Queue a sample. False if it was dropped (no room in the queue, or the region is full).
+// Queue a sample. False if it was dropped (no room in the queue).
 inline bool runTracePut(RunTrace &rt, const TraceSample &s)
 {
-    if (!rt.began || rt.full) {
-        return false;
-    }
-    if (rt.records >= TRACE_RECORDS_MAX) {
-        rt.full = true;
+    if (!rt.began) {
         return false;
     }
     if (static_cast<uint16_t>(RunTrace::kQueue - rt.count) < TRACE_RECORD_BYTES) {
@@ -191,7 +200,7 @@ inline void runTraceDrain(RunTrace &rt)
         const uint16_t addr = rt.writeAddr;
         rt.head = static_cast<uint8_t>((rt.head + 1) % RunTrace::kQueue);
         --rt.count;
-        ++rt.writeAddr;
+        rt.writeAddr = run_trace_detail::after(addr);
         if (rt.port.read(rt.port.ctx, addr) != b) {
             rt.port.write(rt.port.ctx, addr, b);
             return; // one write a tick: it finishes in the background
@@ -199,46 +208,52 @@ inline void runTraceDrain(RunTrace &rt)
     }
 }
 
-// Bytes still waiting to be written.
-inline uint8_t runTracePending(const RunTrace &rt)
-{
-    return rt.count;
-}
-
 // ---- Reading it back ---------------------------------------------------------------------------
 
-// The run id and the samples of the last run that began, in order. `n` samples, read with
-// runTraceGet().
-inline bool runTraceRead(const EepromPort &p, uint8_t &runId, uint16_t &n)
+// The run id and the samples of the last run that began: `n` of them, the oldest in slot `first`,
+// read with runTraceGet().
+inline bool runTraceRead(const EepromPort &p, uint8_t &runId, uint16_t &n, uint16_t &first)
 {
     if (!eepromPlugged(p) || !run_trace_detail::readHeader(p, runId)) {
         return false;
     }
     n = 0;
+    first = 0;
     uint16_t lastT = 0;
     while (n < TRACE_RECORDS_MAX) {
         const uint16_t a = static_cast<uint16_t>(TRACE_FIRST_ADDR + n * TRACE_RECORD_BYTES);
-        const uint16_t t10 = static_cast<uint16_t>(p.read(p.ctx, a) | (p.read(p.ctx, a + 1) << 8));
-        if (p.read(p.ctx, a + 4) != runId || t10 == 0xFFFFu || t10 < lastT) {
+        const uint16_t t10 = run_trace_detail::timeAt(p, n);
+        if (p.read(p.ctx, a + 4) != runId || t10 == 0xFFFFu) {
             break;
+        }
+        if (t10 < lastT) {
+            first = n; // gone round: from here on are the older ones
         }
         lastT = t10;
         ++n;
     }
+    // Not full, it has not gone round: a time that steps back is a sample left from an earlier
+    // format's run of the same id, and the run ends before it.
+    if (n < TRACE_RECORDS_MAX && first != 0) {
+        n = first;
+        first = 0;
+    }
     return true;
 }
 
-inline TraceSample runTraceGet(const EepromPort &p, uint16_t i)
+// The `i`th sample from the oldest.
+inline TraceSample runTraceGet(const EepromPort &p, uint16_t first, uint16_t i)
 {
-    const uint16_t a = static_cast<uint16_t>(TRACE_FIRST_ADDR + i * TRACE_RECORD_BYTES);
+    const uint16_t slot = static_cast<uint16_t>((first + i) % TRACE_RECORDS_MAX);
+    const uint16_t a = static_cast<uint16_t>(TRACE_FIRST_ADDR + slot * TRACE_RECORD_BYTES);
     uint8_t r[TRACE_RECORD_BYTES];
     for (uint8_t k = 0; k < TRACE_RECORD_BYTES; ++k) {
         r[k] = p.read(p.ctx, static_cast<uint16_t>(a + k));
     }
     TraceSample s;
     s.tMs = static_cast<uint32_t>(r[0] | (r[1] << 8)) * 10u;
-    s.phase = r[2] & 7u;
-    s.fault = static_cast<uint8_t>(r[2] >> 3);
+    s.phase = r[2] & 15u;
+    s.fault = static_cast<uint8_t>(r[2] >> 4);
     s.moves = r[3];
     s.distMm = static_cast<uint16_t>(r[5] | (r[6] << 8));
     s.speedMmS = static_cast<int16_t>(static_cast<int8_t>(r[7]) * 8);

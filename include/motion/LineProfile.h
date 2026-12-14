@@ -15,6 +15,7 @@
 #include <math.h>
 #include <stdint.h>
 
+#include "core/MathUtil.h"
 #include "motion/Heading.h"
 
 constexpr uint16_t LINE_PROFILE_STEP_MM = 60;
@@ -32,6 +33,7 @@ struct LineProfileRec {
     bool on = false;
     float startMm = 0.0f;
     float startHeadingDeg = 0.0f;
+    uint8_t keptCount = 0; // samples in the record this one is made over; 0 = none
     LineProfile profile;
 };
 
@@ -55,6 +57,7 @@ struct LineProfileUse {
     // `planTriggerErrMm`, or is gone. The robot is down to the arc's speed `planBeforeMm` before
     // the corner, and waits for the array from there to `planAfterMm` past it. 0 = off.
     float planDeg = 0.0f;
+    float planMaxDeg = 0.0f; // ... and no more than this in all (0 = no limit)
     float planRadiusMm = 0.0f;
     float planSpeedMmS = 0.0f;
     float planBeforeMm = 0.0f;
@@ -77,6 +80,7 @@ inline void lineProfileRecBegin(LineProfileRec &r, float distMm, float headingDe
     r.on = true;
     r.startMm = distMm;
     r.startHeadingDeg = headingDeg;
+    r.keptCount = r.profile.count;
     r.profile.count = 0;
 }
 
@@ -89,18 +93,37 @@ inline void lineProfileRecPut(LineProfileRec &r, float distMm, float headingDeg)
     LineProfile &p = r.profile;
     while (p.count < LINE_PROFILE_MAX &&
            distMm - r.startMm >= static_cast<float>(p.count) * LINE_PROFILE_STEP_MM) {
-        const float rel =
-            headingWrapDeg(headingDeg - r.startHeadingDeg) / LINE_PROFILE_DEG_PER_UNIT;
-        const float clamped = rel > 127.0f ? 127.0f : (rel < -127.0f ? -127.0f : rel);
-        p.heading[p.count] = static_cast<int8_t>(lroundf(clamped));
+        // On from the sample before, not wrapped: past 180 degrees from the start, a wrapped
+        // heading would read as a turn the other way round.
+        const float before =
+            p.count == 0 ? 0.0f
+                         : static_cast<float>(p.heading[p.count - 1]) * LINE_PROFILE_DEG_PER_UNIT;
+        const float rel = (before + headingWrapDeg(headingDeg - r.startHeadingDeg - before)) /
+                          LINE_PROFILE_DEG_PER_UNIT;
+        p.heading[p.count] = static_cast<int8_t>(lroundf(clampSymmetric(rel, 127.0f)));
         ++p.count;
     }
+}
+
+constexpr uint8_t LINE_PROFILE_SLACK = 2; // samples two runs of one line may differ by
+
+// Whether a record may take the place of the one it was made over: not one much longer, the run
+// having wandered or lost the line. Losing it to search in place adds no length.
+inline bool lineProfileReplaces(const LineProfileRec &r)
+{
+    return r.keptCount == 0 || r.profile.count <= r.keptCount + LINE_PROFILE_SLACK;
 }
 
 // A record to slow for bends by.
 inline bool lineProfileUsable(const LineProfile &p, const LineProfileUse &u)
 {
     return u.turnDps > 0.0f && p.count >= 2;
+}
+
+// How far into the line the record goes.
+inline float lineProfileLengthMm(const LineProfile &p)
+{
+    return static_cast<float>(p.count) * LINE_PROFILE_STEP_MM;
 }
 
 namespace line_profile_detail
@@ -122,7 +145,8 @@ inline bool steep(int16_t turnUnits)
 
 // The first sharp corner (LineProfileUse::planDeg) whose window, `planAfterMm` past it, is not yet
 // behind `alongMm`. Its steps are the run of steep ones turning the same way; it is at the point
-// its heading is halfway between the one before and the one after.
+// its heading is halfway between the one before and the one after. One of more than `planMaxDeg`
+// in all is not one: the arc would begin too late for it.
 inline bool lineProfileCornerAhead(const LineProfile &p, const LineProfileUse &u, float alongMm,
                                    LineCorner &c)
 {
@@ -156,7 +180,8 @@ inline bool lineProfileCornerAhead(const LineProfile &p, const LineProfileUse &u
                 break;
             }
         }
-        if (at + u.planAfterMm >= alongMm) {
+        const bool tooSharp = u.planMaxDeg > 0.0f && absf(after - before) > u.planMaxDeg;
+        if (!tooSharp && at + u.planAfterMm >= alongMm) {
             c.atMm = at;
             c.turnDeg = after - before;
             return true;
@@ -199,9 +224,8 @@ inline float lineProfileSpeedCap(const LineProfile &p, const LineProfileUse &u, 
         if (planned && lineProfileInPlanned(corner, u, at + 0.5f * LINE_PROFILE_STEP_MM)) {
             continue; // the planned corner's own
         }
-        float turn =
-            static_cast<float>(p.heading[i + 1] - p.heading[i]) * LINE_PROFILE_DEG_PER_UNIT;
-        turn = turn < 0.0f ? -turn : turn;
+        const float turn = absf(static_cast<float>(line_profile_detail::stepTurn(p, i)) *
+                                LINE_PROFILE_DEG_PER_UNIT);
         if (turn <= 0.0f) {
             continue;
         }
@@ -245,7 +269,7 @@ inline float lineProfileTurnAhead(const LineProfile &p, const LineProfileUse &u,
 inline float lineProfileSteerAhead(const LineProfile &p, const LineProfileUse &u, float alongMm)
 {
     const float turn = lineProfileTurnAhead(p, u, alongMm);
-    return turn > u.steerMaxDeg ? u.steerMaxDeg : (turn < -u.steerMaxDeg ? -u.steerMaxDeg : turn);
+    return clampSymmetric(turn, u.steerMaxDeg);
 }
 
 // In a corner, the turn rate to drive at `speedMmS`: the turn ahead over its length. 0 elsewhere.
@@ -253,6 +277,6 @@ inline float lineProfileCornerRate(const LineProfile &p, const LineProfileUse &u
                                    float speedMmS)
 {
     const float turn = lineProfileTurnAhead(p, u, alongMm);
-    const bool corner = u.tightDeg > 0.0f && (turn >= u.tightDeg || turn <= -u.tightDeg);
+    const bool corner = u.tightDeg > 0.0f && absf(turn) >= u.tightDeg;
     return corner ? speedMmS * turn / u.steerLeadMm : 0.0f;
 }

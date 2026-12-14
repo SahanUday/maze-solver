@@ -130,25 +130,41 @@ static void test_the_first_finish_saves_map_b_and_the_finish_only_when_told_to_w
     TEST_ASSERT_EQUAL(15, line.heading[2]);
 }
 
-// The safe run, ended with no wall to correct, saves the line it drove and leaves the maps.
+// The safe run, ended with no wall to correct, saves the line it drove and leaves the maps. It
+// does not replace a kept record with one much longer: it wandered, or lost the line.
 static void test_the_safe_run_saves_its_line_and_no_map_it_did_not_correct()
 {
-    MissionManager ms;
-    atFinish(ms);
-    ms.stage = RunStage::Done;
-    lineProfileRecBegin(ms.lineRec, 0.0f, 0.0f);
-    lineProfileRecPut(ms.lineRec, 200.0f, -20.0f);
-    FakeEeprom e;
-    RunSave rs;
-    runSaveInit(rs, e.port(), storeCheck(e.port()));
-    runSaveWriteBack(rs, true);
-    TEST_ASSERT_TRUE(saveIfDue(rs, ms));
-    LineProfile line;
-    TEST_ASSERT_TRUE(storeReadLine(e.port(), line));
-    TEST_ASSERT_EQUAL(4, line.count);
-    const StoreStatus st = storeCheck(e.port());
-    TEST_ASSERT_FALSE(st.mapA);
-    TEST_ASSERT_EQUAL(-1, st.mapB);
+    struct Row {
+        uint8_t kept; // samples in the record read at the start; 0 = none
+        float droveMm;
+        uint8_t count; // samples the run recorded
+        bool saved;
+    };
+    const Row rows[] = {
+        {0, 200.0f, 4, true},
+        {4, 300.0f, 6, true},
+        {4, 360.0f, 7, false},
+        {20, 200.0f, 4, true},
+    };
+    for (const Row &r : rows) {
+        MissionManager ms;
+        atFinish(ms);
+        ms.stage = RunStage::Done;
+        ms.lineRec.profile.count = r.kept;
+        lineProfileRecBegin(ms.lineRec, 0.0f, 0.0f);
+        lineProfileRecPut(ms.lineRec, r.droveMm, -20.0f);
+        TEST_ASSERT_EQUAL(r.count, ms.lineRec.profile.count);
+        FakeEeprom e;
+        RunSave rs;
+        runSaveInit(rs, e.port(), storeCheck(e.port()));
+        runSaveWriteBack(rs, true);
+        TEST_ASSERT_EQUAL(r.saved, saveIfDue(rs, ms));
+        LineProfile line;
+        TEST_ASSERT_EQUAL(r.saved, storeReadLine(e.port(), line));
+        const StoreStatus st = storeCheck(e.port());
+        TEST_ASSERT_FALSE(st.mapA);
+        TEST_ASSERT_EQUAL(-1, st.mapB);
+    }
 }
 
 // Section A's last part has ended, or has not: the save of map A is due then and only then.

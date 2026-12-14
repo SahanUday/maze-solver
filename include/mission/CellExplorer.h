@@ -171,7 +171,7 @@ template <uint8_t N> struct CellExplorerT {
     bool lateTaken = false; // the stop was taken from the offer: the caller is to be told
     bool crept = false;     // this step has carried on for a stop due farther on (creepOffer)
     bool braking = false;
-    uint16_t stillMs = 0; // standing still since braking, or on the target
+    uint16_t stillMs = 0; // standing still since braking, or at the end of a move
 
     float headingFixDeg = 0.0f;
     uint16_t moves = 0;
@@ -338,6 +338,18 @@ inline void beginBackOut(CellExplorerT<N> &ce, const CellExplorerParams &p,
     ce.phase = ExplorePhase::BackOut;
 }
 
+// The next move of the quickest way from the map's cell to `goal`, searched again when `replan`.
+template <uint8_t N>
+inline bool quickestStep(CellExplorerT<N> &ce, const CellExplorerParams &p,
+                         typename maze::ExplorerT<N>::Index goal, bool replan, maze::Dir &next)
+{
+    if (replan &&
+        !maze::explorerPlanRoute(ce.map, goal, maze::kRouteCost, p.keepOutOfStart, ce.route)) {
+        return false;
+    }
+    return maze::explorerRouteNext(ce.map, ce.route, next);
+}
+
 // The next step of a drive to the target. The quickest route is planned while the robot stands and
 // only followed while it rolls: false then also where it has to be planned again.
 template <uint8_t N>
@@ -347,11 +359,7 @@ inline bool driveStep(CellExplorerT<N> &ce, const CellExplorerParams &p, bool st
     if (!ce.quickest) {
         return maze::explorerRoute(ce.map, ce.map.pos, ce.target, next, p.keepOutOfStart);
     }
-    if (standing &&
-        !maze::explorerPlanRoute(ce.map, ce.target, maze::kRouteCost, p.keepOutOfStart, ce.route)) {
-        return false;
-    }
-    return maze::explorerRouteNext(ce.map, ce.route, next);
+    return quickestStep(ce, p, ce.target, standing, next);
 }
 
 // Arcs need a route known ahead: the drive on a frozen map.
@@ -399,7 +407,7 @@ inline void beginArc(CellExplorerT<N> &ce, const CellExplorerParams &p, float en
     const bool left = ce.arcTurn > 0;
     arcBegin(ce.arc, entryMm, refMm, refSpeedMmS, stepCellArcSpeed(ce.step, p.step),
              stepCellArcRadius(ce.step, p.step), gridHeading(ce.h0, ce.map.heading),
-             left ? 90.0f : -90.0f, p.step.arc.rampFrac, p.step.arc.leadMs);
+             left ? 90.0f : -90.0f, p.step.arc.rampFrac);
     ce.arcTo = left ? maze::turnLeft(ce.map.heading) : maze::turnRight(ce.map.heading);
     ce.arcPending = false;
     ce.phase = ExplorePhase::Arc;
@@ -617,11 +625,17 @@ inline bool standingStill(const MotionFeedback &fb)
     return fb.speedMmS < STOP_STILL_MM_S && fb.speedMmS > -STOP_STILL_MM_S;
 }
 
-// Wheels that stuck a little short of a move's end, standing still, have arrived: the next move
-// starts from where it stands.
-inline bool stuckAtEnd(const Straight &s, const CellExplorerParams &p, const MotionFeedback &fb)
+// A stopping move whose profile has run out, the wheels at rest for STOP_STILL_MS, no more than
+// `stuckAcceptMm` short: it has arrived. Friction does not let the loops close the rest, and past
+// the point they back too gently to move. The next move starts from where it stands.
+template <uint8_t N>
+inline bool settled(CellExplorerT<N> &ce, const CellExplorerParams &p, const MotionFeedback &fb)
 {
-    return absf(s.targetMm - fb.distMm) <= p.stuckAcceptMm && standingStill(fb);
+    const Straight &s = ce.step.straight;
+    const bool still = s.vEndMmS == 0.0f && s.refSpeedMmS == 0.0f && standingStill(fb);
+    ce.stillMs = still ? static_cast<uint16_t>(ce.stillMs + p.dtMs) : 0;
+    const float shortMm = s.forward ? s.targetMm - fb.distMm : fb.distMm - s.targetMm;
+    return ce.stillMs >= STOP_STILL_MS && shortMm <= p.stuckAcceptMm;
 }
 
 // The status for a finished search.
@@ -798,6 +812,14 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
     const MotionFeedback &fb = pc.motion;
 
     switch (ce.phase) {
+        case ExplorePhase::Turn: {
+            const TurnStatus ts = cellExplorerTurnStep(ce, p, fb, target);
+            if (ts == TurnStatus::Done) {
+                beginSense(ce); // the new front may be an edge nothing has looked at
+            }
+            break;
+        }
+
         case ExplorePhase::Sense: {
             voteStanding(ce.votes[0], ce.votes[1], ce.votes[2], pc.walls);
             ce.senseMs = static_cast<uint16_t>(ce.senseMs + p.dtMs);
@@ -840,16 +862,13 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                     return searchOver(ce);
                 }
             }
-            break;
-        }
-
-        case ExplorePhase::Turn: {
-            const TurnStatus ts = cellExplorerTurnStep(ce, p, fb, target);
-            if (ts == TurnStatus::Done) {
-                beginSense(ce); // the new front may be an edge nothing has looked at
+            // A drive that does not stand to look moves in the tick it decides: rolling into
+            // Section B, a tick with no target would stop the wheels.
+            if (standMs != 0 || ce.phase != ExplorePhase::Step) {
+                break;
             }
-            break;
         }
+            [[fallthrough]];
 
         case ExplorePhase::Step: {
             if (ce.resumeNext) {
@@ -877,17 +896,6 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                     return ExploreStatus::Braked;
                 }
             }
-            // Standing still on the target, the move's profile run out: arrived, wherever on the
-            // tile. From 500 mm/s the robot stopped 20+ mm past its point (2026-12-09), and the
-            // step, backing to it too gently to move, would have called itself stuck.
-            if (!ce.braking) {
-                const bool still = ce.targetMode && ce.map.pos == ce.target &&
-                                   ce.step.straight.refSpeedMmS == 0.0f && standingStill(fb);
-                ce.stillMs = still ? static_cast<uint16_t>(ce.stillMs + p.dtMs) : 0;
-                if (ce.stillMs >= STOP_STILL_MS) {
-                    return searchOver(ce);
-                }
-            }
             // Not before an arc: the corner tile is entered when the arc is done.
             if (ce.step.wallsReady && !ce.decided && !ce.step.blocked && !ce.stopHere &&
                 !ce.arcPending) {
@@ -895,7 +903,7 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                     return ExploreStatus::Fault;
                 }
             }
-            if (st == MoveStatus::Stuck && !ce.braking && stuckAtEnd(ce.step.straight, p, fb)) {
+            if (!ce.braking && settled(ce, p, fb)) {
                 st = MoveStatus::Done; // the walls put the centre right again
             }
             if (st == MoveStatus::Stuck && !ce.braking) {
@@ -979,8 +987,7 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
 
         case ExplorePhase::BackOut: {
             const MoveStatus st = stepCellBackStep(ce.step, p.step, fb, pc.walls, p.dtMs, target);
-            const bool arrived = st == MoveStatus::Done ||
-                                 (st == MoveStatus::Stuck && stuckAtEnd(ce.step.straight, p, fb));
+            const bool arrived = st == MoveStatus::Done || settled(ce, p, fb);
             if (st == MoveStatus::Stuck && !arrived) {
                 ce.fault = MissionFault::StuckStep;
                 return ExploreStatus::Fault;

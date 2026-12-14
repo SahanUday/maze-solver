@@ -129,8 +129,6 @@ struct StepCell {
     bool arcApproach = false;
     // The corner tile has a wall straight on, so the front sensor may place the entry.
     bool arcWallAhead = true;
-    // The move began at rest on a centre (not out of an arc).
-    bool fromRest = false;
     bool afterArc = false; // began where an arc ended: an arc it leads to is the next of a chain
 };
 
@@ -194,7 +192,6 @@ inline void stepCellBegin(StepCell &sc, const StepCellParams &p, const MotionFee
 {
     step_detail::begin(sc, p, fb, headingRefDeg, stepCellPitch(sc, p));
     sc.originMm = fb.distMm;
-    sc.fromRest = true;
     sc.afterArc = false;
 }
 
@@ -272,8 +269,7 @@ inline void stepCellCapRestLeg(StepCell &sc, const StepCellParams &p)
         p.arc.restLegSpeedMmS > 0.0f && p.arc.restLegSpeedMmS < stepCellArcSpeed(sc, p)
             ? p.arc.restLegSpeedMmS
             : stepCellArcSpeed(sc, p);
-    if (sc.fromRest && sc.straight.targetMm - sc.originMm <= p.arc.restLegCapMm &&
-        sc.straight.vMaxMmS > cap) {
+    if (sc.straight.targetMm - sc.originMm <= p.arc.restLegCapMm && sc.straight.vMaxMmS > cap) {
         sc.straight.vMaxMmS = cap;
     }
 }
@@ -311,7 +307,6 @@ inline void stepCellBeginToArc(StepCell &sc, const StepCellParams &p, const Moti
     sc.originMm = fb.distMm;
     sc.cells = 0; // no centre is planned: the move ends short of the corner tile's
     sc.arcApproach = true;
-    sc.fromRest = true;
     stepCellCapRestLeg(sc, p);
 }
 
@@ -331,7 +326,6 @@ inline void stepCellBeginAfterArc(StepCell &sc, const StepCellParams &p, const M
                       toArc ? stepCellArcSpeed(sc, p) : 0.0f, headingRefDeg);
     sc.plannedMm = sc.straight.targetMm;
     sc.originMm = endMm - radiusMm;
-    sc.fromRest = false;
     sc.cells = toArc ? 0 : 1;
     sc.arcApproach = toArc;
 }

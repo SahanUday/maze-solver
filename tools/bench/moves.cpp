@@ -81,7 +81,7 @@ void moveLog(float ref)
     printCsvF(g_per.motion.yawRateDps, 1);
     printCsv(g_dutyL);
     printCsv(g_dutyR);
-    printCsv(usValid(1) ? g_state.distFrontMm : 0);
+    printCsv(usValid(RobotState::kUsFront) ? g_state.distFrontMm : 0);
     Serial.println();
 }
 
@@ -113,8 +113,8 @@ void moveTick()
         moveEnd(F("TIME CAP"));
     } else if (travelled > DIST_CAP_MM + 50.0f || travelled < -(DIST_CAP_MM + 50.0f)) {
         moveEnd(F("DISTANCE CAP"));
-    } else if (straight && g_moveArg > 0.0f && usValid(1) && g_state.distFrontMm <= FRONT_CUT_MM &&
-               g_per.motion.speedMmS > FRONT_CUT_MIN_MM_S) {
+    } else if (straight && g_moveArg > 0.0f && usValid(RobotState::kUsFront) &&
+               g_state.distFrontMm <= FRONT_CUT_MM && g_per.motion.speedMmS > FRONT_CUT_MIN_MM_S) {
         moveEnd(F("FRONT CUT: wall ahead"));
     }
 }

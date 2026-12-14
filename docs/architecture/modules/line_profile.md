@@ -15,13 +15,17 @@ the maps ([storage](storage.md)). Tests in `test/unit/test_line_profile/`, `test
 - `LineProfileRec` - `lineProfileRecBegin(rec, distMm, headingDeg)` at the line part's start,
   `lineProfileRecPut(rec, distMm, headingDeg)` every tick: a sample for each step passed.
 - The explore run and the safe run record the line as they drive it (at the explore's settings) and
-  save it at the end ([storage](storage.md)): the explore at its first finish, the safe run when it ends.
+  save it at the end ([storage](storage.md)): the explore at its first finish, the safe run when it ends,
+  unless its record is much longer than the one kept (`lineProfileReplaces`).
   The safe and the fast run read it with the kept maps (`keptRunRead`). The boot prints it (`line: ...`).
 - Distances along it are from where the line part began: where the array first had the line past
   Section A's gap. The odometer from marker A to there varies run to run with Section A's corners; from
   there on the record and the fast run agreed within about 60 mm (2026-12-09).
 
 ## How a run uses it (`LineProfileUse`, set for the fast run only)
+
+Only a record an earlier run made is used, and only up to `lineProfileLengthMm(profile)`: past its end,
+and with no record at all, the line is driven at its own settings, as one never recorded.
 
 - `lineProfileUsable(profile, use)` - a record of two samples or more, and `turnDps` set. Otherwise the
   run records and uses nothing.
@@ -35,14 +39,19 @@ the maps ([storage](storage.md)). Tests in `test/unit/test_line_profile/`, `test
   turn rate to drive at: the mission sets it as the yaw reference, `rolling`, and lifts `forwardOnly`
   (the inner wheel may slow as far as it needs) and the error slowdown there.
 - `lineProfileCornerAhead(profile, use, alongMm, corner)` - the next sharp corner (`planDeg` or more
-  within two steps): the run of steep steps (8 degrees or more each) turning one way; `atMm` where its
+  within two steps, no more than `planMaxDeg` in all: 70 and 110 degrees, about a right angle, which
+  is what the arc's radius fits): the run of steep steps (8 degrees or more each) turning one way; `atMm` where its
   heading is halfway round, `turnDeg` the turn from the step before to the step after.
   `lineProfileInPlanned()` - within `planBeforeMm` before it to `planAfterMm` past it.
 
 ## The planned corner
 
+Inside a planned corner's window the record adds no turn-in and no turn rate, before the arc or after it:
+the arc and the array take the corner, and the record may still show it ahead of a robot already round it.
+
 In a sharp corner's window the line follower runs as ever until the array tells the corner: the line off
-to the corner's side by `planTriggerErrMm`, or gone. The mission then begins an `Arc`
+to the corner's side by `planTriggerErrMm`, or gone. A gentler or sharper turn than those two limits
+is left to the follower, the speed cap and the turn-in. The mission then begins an `Arc`
 ([motion_primitives](motion_primitives.md)) of `planRadiusMm` at `planSpeedMmS` through the record's
 `turnDeg`, from the heading it has. The array is `IR_ARRAY_FORWARD_OFFSET_MM` (86 mm) ahead of the axle,
 so at the trigger the axle is that far short of the corner; an arc of that radius begun then is tangent
@@ -55,5 +64,5 @@ it is not in view. Each corner is taken once (`lineCornerDoneMm`).
 
 2026-12-09, full course, fast run: the line went from 7.47 s (no record) to 6.13-6.24 s. The
 right-angle corner, the only one the record shows as sharp (84-86 degrees right), took 0.9 s searching
-before the planned arc; with it the robot turns it in one arc at about 300 mm/s. The tuning and the runs
-behind each value are in `include/spec/tuning/KeptRun.h` (`KEPT_FAST_LINE_*`).
+before the planned arc; with it the robot turns it in one arc at about 350 mm/s. The tuning and the runs
+behind each value (`KEPT_FAST_LINE_*`) are in [the tuning note](../../calibration/2026-12-09-fast-run-tuning.md).

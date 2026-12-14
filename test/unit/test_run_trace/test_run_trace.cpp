@@ -14,8 +14,8 @@ static TraceSample sample(uint32_t tMs, uint8_t moves)
 {
     TraceSample s;
     s.tMs = tMs;
-    s.phase = 3;
-    s.fault = 2;
+    s.phase = 8; // the highest phase and fault the mission has
+    s.fault = 13;
     s.moves = moves;
     s.distMm = static_cast<uint16_t>(tMs / 3);
     s.speedMmS = 616; // past 508, where 4 mm/s steps stopped
@@ -29,7 +29,7 @@ static TraceSample sample(uint32_t tMs, uint8_t moves)
 // A tick: the caller puts a sample when one is due, and the writer drains a byte.
 static void drainAll(RunTrace &rt)
 {
-    for (int i = 0; i < 10000 && runTracePending(rt) > 0; ++i) {
+    for (int i = 0; i < 10000 && rt.count > 0; ++i) {
         runTraceDrain(rt);
     }
 }
@@ -43,14 +43,14 @@ static void test_a_sample_reads_back_as_it_was_put_in_the_units_it_keeps()
     TEST_ASSERT_TRUE(runTracePut(rt, sample(12340, 7)));
     drainAll(rt);
     uint8_t id = 0;
-    uint16_t n = 0;
-    TEST_ASSERT_TRUE(runTraceRead(e.port(), id, n));
+    uint16_t n = 0, first = 0;
+    TEST_ASSERT_TRUE(runTraceRead(e.port(), id, n, first));
     TEST_ASSERT_EQUAL(1, id);
     TEST_ASSERT_EQUAL(1, n);
-    const TraceSample g = runTraceGet(e.port(), 0);
+    const TraceSample g = runTraceGet(e.port(), first, 0);
     TEST_ASSERT_EQUAL_UINT32(12340, g.tMs);
-    TEST_ASSERT_EQUAL(3, g.phase);
-    TEST_ASSERT_EQUAL(2, g.fault);
+    TEST_ASSERT_EQUAL(8, g.phase);
+    TEST_ASSERT_EQUAL(13, g.fault);
     TEST_ASSERT_EQUAL(7, g.moves);
     TEST_ASSERT_EQUAL(4113, g.distMm);
     TEST_ASSERT_EQUAL(616, g.speedMmS);
@@ -72,9 +72,9 @@ static void test_a_reverse_speed_and_a_large_heading_keep_their_sign()
     runTracePut(rt, s);
     drainAll(rt);
     uint8_t id;
-    uint16_t n;
-    runTraceRead(e.port(), id, n);
-    const TraceSample g = runTraceGet(e.port(), 0);
+    uint16_t n, first;
+    runTraceRead(e.port(), id, n, first);
+    const TraceSample g = runTraceGet(e.port(), first, 0);
     TEST_ASSERT_EQUAL(-200, g.speedMmS);
     TEST_ASSERT_EQUAL(179, g.headingDeg);
 }
@@ -99,11 +99,11 @@ static void test_a_new_run_makes_the_samples_of_a_longer_earlier_run_unreadable(
         drainAll(rt);
     }
     uint8_t id = 0;
-    uint16_t n = 0;
-    TEST_ASSERT_TRUE(runTraceRead(e.port(), id, n));
+    uint16_t n = 0, first = 0;
+    TEST_ASSERT_TRUE(runTraceRead(e.port(), id, n, first));
     TEST_ASSERT_EQUAL(2, id);
     TEST_ASSERT_EQUAL(2, n); // not the 6 of the run before
-    TEST_ASSERT_EQUAL(41, runTraceGet(e.port(), 1).moves);
+    TEST_ASSERT_EQUAL(41, runTraceGet(e.port(), first, 1).moves);
 }
 
 static void test_the_writer_never_waits_for_the_chip_and_starts_one_write_a_tick()
@@ -136,7 +136,7 @@ static void test_a_sample_that_finds_the_queue_full_is_dropped_and_counted()
     TEST_ASSERT_EQUAL(2, rt.records);
 }
 
-static void test_the_region_fills_and_stops_without_touching_the_maps()
+static void test_a_full_region_keeps_the_last_samples_and_leaves_the_maps()
 {
     FakeEeprom e;
     for (uint16_t a = 0; a < STORE_END; ++a) {
@@ -145,15 +145,17 @@ static void test_the_region_fills_and_stops_without_touching_the_maps()
     RunTrace rt;
     runTraceInit(rt, e.port());
     runTraceBegin(rt);
-    uint16_t put = 0;
-    for (int i = 0; i < TRACE_RECORDS_MAX + 10; ++i) {
-        if (runTracePut(rt, sample(10u * i, 1))) {
-            ++put;
-        }
+    for (uint16_t i = 0; i < TRACE_RECORDS_MAX + 10; ++i) {
+        runTracePut(rt, sample(10u * i, 1));
         drainAll(rt);
     }
-    TEST_ASSERT_EQUAL(TRACE_RECORDS_MAX, put);
-    TEST_ASSERT_TRUE(rt.full);
+    uint8_t id;
+    uint16_t n, first;
+    TEST_ASSERT_TRUE(runTraceRead(e.port(), id, n, first));
+    TEST_ASSERT_EQUAL(TRACE_RECORDS_MAX, n);
+    TEST_ASSERT_EQUAL_UINT32(100, runTraceGet(e.port(), first, 0).tMs);
+    TEST_ASSERT_EQUAL_UINT32(10u * (TRACE_RECORDS_MAX + 9),
+                             runTraceGet(e.port(), first, n - 1).tMs);
     for (uint16_t a = 0; a < STORE_END; ++a) {
         TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(a * 5), e.mem[a]);
     }
@@ -163,8 +165,8 @@ static void test_blank_or_foreign_memory_reads_as_no_trace()
 {
     FakeEeprom e;
     uint8_t id;
-    uint16_t n;
-    TEST_ASSERT_FALSE(runTraceRead(e.port(), id, n));
+    uint16_t n, first;
+    TEST_ASSERT_FALSE(runTraceRead(e.port(), id, n, first));
 }
 
 static void test_bytes_that_already_hold_their_value_are_not_written()
@@ -193,7 +195,7 @@ int main()
     RUN_TEST(test_a_new_run_makes_the_samples_of_a_longer_earlier_run_unreadable);
     RUN_TEST(test_the_writer_never_waits_for_the_chip_and_starts_one_write_a_tick);
     RUN_TEST(test_a_sample_that_finds_the_queue_full_is_dropped_and_counted);
-    RUN_TEST(test_the_region_fills_and_stops_without_touching_the_maps);
+    RUN_TEST(test_a_full_region_keeps_the_last_samples_and_leaves_the_maps);
     RUN_TEST(test_blank_or_foreign_memory_reads_as_no_trace);
     RUN_TEST(test_bytes_that_already_hold_their_value_are_not_written);
     return UNITY_END();

@@ -46,6 +46,9 @@ struct RobotState {
     // Bit 0 front, 1 left, 2 right.
     // Clear means no echo heard, not an empty corridor.
     uint8_t usValid = 0;
+    static constexpr uint8_t kUsFront = 1u << 0;
+    static constexpr uint8_t kUsLeft = 1u << 1;
+    static constexpr uint8_t kUsRight = 1u << 2;
 
     // ---- Floor sensing (from the IR array driver) ---------------------
     // Raw 10-bit ADC counts, index 0 = A0 = D1. Lower = more reflected light (white);

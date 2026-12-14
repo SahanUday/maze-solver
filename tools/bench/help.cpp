@@ -46,7 +46,6 @@ void printHelp()
         F("#                   the entry; v: yaw from measured speed; w: by front wall;"));
     Serial.println(F("#                   c: plain circle (no turn-rate ramp)"));
     Serial.println(F("# rq [share]        arcs' turn-rate ramp share (0..0.49)"));
-    Serial.println(F("# la [ms]           arcs' look-ahead in time (0 = none)"));
     Serial.println(F("# Gains (motors off):"));
     Serial.println(
         F("#   use e|s|f       s and t run with the explore's, safe run's or fast run's"));

@@ -66,9 +66,14 @@ step ([step_cell](step_cell.md)), the turn ([motion_primitives](motion_primitive
   again: if the way on is still straight back it reverses the next tile, as far as the tiles that step
   covered and no more than `backMaxTiles` in a row. This holds at the start of a drive to a tile too,
   so Section B's proof leaves the finish in reverse. Not after a step cut short or one without a
-  verdict. A stuck reverse is accepted within `stuckAcceptMm` standing still, otherwise `StuckStep`;
+  verdict. A reverse that comes to rest far short of its end is `StuckStep`;
   wheels held hard well short of the end are cut by the motion controller first (`Stall`)
   ([0025](../decisions/0025-back-out-of-a-dead-end.md)).
+
+**Arrival.** A forward or reverse move that stops has arrived once its profile has run out and the
+wheels have been still for `STOP_STILL_MS`, no more than `stuckAcceptMm` short of its end or any
+distance past it: friction does not let the loops close the last millimetres, and past the point
+they back too gently to move.
 
 **Drive-to-tile mode** (`cellExplorerDriveTo`) runs the same Sense, Turn and Step; only the next tile
 differs. It comes from `explorerRoute` ([maze](maze.md)): the shortest path over checked edges,
@@ -94,7 +99,8 @@ comes from the cheapest way by estimated time (`explorerPlanRoute`, [maze](maze.
 only followed (`explorerRouteNext`) while the robot rolls: where it cannot be followed, a wall just written
 across it, the step ends on the centre and the way is searched again. With `freezeMap` the walls read are not
 written, and a stop on a centre takes no standing read (nothing would be recorded); the steps and stops are
-otherwise the same. `edits` counts the times a reading turned an edge the map
+otherwise the same. A drive that does not stand takes its first step in the tick it plans it, so a robot rolling
+in keeps its speed. `edits` counts the times a reading turned an edge the map
 had looked at the other way: on a kept map, the safe run's corrections.
 
 A requested stop (`cellExplorerStopHere`) means no wall or planner decides the centre any more: the
@@ -145,10 +151,10 @@ mission was split. On the robot (practice maze, 2026-11-27, walls only) one expl
 times, once over two tiles; a longer reverse and wheel slip are untried
 ([0025](../decisions/0025-back-out-of-a-dead-end.md)).
 
-Drive-to-tile mode has not run on the robot, and its cost on the AVR (up to four floods per tile) is not
-measured.
+Drive-to-tile mode ran on the robot in the safe and fast runs of 2026-12-09
+([kept_run](kept_run.md)); its cost on the AVR (up to four floods per tile) is not measured.
 
-The start check ran on the robot through the bench firmware's `ck` and `cc`, without driving to a target
+The start check ran on the robot through the bench firmware's `ck` and `cc`
 ([0036](../decisions/0036-check-the-start-tile-against-a-kept-map.md)).
 
 An edge the robot drove over but no sensor heard open stays unchecked ([maze](maze.md)), so a route

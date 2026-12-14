@@ -45,6 +45,12 @@ constexpr float LINE_SEARCH_SPEED_MM_S = 0.0f;
 constexpr uint16_t LINE_LOST_TIMEOUT_MS = 3000;
 constexpr float LINE_END_LOST_MM = 0.0f;
 
+// ---- The line's start ------------------------------------------- [DESIGN] --
+// Off Section A, the gap before the board and then plain white read as the board's end onto
+// Section B: the fast run took it for that (2026-12-14). For this far the line is neither over nor
+// searched for. It must be straight and shorter than the line.
+constexpr float LINE_START_ZONE_MM = 500.0f;
+
 // ---- End onto Section B's floor ----------------------- <<TBD CALIBRATION>> --
 // The board ends on the entry tile's black floor, then marker B's white frame: 35 to 100 mm of
 // black between them on the team's arena (photos and robot runs, 2026-12-04). After the line, black

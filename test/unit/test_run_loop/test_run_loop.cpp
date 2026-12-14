@@ -51,6 +51,9 @@ static void keepMaps(FakeEeprom &e, bool wayA = true, bool wayB = true)
     TEST_ASSERT_TRUE(storeSaveHeader(e.port()));
     TEST_ASSERT_TRUE(storeSaveMapA(e.port(), a, marker));
     TEST_ASSERT_TRUE(storeSaveMapB(e.port(), 0, 0, b, run));
+    LineProfile line;
+    line.count = 3;
+    TEST_ASSERT_TRUE(storeSaveLine(e.port(), line));
 }
 
 // Nothing moves until a press, and the run begins a delay after it is accepted.
@@ -158,6 +161,7 @@ static void test_a_speed_run_is_set_up_from_the_kept_maps_or_refused()
         TEST_ASSERT_TRUE(rl.mission.sectionB.finishKnown);
         TEST_ASSERT_TRUE(rl.mission.marker.exitKnown);
         TEST_ASSERT_EQUAL(StoreMapB::kStart + 1, rl.mission.sectionB.finish);
+        TEST_ASSERT_EQUAL(3, rl.mission.lineRec.profile.count); // the line the explore drove
     }
 
     // Changing the setting while waiting sets the run up again, and back to explore restores it.

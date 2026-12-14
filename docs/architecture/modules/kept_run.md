@@ -44,16 +44,20 @@ wall on the map is wrong: once per drive, every wall is forgotten (`explorerForg
 course closes (Section A's way out, the way back onto the bridge), and it looks again. With nothing left to
 look at, the run ends in `TargetUnreachable`.
 
-The fast run takes its corners as arcs (`KEPT_FAST_ARCS`, on by default; 130 mm radius), also into Section B's
-finish tile (`KEPT_FAST_ARC_INTO_FINISH`), and takes its speeds from one step of a ladder, `KEPT_FAST_LEVELS`,
-chosen by `KEPT_FAST_LEVEL` (cruise, acceleration, arc speed, pivot rate and acceleration per level;
-[0039](../decisions/0039-corners-as-arcs-in-the-fast-run.md),
-[0044](../decisions/0044-the-fast-run-climbs-in-levels-and-drops-the-stops-it-does-not-need.md)). Level 0 ran
-clean on the robot (350 mm/s, 600 mm/s^2, 175 mm/s arcs, 150 deg/s pivots, 2026-12-08); levels 1 to 3 are not
-yet run, and the default is level 2 (500 mm/s, 300 mm/s arcs). Compile-time checks keep a level inside the
-wheels' speed at 80% duty and its braking distance inside the sampling lead. The drive off the marker's tile
-onto the gap approaches at `KEPT_FAST_APPROACH_SPEED_MM_S` (220 mm/s). Its wall sampling
-lead may reach the braking distance (`KEPT_FAST_SAMPLE_LEAD_MAX_MM`, 110 mm; the safe run's stays at
+The fast run takes its corners as arcs (`KEPT_FAST_ARCS`; 130 mm radius), also into Section A's marker tile
+and Section B's finish tile (`KEPT_FAST_ARC_INTO_MARKER`, `KEPT_FAST_ARC_INTO_FINISH`), and takes its speeds
+from one step of a ladder, `KEPT_FAST_LEVELS`, chosen by `KEPT_FAST_LEVEL` (cruise, acceleration, arc speed,
+pivot rate and acceleration per level; [0039](../decisions/0039-corners-as-arcs-in-the-fast-run.md),
+[0044](../decisions/0044-the-fast-run-climbs-in-levels-and-drops-the-stops-it-does-not-need.md)). The default
+is level 6 (650 mm/s straights, 450 mm/s arcs, 1700 mm/s^2, braking at `KEPT_FAST_DECEL_MM_S2`); what each
+level did on the robot is in [the tuning note](../../calibration/2026-12-09-fast-run-tuning.md). Compile-time
+checks keep a level inside the wheels'
+speed at 95% duty and its stopping distance inside the sampling lead and the tile after it.
+
+It rolls off the marker's tile and over the gap at `KEPT_FAST_APPROACH_SPEED_MM_S` (450 mm/s), and over marker
+B into Section B where its route goes straight on (`KEPT_FAST_ROLL_OFF_MARKER`, `KEPT_FAST_ROLL_INTO_B`;
+[0045](../decisions/0045-the-fast-run-drives-the-line-from-a-record-of-it.md)). Its wall sampling lead may reach
+the braking distance (`KEPT_FAST_SAMPLE_LEAD_MAX_MM`, 110 mm; the safe run's stays at
 `KEPT_SAMPLE_LEAD_MAX_MM`, 55 mm, because it writes what it reads).
 
 The fast run's maze moves drive on the wheels' feedforward as measured on the robot (`KEPT_FAST_FF_*`), set into
@@ -63,12 +67,16 @@ The fast run's maze moves drive on the wheels' feedforward as measured on the ro
 Each kept run steers with its own heading and distance gains (`KEPT_SAFE_*` and `KEPT_FAST_KP_TURN` and
 the like), set to the explore's until bench tests give better ones; the line keeps the explore's.
 
-The fast run has its own line settings (`KEPT_FAST_LINE_*`), set to the line's own: the speed held at 450 mm/s
-([0041](../decisions/0041-run-the-line-at-450-mm-s-with-the-speed-held.md)). The safe run uses the line's.
+The fast run drives the line from the record the explore or the safe run saved
+([line_profile](line_profile.md)): up to 650 mm/s on the straights, slowed for bends, a right-angle corner as
+one planned arc. Past the record, or without one, it holds 450 mm/s
+([0041](../decisions/0041-run-the-line-at-450-mm-s-with-the-speed-held.md)). Its settings are `KEPT_FAST_LINE_*`;
+the safe run uses the line's own and records the line again.
 
 ## Status
 
-Host tests cover the setup of the two runs and what they need from the kept maps. Robot (2026-12-07): the safe
-run completed the whole course three times and saved one correction, **driving the way of fewest tiles**; since
-then the way by estimated time, the looking for a way and the wall centring gain have not run on the robot. The
-fast run at 300 mm/s and 700 mm/s^2 failed in Section B (see 0038) and has not run with its present speeds.
+Host tests cover the setup of the two runs and what they need from the kept maps. Robot (2026-12-09,
+[the three trials](../../calibration/2026-12-09-three-trials.md)): explore, safe run and fast run in a row from
+one start tile on the hand-built course, with no fault; the safe run took 62.0 s and the fast run 19.68 s.
+Not run on the robot: another start tile or course, and the route costs, the line corner's angle limits and
+the arrival rule as they are now.
