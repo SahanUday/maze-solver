@@ -127,6 +127,7 @@ inline MissionParams missionParams()
     l.floorBlackMm = LINE_FLOOR_BLACK_MM;
     l.floorLongMm = LINE_FLOOR_LONG_MM;
     l.floorGlitchMm = FLOOR_GLITCH_MM;
+    l.startZoneMm = LINE_START_ZONE_MM;
 
     BridgeEntryParams &e = p.entry;
     e.speedMmS = ENTRY_SPEED_MM_S;

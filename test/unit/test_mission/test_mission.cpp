@@ -523,6 +523,15 @@ static void test_the_line_is_recorded_or_its_bends_slowed_for()
         }
         // Only the run without one records.
         TEST_ASSERT_EQUAL_MESSAGE(kept ? 30 : 10, ms.lineRec.profile.count, kept ? "kept" : "none");
+        // Near the line's start plain white is not searched for.
+        const Perception seen = pc;
+        pc.motion.distMm = 2100.0f;
+        pc.line.onLine = false;
+        pc.line.allWhite = true;
+        pc.floor = FloorClass::White;
+        mission_detail::runLine(ms, p, pc, t);
+        TEST_ASSERT_TRUE(ms.line.mode == LineFollow::Mode::Follow);
+        pc = seen;
     }
 }
 

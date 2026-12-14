@@ -330,6 +330,30 @@ static void test_what_after_the_line_is_the_floor_and_what_is_not()
     }
 }
 
+// Off Section A the gap and the board read as the line's end does: in the start zone the line is
+// neither over nor searched for, and the robot holds the way it left.
+static void test_the_start_of_the_line_neither_ends_nor_is_searched()
+{
+    LineParams p = floorParams();
+    p.startZoneMm = 500.0f;
+    LineFollow lf;
+    MotionFeedback fb;
+    lineFollowBegin(lf, fb, true);
+    lineFollowStartZone(lf, fb, 30.0f);
+    over(lf, p, fb, onLine(10.0f), FloorClass::Mixed, 20.0f);
+    over(lf, p, fb, allBlack(), FloorClass::Black, 80.0f);
+    TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::Following),
+                      static_cast<int>(over(lf, p, fb, allWhite(), FloorClass::White, 100.0f)));
+    MotionTarget t;
+    lineFollowStep(lf, p, fb, allWhite(), FloorClass::White, 0, DT, t);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 30.0f, t.headingRefDeg);
+
+    over(lf, p, fb, onLine(0.0f), FloorClass::Mixed, 400.0f); // past the zone: as ever
+    over(lf, p, fb, allBlack(), FloorClass::Black, 35.0f);
+    TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::OnFloor),
+                      static_cast<int>(over(lf, p, fb, allWhite(), FloorClass::White, 1.0f)));
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -344,5 +368,6 @@ int main()
     RUN_TEST(test_a_line_gone_for_the_end_distance_ends_the_run);
     RUN_TEST(test_black_floor_then_the_markers_frame_is_the_lines_end);
     RUN_TEST(test_what_after_the_line_is_the_floor_and_what_is_not);
+    RUN_TEST(test_the_start_of_the_line_neither_ends_nor_is_searched);
     return UNITY_END();
 }

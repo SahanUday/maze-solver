@@ -275,6 +275,9 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
             break;
         case Part::Line:
             lineFollowBegin(ms.line, fb, true);
+            lineFollowStartZone(ms.line, fb,
+                                before == Part::AExit ? ms.marker.approach.headingRefDeg
+                                                      : fb.headingDeg);
             ms.lineArcOn = false;
             ms.lineCornerDoneMm = -1.0e9f;
             if (lineProfileUsable(ms.lineRec.profile, p.lineUse)) {
