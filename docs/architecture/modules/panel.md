@@ -45,7 +45,7 @@ stateDiagram-v2
 
 | State | Green | Red |
 |---|---|---|
-| Waiting | 1 blink = explore, 2 = safe, 3 = fast | off (slow blink: no line calibration) |
+| Waiting | 1 blink = explore, 2 = safe, 3 = fast | off |
 | Waiting, setting refused | off | fast blink |
 | Countdown | fast blink | off |
 | Running | slow blink | off |

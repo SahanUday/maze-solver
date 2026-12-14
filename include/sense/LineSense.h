@@ -82,6 +82,18 @@ inline uint8_t lineCalibrationFinish(LineCalibration &cal)
     return lineCalibrationUsable(cal);
 }
 
+// The calibration this build carries.
+inline LineCalibration lineCalibrationFromSpec()
+{
+    LineCalibration cal{};
+    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
+        cal.white[ch] = IR_CAL_WHITE_COUNTS[ch];
+        cal.black[ch] = IR_CAL_BLACK_COUNTS[ch];
+    }
+    lineCalibrationFinish(cal);
+    return cal;
+}
+
 // An unusable channel reads 0.
 inline void lineNormalize(const LineCalibration &cal, const uint16_t (&counts)[IR_CHANNEL_COUNT],
                           uint8_t (&norm)[IR_CHANNEL_COUNT])

@@ -55,57 +55,51 @@ static void test_led_patterns()
     static const struct {
         PanelRun run;
         PanelMode mode;
-        bool noCal;
         uint32_t nowMs;
         bool status;
         bool error;
     } rows[] = {
         // Waiting, explore (one blink, a pause, repeat).
-        {PanelRun::Waiting, PanelMode::Explore, false, 0, true, false},
-        {PanelRun::Waiting, PanelMode::Explore, false, ON - 1, true, false},
-        {PanelRun::Waiting, PanelMode::Explore, false, ON, false, false},
-        {PanelRun::Waiting, PanelMode::Explore, false, BLINK, false, false},
-        {PanelRun::Waiting, PanelMode::Explore, false, CODE1 - 1, false, false},
-        {PanelRun::Waiting, PanelMode::Explore, false, CODE1, true, false},
-        // The same with no usable calibration: the error LED beats (a heartbeat).
-        {PanelRun::Waiting, PanelMode::Explore, true, 0, true, true},
-        {PanelRun::Waiting, PanelMode::Explore, true, BEAT, false, false},
-        {PanelRun::Waiting, PanelMode::Explore, true, 2 * BEAT, false, true},
+        {PanelRun::Waiting, PanelMode::Explore, 0, true, false},
+        {PanelRun::Waiting, PanelMode::Explore, ON - 1, true, false},
+        {PanelRun::Waiting, PanelMode::Explore, ON, false, false},
+        {PanelRun::Waiting, PanelMode::Explore, BLINK, false, false},
+        {PanelRun::Waiting, PanelMode::Explore, CODE1 - 1, false, false},
+        {PanelRun::Waiting, PanelMode::Explore, CODE1, true, false},
         // Waiting with a refused or not-built mode: status off, error FAST BLINK.
-        {PanelRun::Waiting, PanelMode::Refused, false, 0, false, true},
-        {PanelRun::Waiting, PanelMode::Refused, false, FAST, false, false},
-        {PanelRun::Waiting, PanelMode::Calibrate, false, FAST - 1, false, true},
+        {PanelRun::Waiting, PanelMode::Refused, 0, false, true},
+        {PanelRun::Waiting, PanelMode::Refused, FAST, false, false},
+        {PanelRun::Waiting, PanelMode::Calibrate, FAST - 1, false, true},
         // The safe run blinks twice, the fast run three times.
-        {PanelRun::Waiting, PanelMode::SpeedSafe, false, BLINK, true, false},
-        {PanelRun::Waiting, PanelMode::SpeedSafe, false, 2 * BLINK, false, false},
-        {PanelRun::Waiting, PanelMode::SpeedFast, false, 2 * BLINK, true, false},
-        {PanelRun::Waiting, PanelMode::SpeedFast, false, 3 * BLINK, false, false},
-        {PanelRun::Waiting, PanelMode::Calibrate, true, 2 * FAST, false, true},
+        {PanelRun::Waiting, PanelMode::SpeedSafe, BLINK, true, false},
+        {PanelRun::Waiting, PanelMode::SpeedSafe, 2 * BLINK, false, false},
+        {PanelRun::Waiting, PanelMode::SpeedFast, 2 * BLINK, true, false},
+        {PanelRun::Waiting, PanelMode::SpeedFast, 3 * BLINK, false, false},
+        {PanelRun::Waiting, PanelMode::Calibrate, 2 * FAST, false, true},
         // Countdown after the press: the status LED blinks fast, the error LED is off.
-        {PanelRun::Countdown, PanelMode::Explore, true, 0, true, false},
-        {PanelRun::Countdown, PanelMode::Explore, false, FAST, false, false},
-        {PanelRun::Countdown, PanelMode::SpeedSafe, false, 2 * FAST, true, false},
+        {PanelRun::Countdown, PanelMode::Explore, 0, true, false},
+        {PanelRun::Countdown, PanelMode::Explore, FAST, false, false},
+        {PanelRun::Countdown, PanelMode::SpeedSafe, 2 * FAST, true, false},
         // Running: the status LED beats, the error LED is off.
-        {PanelRun::Running, PanelMode::Explore, false, 0, true, false},
-        {PanelRun::Running, PanelMode::Explore, true, BEAT - 1, true, false},
-        {PanelRun::Running, PanelMode::Explore, false, BEAT, false, false},
+        {PanelRun::Running, PanelMode::Explore, 0, true, false},
+        {PanelRun::Running, PanelMode::Explore, BEAT - 1, true, false},
+        {PanelRun::Running, PanelMode::Explore, BEAT, false, false},
         // Saving the maps: both LEDs solid. After it: status alone (ok) or both (bad).
-        {PanelRun::Saving, PanelMode::Explore, false, 0, true, true},
-        {PanelRun::Saving, PanelMode::Explore, true, 99, true, true},
-        {PanelRun::Saving, PanelMode::Explore, false, 100, true, true},
-        {PanelRun::Saving, PanelMode::Refused, false, 200, true, true},
+        {PanelRun::Saving, PanelMode::Explore, 0, true, true},
+        {PanelRun::Saving, PanelMode::Explore, 99, true, true},
+        {PanelRun::Saving, PanelMode::Explore, 100, true, true},
+        {PanelRun::Saving, PanelMode::Refused, 200, true, true},
         // Ended: SOLID, and the error LED too when it ended badly, at any time.
-        {PanelRun::EndedOk, PanelMode::Explore, false, 0, true, false},
-        {PanelRun::EndedOk, PanelMode::Explore, true, 777, true, false},
-        {PanelRun::EndedBad, PanelMode::Explore, false, 0, true, true},
-        {PanelRun::EndedBad, PanelMode::Refused, true, 12345, true, true},
+        {PanelRun::EndedOk, PanelMode::Explore, 0, true, false},
+        {PanelRun::EndedOk, PanelMode::Explore, 777, true, false},
+        {PanelRun::EndedBad, PanelMode::Explore, 0, true, true},
+        {PanelRun::EndedBad, PanelMode::Refused, 12345, true, true},
     };
     for (unsigned i = 0; i < sizeof rows / sizeof rows[0]; ++i) {
         const auto &r = rows[i];
         PanelView view;
         view.run = r.run;
         view.mode = r.mode;
-        view.noCalibration = r.noCal;
         const PanelLeds leds = panelLeds(view, r.nowMs);
         char msg[32];
         snprintf(msg, sizeof msg, "row %u (t=%lu)", i, static_cast<unsigned long>(r.nowMs));

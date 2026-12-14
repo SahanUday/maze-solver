@@ -1,10 +1,10 @@
 # storage
 
-What the EEPROM keeps between runs: the IR calibration, both maps and the line's shape. The competition allows no
+What the EEPROM keeps between runs: both maps and the line's shape. The competition allows no
 reprogramming between trials, so this is how one run helps the next.
 
 - **Code:** [EepromPort.h](../../../include/store/EepromPort.h), [MapStore.h](../../../include/store/MapStore.h),
-  [RunSave.h](../../../include/mission/RunSave.h), [line_cal_store](../../../src/line_cal_store.h),
+  [RunSave.h](../../../include/mission/RunSave.h),
   [eeprom_avr.h](../../../src/app/eeprom_avr.h)
 - **Tests:** [test_store](../../../test/unit/test_store/), [test_run_save](../../../test/unit/test_run_save/),
   against a fake EEPROM
@@ -13,15 +13,13 @@ reprogramming between trials, so this is how one run helps the next.
 
 | Address | Bytes | Block | Holds |
 |---|---|---|---|
-| 0 | 68 | old calibration record | moved into the layout once, then retired |
 | 128 | 5 | header | magic and layout version |
-| 136 | 66 | calibration | white, black and scale per channel |
 | 208 | 64 | map A | cells, visited, marker tile, way out, proved length |
 | 272, 608 | 335 each | map B, two slots | sequence number, cells, visited, finish, proved length |
 | 944 | 75 | line | line profile |
 | 1024 | | [run trace](run_trace.md) | the last run's record |
 
-Every block ends in a CRC-16 over its format version, its id and its data. A block is loaded whole or not at
+The gaps are unused. Every block ends in a CRC-16 over its format version, its id and its data. A block is loaded whole or not at
 all. Changing one block's format costs only that block.
 
 ## When things are saved
@@ -58,8 +56,8 @@ LEDs solid. Do not touch it or switch it off then.
 | Function | Does |
 |---|---|
 | `storeCheck` | which blocks are good, and map B's newest slot |
-| `storeReadMapA`, `MapB`, `Line`, `Calibration` | load a block if good, else change nothing |
-| `storeSaveMapA`, `MapB`, `Line`, `Calibration` | write, read back, retry once |
+| `storeReadMapA`, `MapB`, `Line` | load a block if good, else change nothing |
+| `storeSaveMapA`, `MapB`, `Line` | write, read back, retry once |
 | `runSaveTick`, `runSaveNow` | notice a save is due; do it |
 
 The mission manager includes nothing from `store/`: `RunSave` watches it from outside.

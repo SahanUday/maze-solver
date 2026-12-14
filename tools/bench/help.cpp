@@ -24,8 +24,7 @@ void printHelp()
                      "min, max"));
     Serial.println(F("# IR calibration (motors off):"));
     Serial.println(F("#   k               start a capture: slide the array over white AND black"));
-    Serial.println(F("#   f               finish it; it is used at once, but not saved"));
-    Serial.println(F("#   save            write the finished capture to EEPROM for the mission"));
+    Serial.println(F("#   f               finish it; used until reset, and printed for spec/"));
     Serial.println(F("#   cal             the calibration in use"));
     Serial.println(F("# Start check (#65, motors off):"));
     Serial.println(
@@ -62,12 +61,8 @@ void printSettings()
     Serial.print(F("# imu "));
     Serial.println(g_imuPresent ? F("present") : F("MISSING - no heading, s and t refused"));
     Serial.print(F("# line calibration: "));
-    if (!g_calInUse) {
-        Serial.println(F("none"));
-    } else {
-        Serial.println(g_calFromCapture ? F("last capture (not saved unless you typed save)")
-                                        : F("loaded from EEPROM"));
-    }
+    Serial.println(g_calFromCapture ? F("last capture (not in the mission)")
+                                    : F("spec/tuning/LineSensor.h"));
     Serial.print(F("# limits: duty "));
     Serial.print(DUTY_CAP);
     Serial.print(F(", open "));

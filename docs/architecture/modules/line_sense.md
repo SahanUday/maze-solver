@@ -2,8 +2,8 @@
 
 Calibrates the IR array channel by channel and turns raw counts into "how dark" and "black or not".
 
-- **Code:** [LineSense.h](../../../include/sense/LineSense.h); stored through
-  [line_cal_store](../../../src/line_cal_store.h)
+- **Code:** [LineSense.h](../../../include/sense/LineSense.h); the values in
+  [spec/tuning/LineSensor.h](../../../include/spec/tuning/LineSensor.h)
 - **Tests:** [test_line_sense](../../../test/unit/test_line_sense/)
 
 ## Interface
@@ -11,8 +11,9 @@ Calibrates the IR array channel by channel and turns raw counts into "how dark" 
 | Function | Does |
 |---|---|
 | `lineCalibrationReset`, `Accumulate`, `Finish` | learn each channel's white and black while passing over both |
+| `lineCalibrationFromSpec()` | the calibration this build carries |
 | `lineCalibrationUsable(cal)` | one bit per channel that has enough contrast |
-| `lineCalibrationLooksReal(cal)` | rejects a blank EEPROM or an array that was not powered |
+| `lineCalibrationLooksReal(cal)` | rejects a capture from an array that was not powered |
 | `lineNormalize(cal, counts, norm)` | 0 (white) to 255 (black) per channel |
 | `lineMaskUpdate(norm, previous)` | one bit per black channel, with hysteresis |
 
@@ -32,6 +33,6 @@ flowchart LR
 
 ## Calibration
 
-The robot is calibrated with the [bench firmware](../../../tools/bench/README.md), which saves the result in the
-EEPROM ([storage](storage.md)); the competition firmware only loads it. Without a usable calibration the run
-reads walls only. Calibrate again after changing the mounting height, the floor or the lighting.
+The white and black counts are constants in the build. They are measured with the
+[bench firmware](../../../tools/bench/README.md), which prints them for copying into `spec/`. Calibrate again after
+changing the mounting height, the floor or the lighting.

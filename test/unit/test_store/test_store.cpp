@@ -1,6 +1,6 @@
 // ============================================================================
-//  test_store.cpp  --  the EEPROM layout (store/MapStore.h) on a fake EEPROM: load, save, old
-//  calibration, power cuts and read-back.
+//  test_store.cpp  --  the EEPROM layout (store/MapStore.h) on a fake EEPROM: load, save,
+//  power cuts and read-back.
 // ============================================================================
 
 #include <stdio.h>
@@ -23,28 +23,6 @@ static uint8_t rnd()
 {
     g_rng = g_rng * 1103515245u + 12345u;
     return static_cast<uint8_t>(g_rng >> 16);
-}
-
-static LineCalibration someCalibration(uint16_t k)
-{
-    LineCalibration c;
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
-        c.white[ch] = static_cast<uint16_t>(60 + ch + k);
-        c.black[ch] = static_cast<uint16_t>(900 - ch + k);
-        c.scale[ch] = 0x00012345u * (ch + 1) + k; // every byte of a uint32_t in use
-    }
-    return c;
-}
-
-static bool sameCalibration(const LineCalibration &a, const LineCalibration &b)
-{
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
-        if (a.white[ch] != b.white[ch] || a.black[ch] != b.black[ch] ||
-            a.scale[ch] != b.scale[ch]) {
-            return false;
-        }
-    }
-    return true;
 }
 
 template <uint8_t N> static void randomMap(maze::ExplorerT<N> &m)
@@ -71,10 +49,9 @@ static bool saveAll(const EepromPort &p, const StoreMapA *a, uint8_t slot, uint1
     return ok && storeSaveMapB(p, slot, seq, b, run);
 }
 
-// Every block of the layout written and good: calibration, map A, map B in slot 0.
+// The header, map A and map B in slot 0, written and good.
 struct Filled {
     FakeEeprom e;
-    LineCalibration cal = someCalibration(0);
     StoreMapA a;
     StoredMarker marker;
     StoreMapB b;
@@ -93,7 +70,6 @@ struct Filled {
         run.finish = 0x0123;
         run.proved = 17;
         const EepromPort p = e.port();
-        TEST_ASSERT_TRUE(storeSaveCalibration(p, cal));
         TEST_ASSERT_TRUE(saveAll(p, &a, 0, 5, b, run, marker));
     }
 };
@@ -125,35 +101,6 @@ static void resealAsFormat(FakeEeprom &e, uint16_t addr, uint16_t payload, Store
     e.mem[addr + payload + 1] = static_cast<uint8_t>(crc >> 8);
 }
 
-// The old firmware's record at address 0, byte by byte as the AVR laid it out (no padding).
-static void writeOldRecord(FakeEeprom &e, const LineCalibration &cal)
-{
-    uint8_t *m = e.mem;
-    uint16_t i = 0;
-    m[i++] = static_cast<uint8_t>(STORE_OLD_CAL_MAGIC);
-    m[i++] = static_cast<uint8_t>(STORE_OLD_CAL_MAGIC >> 8);
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
-        m[i++] = static_cast<uint8_t>(cal.white[ch]);
-        m[i++] = static_cast<uint8_t>(cal.white[ch] >> 8);
-    }
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
-        m[i++] = static_cast<uint8_t>(cal.black[ch]);
-        m[i++] = static_cast<uint8_t>(cal.black[ch] >> 8);
-    }
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
-        for (uint8_t b = 0; b < 4; ++b) {
-            m[i++] = static_cast<uint8_t>(cal.scale[ch] >> (8 * b));
-        }
-    }
-    uint16_t sum = 0;
-    for (uint16_t k = 0; k < i; ++k) {
-        sum = static_cast<uint16_t>(sum + m[k] + 1);
-    }
-    m[i++] = static_cast<uint8_t>(sum);
-    m[i++] = static_cast<uint8_t>(sum >> 8);
-    TEST_ASSERT_EQUAL(STORE_OLD_CAL_BYTES, i);
-}
-
 // ---- Tests
 // -----------------------------------------------------------------------------------------
 
@@ -177,7 +124,6 @@ static void test_each_block_crc_covers_its_format_its_id_and_the_payload()
     };
     const Row rows[] = {
         {STORE_HEADER_ADDR, STORE_HEADER_PAYLOAD, 1, 1},
-        {STORE_CAL_ADDR, STORE_CAL_PAYLOAD, 2, 1},
         {STORE_MAP_A_ADDR, STORE_MAP_A_PAYLOAD, 3, 3},
         {STORE_MAP_B_ADDR[0], STORE_MAP_B_PAYLOAD, 4, 1},
     };
@@ -194,12 +140,9 @@ static void test_each_block_crc_covers_its_format_its_id_and_the_payload()
     TEST_ASSERT_EQUAL_HEX8(0x01, f.e.mem[STORE_HEADER_ADDR + 2]); // the layout version
 }
 
-static void test_the_layout_leaves_the_old_record_alone_and_fits_the_eeprom()
+static void test_the_layout_fits_the_eeprom()
 {
-    TEST_ASSERT_EQUAL(68, STORE_OLD_CAL_BYTES);
-    TEST_ASSERT_TRUE(STORE_HEADER_ADDR >= STORE_OLD_CAL_BYTES);
     TEST_ASSERT_TRUE(STORE_END <= EEPROM_BYTES);
-    TEST_ASSERT_EQUAL(66, STORE_CAL_BYTES);
     TEST_ASSERT_EQUAL(64, STORE_MAP_A_BYTES);
     TEST_ASSERT_EQUAL(335, STORE_MAP_B_BYTES);
     // Map A fills the room before map B: any more in it moves map B.
@@ -213,9 +156,6 @@ enum class Damage {
     AllZero,
     HeaderByte,
     HeaderOfOldVersion,
-    CalibrationByte,
-    CalibrationCrc,
-    CalibrationOfOldFormat,
     MapAOfOldFormat,
     MapAOfFormat1,
     MapAOfFormat2,
@@ -231,28 +171,25 @@ static void test_a_load_refuses_blank_damaged_and_old_version_data()
 {
     struct Row {
         Damage damage;
-        bool header, cal, mapA;
+        bool header, mapA;
         int8_t mapB;
     };
     const Row rows[] = {
-        {Damage::None, true, true, true, 0},
-        {Damage::Blank, false, false, false, -1},
-        {Damage::AllZero, false, false, false, -1},
-        {Damage::HeaderByte, false, false, false, -1},
-        {Damage::HeaderOfOldVersion, false, false, false, -1},
-        {Damage::CalibrationByte, true, false, true, 0},
-        {Damage::CalibrationCrc, true, false, true, 0},
-        {Damage::CalibrationOfOldFormat, true, false, true, 0},
+        {Damage::None, true, true, 0},
+        {Damage::Blank, false, false, -1},
+        {Damage::AllZero, false, false, -1},
+        {Damage::HeaderByte, false, false, -1},
+        {Damage::HeaderOfOldVersion, false, false, -1},
         // A new format of one block costs that block only: the others still load.
-        {Damage::MapAOfOldFormat, true, true, false, 0},
-        {Damage::MapBOfOldFormat, true, true, true, -1},
-        {Damage::MapAOfFormat1, true, true, false, 0},
-        {Damage::MapAOfFormat2, true, true, false, 0},
-        {Damage::MapAByte, true, true, false, 0},
-        {Damage::MapAMarkerByte, true, true, false, 0},
-        {Damage::MapBByte, true, true, true, -1},
-        {Damage::MapBCopiedToOtherSlot, true, true, true, 0},
-        {Damage::MapBSlotLastByte, true, true, true, -1},
+        {Damage::MapAOfOldFormat, true, false, 0},
+        {Damage::MapBOfOldFormat, true, true, -1},
+        {Damage::MapAOfFormat1, true, false, 0},
+        {Damage::MapAOfFormat2, true, false, 0},
+        {Damage::MapAByte, true, false, 0},
+        {Damage::MapAMarkerByte, true, false, 0},
+        {Damage::MapBByte, true, true, -1},
+        {Damage::MapBCopiedToOtherSlot, true, true, 0},
+        {Damage::MapBSlotLastByte, true, true, -1},
     };
     for (unsigned r = 0; r < sizeof rows / sizeof rows[0]; ++r) {
         Filled f;
@@ -271,16 +208,6 @@ static void test_a_load_refuses_blank_damaged_and_old_version_data()
                 break;
             case Damage::HeaderOfOldVersion:
                 writeHeaderOfVersion(f.e, STORE_LAYOUT_VERSION - 1);
-                break;
-            case Damage::CalibrationByte:
-                m[STORE_CAL_ADDR + 40] ^= 0x80;
-                break;
-            case Damage::CalibrationCrc:
-                m[STORE_CAL_ADDR + STORE_CAL_PAYLOAD + 1] ^= 0x01;
-                break;
-            case Damage::CalibrationOfOldFormat:
-                resealAsFormat(f.e, STORE_CAL_ADDR, STORE_CAL_PAYLOAD, StoreBlock::Calibration,
-                               STORE_CAL_FORMAT - 1);
                 break;
             case Damage::MapAOfOldFormat:
                 resealAsFormat(f.e, STORE_MAP_A_ADDR, STORE_MAP_A_PAYLOAD, StoreBlock::MapA,
@@ -322,20 +249,14 @@ static void test_a_load_refuses_blank_damaged_and_old_version_data()
         char msg[24];
         snprintf(msg, sizeof msg, "row %u", r);
         TEST_ASSERT_EQUAL_MESSAGE(rows[r].header, st.header, msg);
-        TEST_ASSERT_EQUAL_MESSAGE(rows[r].cal, st.calibration, msg);
         TEST_ASSERT_EQUAL_MESSAGE(rows[r].mapA, st.mapA, msg);
         TEST_ASSERT_EQUAL_MESSAGE(rows[r].mapB, st.mapB, msg);
 
         // The reads agree with the check and touch nothing they refuse.
-        LineCalibration cal = someCalibration(99);
         StoreMapA a;
         StoredMarker marker;
         StoreMapB b;
         StoredRun run;
-        TEST_ASSERT_EQUAL_MESSAGE(rows[r].cal, storeReadCalibration(f.e.port(), cal), msg);
-        if (!rows[r].cal) {
-            TEST_ASSERT_TRUE_MESSAGE(sameCalibration(cal, someCalibration(99)), msg);
-        }
         TEST_ASSERT_EQUAL_MESSAGE(rows[r].mapA, storeReadMapA(f.e.port(), a, marker), msg);
         TEST_ASSERT_EQUAL_MESSAGE(rows[r].mapB >= 0, storeReadMapB(f.e.port(), b, run), msg);
     }
@@ -347,13 +268,10 @@ static void test_saved_blocks_load_back_identical()
         g_rng = seed;
         Filled f;
         const EepromPort p = f.e.port();
-        LineCalibration cal;
         StoreMapA a;
         StoredMarker marker;
         StoreMapB b;
         StoredRun run;
-        TEST_ASSERT_TRUE(storeReadCalibration(p, cal));
-        TEST_ASSERT_TRUE(sameCalibration(f.cal, cal));
         TEST_ASSERT_TRUE(storeReadMapA(p, a, marker));
         TEST_ASSERT_TRUE(sameMap(f.a, a));
         TEST_ASSERT_TRUE(marker.known);
@@ -398,106 +316,13 @@ static void test_saved_blocks_load_back_identical()
 static void test_values_are_stored_low_byte_first_whatever_the_host()
 {
     FakeEeprom e;
-    LineCalibration cal = someCalibration(0);
-    cal.white[0] = 0x1234;
-    cal.scale[0] = 0xA1B2C3D4u;
-    TEST_ASSERT_TRUE(storeSaveCalibration(e.port(), cal));
-    TEST_ASSERT_EQUAL_HEX8(0x34, e.mem[STORE_CAL_ADDR + 0]);
-    TEST_ASSERT_EQUAL_HEX8(0x12, e.mem[STORE_CAL_ADDR + 1]);
-    const uint16_t scale0 = STORE_CAL_ADDR + 2 * IR_CHANNEL_COUNT * 2;
-    TEST_ASSERT_EQUAL_HEX8(0xD4, e.mem[scale0 + 0]);
-    TEST_ASSERT_EQUAL_HEX8(0xC3, e.mem[scale0 + 1]);
-    TEST_ASSERT_EQUAL_HEX8(0xB2, e.mem[scale0 + 2]);
-    TEST_ASSERT_EQUAL_HEX8(0xA1, e.mem[scale0 + 3]);
+    StoreMapB b;
+    maze::explorerInit(b);
+    TEST_ASSERT_TRUE(saveAll(e.port(), nullptr, 0, 0x1234, b, StoredRun{}));
+    TEST_ASSERT_EQUAL_HEX8(0x34, e.mem[STORE_MAP_B_ADDR[0] + 0]); // the sequence number
+    TEST_ASSERT_EQUAL_HEX8(0x12, e.mem[STORE_MAP_B_ADDR[0] + 1]);
     TEST_ASSERT_EQUAL_HEX8(0x53, e.mem[STORE_HEADER_ADDR + 0]); // "MS", low byte first
     TEST_ASSERT_EQUAL_HEX8(0x4D, e.mem[STORE_HEADER_ADDR + 1]);
-}
-
-static void test_the_old_calibration_is_moved_into_the_layout_once_and_then_retired()
-{
-    FakeEeprom e;
-    e.busyCalls = 2; // the blocking writes wait for the chip
-    const LineCalibration old = someCalibration(7);
-    writeOldRecord(e, old);
-    uint8_t before[STORE_OLD_CAL_BYTES];
-    memcpy(before, e.mem, sizeof before);
-
-    LineCalibration cal;
-    bool migrated = false;
-    TEST_ASSERT_TRUE(storeLoadCalibration(e.port(), cal, migrated));
-    TEST_ASSERT_TRUE(migrated);
-    TEST_ASSERT_TRUE(sameCalibration(old, cal));
-    TEST_ASSERT_EQUAL(0u, e.writesBusy);
-    TEST_ASSERT_EQUAL(0u, e.readsBusy);
-    // Retired: its magic cleared, the rest of its bytes as they were.
-    TEST_ASSERT_EQUAL_HEX8(0x00, e.mem[0]);
-    TEST_ASSERT_EQUAL_HEX8(0x00, e.mem[1]);
-    TEST_ASSERT_EQUAL_MEMORY(before + 2, e.mem + 2, sizeof before - 2);
-    LineCalibration stale;
-    TEST_ASSERT_FALSE(storeReadOldCalibration(e.port(), stale));
-    LineCalibration moved;
-    TEST_ASSERT_TRUE(storeReadCalibration(e.port(), moved));
-    TEST_ASSERT_TRUE(sameCalibration(old, moved));
-
-    // The next boot reads the new block and writes nothing.
-    const uint32_t writes = e.writes;
-    TEST_ASSERT_TRUE(storeLoadCalibration(e.port(), cal, migrated));
-    TEST_ASSERT_FALSE(migrated);
-    TEST_ASSERT_EQUAL(writes, e.writes);
-
-    // A calibration lost after the move is lost: the old one does not come back in its place.
-    e.mem[STORE_CAL_ADDR + 5] ^= 0x01;
-    TEST_ASSERT_FALSE(storeLoadCalibration(e.port(), cal, migrated));
-}
-
-static void test_a_bad_old_record_is_not_moved_and_nothing_is_written()
-{
-    enum class Bad { Blank, Byte, Magic, NoChannel };
-    for (const Bad bad : {Bad::Blank, Bad::Byte, Bad::Magic, Bad::NoChannel}) {
-        FakeEeprom e;
-        LineCalibration old = someCalibration(1);
-        if (bad == Bad::NoChannel) {
-            for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
-                old.scale[ch] = 0;
-            }
-        }
-        if (bad != Bad::Blank) {
-            writeOldRecord(e, old);
-        }
-        if (bad == Bad::Byte) {
-            e.mem[30] ^= 0x01;
-        }
-        if (bad == Bad::Magic) {
-            // A different magic with a sum that matches it.
-            e.mem[0] = static_cast<uint8_t>(e.mem[0] + 1);
-            e.mem[STORE_OLD_CAL_BYTES - 2] =
-                static_cast<uint8_t>(e.mem[STORE_OLD_CAL_BYTES - 2] + 1);
-        }
-        LineCalibration cal = someCalibration(50);
-        bool migrated = true;
-        TEST_ASSERT_FALSE(storeLoadCalibration(e.port(), cal, migrated));
-        TEST_ASSERT_FALSE(migrated);
-        TEST_ASSERT_EQUAL(0u, e.writes);
-        TEST_ASSERT_TRUE(sameCalibration(someCalibration(50), cal));
-    }
-}
-
-static void test_a_move_cut_by_a_power_off_keeps_the_old_record_for_the_next_boot()
-{
-    FakeEeprom e;
-    const LineCalibration old = someCalibration(4);
-    writeOldRecord(e, old);
-    e.writesLeft = 20; // the header and part of the calibration
-    LineCalibration cal;
-    bool migrated = true;
-    TEST_ASSERT_TRUE(storeLoadCalibration(e.port(), cal, migrated));
-    TEST_ASSERT_FALSE(migrated);
-    TEST_ASSERT_TRUE(sameCalibration(old, cal));
-
-    e.writesLeft = -1; // the next boot, with power
-    TEST_ASSERT_TRUE(storeLoadCalibration(e.port(), cal, migrated));
-    TEST_ASSERT_TRUE(migrated);
-    TEST_ASSERT_TRUE(sameCalibration(old, cal));
 }
 
 // Power cut after k writes of a save into slot 1, slot 0 holding the one before: whatever k, a
@@ -539,7 +364,6 @@ static void test_a_save_cut_at_any_byte_leaves_the_previous_map_or_the_new_one()
         }
         // The other blocks are untouched by a save of map B.
         const StoreStatus st = storeCheck(e.port());
-        TEST_ASSERT_TRUE(st.calibration);
         TEST_ASSERT_TRUE(st.mapA);
     }
     TEST_ASSERT_EQUAL(total, sawOld);
@@ -600,7 +424,7 @@ static void test_invalidating_map_b_unreadies_both_slots_and_leaves_the_rest()
         StoreMapB b;
         StoredRun run;
         TEST_ASSERT_FALSE(storeReadMapB(p, b, run));
-        TEST_ASSERT_TRUE(st.header && st.calibration && st.mapA);
+        TEST_ASSERT_TRUE(st.header && st.mapA);
         // Nothing outside the slots' CRC bytes was written.
         int changed = 0;
         for (uint16_t i = 0; i < EEPROM_BYTES; ++i) {
@@ -690,48 +514,19 @@ static void test_a_block_is_written_again_once_if_it_does_not_read_back()
     TEST_ASSERT_EQUAL(0, storeCheck(e.port()).mapB);
 }
 
-// A calibration saved over an EEPROM that still has the old record (the bench's `save`) retires it,
-// but only once the new one has read back right.
-static void test_a_new_calibration_retires_the_old_record_only_if_it_reads_back()
-{
-    for (const bool takes : {true, false}) {
-        FakeEeprom e;
-        writeOldRecord(e, someCalibration(1));
-        if (!takes) {
-            e.lostAddr = STORE_CAL_ADDR + 20; // one cell of the new block never takes
-            e.lostWrites = 1000;
-        }
-        TEST_ASSERT_EQUAL(takes, storeSaveCalibration(e.port(), someCalibration(3)));
-        LineCalibration cal;
-        TEST_ASSERT_EQUAL(!takes, storeReadOldCalibration(e.port(), cal));
-        if (takes) {
-            bool migrated = true;
-            TEST_ASSERT_TRUE(storeLoadCalibration(e.port(), cal, migrated));
-            TEST_ASSERT_FALSE(migrated);
-            TEST_ASSERT_TRUE(sameCalibration(someCalibration(3), cal));
-        } else {
-            TEST_ASSERT_TRUE(sameCalibration(someCalibration(1), cal));
-        }
-    }
-}
-
 int main()
 {
     UNITY_BEGIN();
     RUN_TEST(test_the_crc_is_crc16_ccitt_false);
     RUN_TEST(test_each_block_crc_covers_its_format_its_id_and_the_payload);
-    RUN_TEST(test_the_layout_leaves_the_old_record_alone_and_fits_the_eeprom);
+    RUN_TEST(test_the_layout_fits_the_eeprom);
     RUN_TEST(test_a_load_refuses_blank_damaged_and_old_version_data);
     RUN_TEST(test_saved_blocks_load_back_identical);
     RUN_TEST(test_values_are_stored_low_byte_first_whatever_the_host);
-    RUN_TEST(test_the_old_calibration_is_moved_into_the_layout_once_and_then_retired);
-    RUN_TEST(test_a_bad_old_record_is_not_moved_and_nothing_is_written);
-    RUN_TEST(test_a_move_cut_by_a_power_off_keeps_the_old_record_for_the_next_boot);
     RUN_TEST(test_a_save_cut_at_any_byte_leaves_the_previous_map_or_the_new_one);
     RUN_TEST(test_the_newest_slot_wins_across_the_sequence_wrap);
     RUN_TEST(test_invalidating_map_b_unreadies_both_slots_and_leaves_the_rest);
     RUN_TEST(test_a_save_waits_for_the_chip_and_writes_only_what_differs);
     RUN_TEST(test_a_block_is_written_again_once_if_it_does_not_read_back);
-    RUN_TEST(test_a_new_calibration_retires_the_old_record_only_if_it_reads_back);
     return UNITY_END();
 }

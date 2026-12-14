@@ -1,10 +1,9 @@
 // ============================================================================
-// tools/bench/line_calibration.cpp  --  `k`, `f`, `save`, `cal`: the line sensor calibration.
+// tools/bench/line_calibration.cpp  --  `k`, `f`, `cal`: the line sensor calibration.
 // ============================================================================
 
 #include "bench.h"
 #include "commands.h"
-#include "line_cal_store.h"
 #include "sense/LineSense.h"
 
 namespace bench
@@ -16,7 +15,6 @@ namespace
 constexpr uint16_t CAPTURE_LOG_MS = 500;
 
 LineCalibration g_capture;
-bool g_captureDone = false; // g_capture holds a finished capture
 
 void printCalibration(const LineCalibration &cal)
 {
@@ -38,6 +36,20 @@ void printCalibration(const LineCalibration &cal)
     Serial.println(lineCalibrationLooksReal(cal) ? F("yes") : F("NO"));
 }
 
+void printCounts(const __FlashStringHelper *name, const uint16_t (&counts)[IR_CHANNEL_COUNT])
+{
+    Serial.print(F("#   "));
+    Serial.print(name);
+    Serial.print(F(" {"));
+    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
+        if (ch != 0) {
+            Serial.print(F(", "));
+        }
+        Serial.print(counts[ch]);
+    }
+    Serial.println('}');
+}
+
 void captureLog()
 {
     Serial.print(F("# range so far:"));
@@ -55,7 +67,6 @@ void captureLog()
 void captureFinish()
 {
     const uint8_t usable = lineCalibrationFinish(g_capture);
-    g_captureDone = true;
     g_act = Activity::Idle;
     printCalibration(g_capture);
     if (usable == 0) {
@@ -63,47 +74,25 @@ void captureFinish()
         return;
     }
     perceiverSetCalibration(g_pc, g_capture);
-    g_calInUse = true;
     g_calFromCapture = true;
-    Serial.println(F("# in use now (v shows the line). save to keep it for the mission"));
-}
-
-void saveCapture()
-{
-    if (!g_captureDone) {
-        Serial.println(F("# nothing to save: k, slide over white and black, then f"));
-        return;
-    }
+    Serial.println(F("# in use now, until reset (v shows the line)"));
     if (!lineCalibrationLooksReal(g_capture)) {
-        Serial.println(F("# refused: this capture does not look real (cal shows why). Not saved"));
+        Serial.println(F("# does not look real: do not put it in the mission"));
         return;
     }
-    const uint32_t t0 = micros();
-    const bool ok = lineCalSave(g_capture); // read back inside
-    const uint32_t us = micros() - t0;
-    Serial.print(ok ? F("# saved and read back OK in ") : F("# SAVE FAILED: read back differs, "));
-    Serial.print(us);
-    Serial.println(F(" us"));
+    Serial.println(F("# to keep it, put these in include/spec/tuning/LineSensor.h:"));
+    printCounts(F("IR_CAL_WHITE_COUNTS"), g_capture.white);
+    printCounts(F("IR_CAL_BLACK_COUNTS"), g_capture.black);
 }
 
-void loadStoredCalibration()
+void useBuiltCalibration()
 {
-    LineCalibration cal;
-    if (lineCalLoad(cal)) {
-        perceiverSetCalibration(g_pc, cal);
-        g_calInUse = true;
-        Serial.println(lineCalibrationLooksReal(cal)
-                           ? F("# line calibration loaded from EEPROM")
-                           : F("# line calibration loaded, but it does NOT look real (cal)"));
-    } else {
-        Serial.println(F("# no line calibration in EEPROM: k, slide, f, save"));
-    }
+    perceiverSetCalibration(g_pc, lineCalibrationFromSpec());
 }
 
 void captureBegin()
 {
     lineCalibrationReset(g_capture);
-    g_captureDone = false;
     g_act = Activity::Capture;
     g_lastLogMs = g_state.timestampMs;
     Serial.println(F("# capturing: slide every channel over white AND black, then f"));
@@ -120,11 +109,7 @@ void captureStep()
 
 void showCalibration()
 {
-    if (g_calInUse) {
-        printCalibration(g_pc.cal);
-    } else {
-        Serial.println(F("# no calibration in use: k, slide, f"));
-    }
+    printCalibration(g_pc.cal);
 }
 
 } // namespace bench

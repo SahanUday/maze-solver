@@ -69,7 +69,7 @@ static void test_a_range_under_the_minimum_is_unusable_the_minimum_itself_is_not
 
 static void test_usable_comes_from_the_scales_alone()
 {
-    // A calibration loaded from the store has no white/black history, only the scales.
+    // A channel counts as usable by its scale, whatever its white and black say.
     LineCalibration cal{};
     cal.scale[1] = 7;
     cal.scale[6] = 1;
@@ -205,6 +205,8 @@ static void test_only_a_calibration_from_a_lit_array_looks_real()
         lineCalibrationFinish(cal);
         TEST_ASSERT_EQUAL_MESSAGE(row.real, lineCalibrationLooksReal(cal), row.why);
     }
+    // The one the firmware carries: a mistyped value in spec/ would leave the floor unread.
+    TEST_ASSERT_TRUE(lineCalibrationLooksReal(lineCalibrationFromSpec()));
 }
 
 int main()

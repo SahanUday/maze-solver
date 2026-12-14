@@ -90,8 +90,6 @@ void runCommand(char *line)
         captureBegin();
     } else if (strcmp(cmd, "f") == 0) {
         Serial.println(F("# no capture running: k first"));
-    } else if (strcmp(cmd, "save") == 0) {
-        saveCapture();
     } else if (strcmp(cmd, "cal") == 0) {
         showCalibration();
     } else if (strcmp(cmd, "o") == 0) {

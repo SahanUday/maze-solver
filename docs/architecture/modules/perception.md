@@ -9,7 +9,7 @@ Builds one `Perception` from the raw `RobotState` each tick. Everything above th
 
 | Function | Does |
 |---|---|
-| `perceiverReset`, `perceiverSetCalibration` | state kept between ticks; the IR calibration loaded at boot |
+| `perceiverReset`, `perceiverSetCalibration` | state kept between ticks; the IR calibration set at boot |
 | `perceive(pc, state, params, out)` | fills `Perception` |
 | `arrayPosMm(motion)` | where the IR array's sensing line is on the odometer (ahead of the axle) |
 | `inclineCounts(imu, level)` | nose-up slope, in accelerometer counts |

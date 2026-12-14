@@ -16,7 +16,6 @@ enum class PanelRun : uint8_t { Waiting, Countdown, Running, Saving, EndedOk, En
 struct PanelView {
     PanelRun run = PanelRun::Waiting;
     PanelMode mode = PanelMode::Explore;
-    bool noCalibration = false; // no usable IR calibration: a walls-only run
 };
 
 struct PanelLeds {
@@ -48,7 +47,6 @@ constexpr PanelLeds panelLeds(const PanelView &view, uint32_t nowMs)
                 return out;
             }
             out.status = panelCode(nowMs, panelModeCode(view.mode));
-            out.error = view.noCalibration && panelBlink(nowMs, PANEL_HEARTBEAT_HALF_PERIOD_MS);
             return out;
         case PanelRun::Countdown:
             out.status = panelBlink(nowMs, PANEL_FAST_BLINK_HALF_PERIOD_MS);

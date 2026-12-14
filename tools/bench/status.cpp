@@ -64,13 +64,9 @@ void printStatus()
         printCsv(g_state.irRaw[ch]);
     }
     Serial.print(',');
-    if (g_calInUse) {
-        Serial.print(static_cast<uint8_t>(g_per.floor));
-    }
+    Serial.print(static_cast<uint8_t>(g_per.floor));
     Serial.print(',');
-    if (g_calInUse) {
-        Serial.print(g_per.line.errMm, 1);
-    }
+    Serial.print(g_per.line.errMm, 1);
     Serial.println();
 }
 
