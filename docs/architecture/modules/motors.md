@@ -1,39 +1,35 @@
 # motors
 
-Two HW-039 / IBT_2 (BTS7960) drivers, register-level PWM. Code:
-`src/hal/motors.{h,cpp}`, pure duty split in `include/motion/MotorDrive.h`. Decision:
-[0002](../decisions/0002-drive-and-sensing-hardware-allocation.md).
+PWM for the two HW-039 / IBT_2 (BTS7960) motor drivers, written straight to the timer registers.
+
+- **Code:** [motors.h](../../../src/hal/motors.h), [motors.cpp](../../../src/hal/motors.cpp),
+  [MotorDrive.h](../../../include/motion/MotorDrive.h) (the pure duty split)
+- **Tests:** [test_motor_drive](../../../test/unit/test_motor_drive/)
 
 ## Interface
 
-- `motorsInit()` - all pins low, EN low (coast), timers running at duty 0. Does
-  not enable the drivers.
-- `motorsEnable(bool)` - EN pins. Low = both half-bridges off (coast) and both
-  commands zeroed, so a later enable starts from rest.
-- `motorSet(Motor, int16_t)` - signed duty in timer counts, clamped to
-  +-`MOTOR_PWM_TOP` (799). `> 0` is forward after `MOTOR_*_INVERT`.
+| Function | Does |
+|---|---|
+| `motorsInit()` | pins low, drivers disabled, timers running at duty 0 |
+| `motorsEnable(on)` | enable pins; off lets the wheels coast and clears both commands |
+| `motorSet(motor, command)` | signed duty in timer counts, clamped to ±`MOTOR_PWM_TOP` (799); positive is forward |
 
 ## How it works
 
-Left on Timer4 (OC4A = RPWM D6, OC4B = LPWM D7, EN D8), right on Timer1 (OC1A =
-RPWM D11, OC1B = LPWM D12, EN D10). Fast PWM mode 14, `ICRn` = 799, clk/1 =
-20 kHz. Positive command PWMs RPWM with LPWM low; negative does the reverse. The
-leg at zero is disconnected from its timer and held low, so duty 0 is a true
-constant low.
+| Motor | Forward (RPWM) | Reverse (LPWM) | Enable | Timer |
+|---|---|---|---|---|
+| Left | D6 `OC4A` | D7 `OC4B` | D8 | 4 |
+| Right | D11 `OC1A` | D12 `OC1B` | D10 | 1 |
 
-From the BTS7960 truth table, with EN high a command of 0 should brake (both
-low-side FETs on) and EN low should coast. Not yet confirmed on hardware.
+- Fast PWM mode 14 with `ICRn` = 799 and no prescaler gives 20 kHz: above hearing, below the BTS7960's limit.
+- A positive command drives RPWM with LPWM low; a negative one the opposite. `MOTOR_*_INVERT` makes "positive"
+  mean "forward" on each side.
+- The idle leg is disconnected from its timer, so duty 0 is a true constant low.
+- Enabled at duty 0 brakes the wheels; disabled they coast (BTS7960 truth table).
 
-## Invariants
+## Design choices
 
-- Reversing is a change of which leg carries PWM; no direction pin is sequenced.
-  Reversal under load has not been characterised, so ramp command changes in
-  the control layer rather than flipping full-speed.
-- Duty units are timer counts. `MOTOR_MIN_PWM_L/R` must be measured at 20 kHz.
-- Nothing enables the drivers at boot; the control layer owns `motorsEnable`.
-
-## Status
-
-Compiles; the duty split is covered by `test/unit/test_motor_drive` on the host.
-`main.cpp` calls `motorSet` / `motorsEnable` every tick through the run loop, and the robot
-drove with them at the mid-evaluation (tag `v0.1-section-a`).
+- **Both legs of a motor share one timer**, so a change of direction never straddles two counters.
+- **One enable pin per driver** (`R_EN` tied to `L_EN`), so the firmware can cut a motor whatever the PWM says.
+- **Duty is in timer counts (0-799)**, not `analogWrite()`'s 0-255. Start-up duties must be measured at 20 kHz.
+- Nothing enables the drivers at boot; the run logic does.

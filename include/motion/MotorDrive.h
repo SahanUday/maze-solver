@@ -12,8 +12,7 @@ struct MotorDuty {
     uint16_t lpwm; // reverse leg
 };
 
-// command > 0 drives RPWM, < 0 drives LPWM, the other leg is 0. Magnitude is
-// clamped to `top`. Both legs 0 = both driver inputs low.
+// > 0 drives RPWM, < 0 LPWM, clamped to `top`.
 constexpr MotorDuty motorDutyFromCommand(int16_t command, uint16_t top)
 {
     const int32_t c = command;

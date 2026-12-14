@@ -1,10 +1,6 @@
 // ============================================================================
-//  sense/Perception.h  --  RobotState in, one derived Perception out per tick. No hardware, no
-//  Arduino.h - testable under env:native.
-//
-//  RobotState is raw (counts, deg, mm); this derives distance, walls, the line, the floor and the
-//  incline, and passes the yaw rate through. It never writes RobotState.
-//  docs/architecture/modules/perception.md
+// sense/Perception.h  --  RobotState in, one derived Perception per tick: distance, walls, line,
+// floor, incline. No hardware, no Arduino.h. docs/architecture/modules/perception.md
 // ============================================================================
 
 #pragma once
@@ -29,22 +25,19 @@ struct Perception {
     MotionFeedback motion;
     int16_t inclineCounts = 0; // nose-up slope in accel counts; see Tilt.h
     WallView walls;
-    // How long neither side sensor has given a usable reading (no echo, or frozen). An open side
-    // reads far and is valid; this is a sensor failure, for the mission to act on.
+    // How long neither side sensor has been usable (a sensor failure, not an open side).
     uint16_t sideBlindMs = 0;
     LineView line;
     FloorClass floor = FloorClass::Black; // the line view, and "nothing under the array"
     float whiteRunMm = 0.0f; // how far the array has run over white without a break (WhiteRun)
 };
 
-// The IR array's sensing line on the odometer: the floor patterns are lengths along its path, and a
-// point it has crossed is where the axle stands once the odometer reaches it.
+// The IR array's line on the odometer: floor patterns are lengths along its path.
 inline float arrayPosMm(const MotionFeedback &fb)
 {
     return fb.distMm + IR_ARRAY_FORWARD_OFFSET_MM;
 }
 
-// The defaults are the values in the spec/ headers.
 struct PerceiveParams {
     float mmPerCount = MM_PER_ENCODER_COUNT;
     uint16_t dtMs = CONTROL_LOOP_PERIOD_MS;
@@ -58,8 +51,7 @@ struct PerceiveParams {
     float whiteGlitchMm = FINISH_GLITCH_MM; // a shorter break in the white is bridged
 };
 
-// The last three distinct echoes of one side sensor. A reading that is not the median of its
-// neighbours is a stray echo; the median costs one echo (60 ms) before a real change comes through.
+// Median of the last three distinct echoes: drops a stray echo, costs one echo of delay.
 struct EchoMedian {
     uint16_t v[3] = {0, 0, 0}; // newest first
     uint8_t n = 0;
@@ -86,7 +78,6 @@ inline void perceiverReset(Perceiver &pc)
     pc = Perceiver{};
 }
 
-// Install a calibration and work out which channels it accepts.
 inline void perceiverSetCalibration(Perceiver &pc, const LineCalibration &cal)
 {
     pc.cal = cal;
@@ -94,10 +85,7 @@ inline void perceiverSetCalibration(Perceiver &pc, const LineCalibration &cal)
     pc.mask = 0;
 }
 
-// True once a valid reading has not changed at all over `frozenMm` of travel (either way): driving,
-// a real reading scatters by a few mm, so a sensor repeating one value is stuck. At rest, or
-// turning in place, the odometer does not move and nothing freezes: a still robot beside a wall
-// reads the same value for as long as it stands, as the front does.
+// A sensor repeating one value over `frozenMm` of travel is stuck. At rest nothing freezes.
 inline bool sideFrozen(uint16_t &lastMm, float &sinceMm, bool valid, uint16_t mm, float distMm,
                        float frozenMm)
 {
@@ -109,8 +97,7 @@ inline bool sideFrozen(uint16_t &lastMm, float &sinceMm, bool valid, uint16_t mm
     return absf(distMm - sinceMm) >= frozenMm;
 }
 
-// Feed one tick's reading; returns the median of the last three echoes (the reading itself until
-// there are three). A repeated reading is not a new echo.
+// A repeated reading is not a new echo.
 inline uint16_t echoMedian(EchoMedian &e, bool valid, uint16_t mm)
 {
     if (valid && (e.n == 0 || mm != e.last)) {
@@ -154,7 +141,6 @@ inline void perceive(Perceiver &pc, const RobotState &state, const PerceiveParam
         out.walls.rightValid = false;
         out.walls.right = false;
     }
-    // Front: frozen only over travel too; at rest a steady wall reads steady.
     if (out.walls.frontValid) {
         if (out.walls.frontMm != pc.frontLastMm) {
             pc.frontLastMm = out.walls.frontMm;
@@ -166,10 +152,8 @@ inline void perceive(Perceiver &pc, const RobotState &state, const PerceiveParam
             out.walls.front = false;
         }
     }
-    // Stray echoes on the sides: the median of the last three distinct ones, on the sensors still
-    // believed. The front is left as it comes: its stray echoes are the step cell's to refuse
-    // (two echoes must agree), and a median there would lag a ramp by an echo and hide the strays
-    // from that check.
+    // Median on the sides only: the step cell needs two agreeing front echoes, and a median would
+    // hide strays from that check.
     {
         WallView &w = out.walls;
         w.leftMm = echoMedian(pc.median[0], w.leftValid, w.leftMm);

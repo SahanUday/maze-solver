@@ -1,5 +1,5 @@
 // ============================================================================
-//  tools/bench/help.cpp  --  `h` and `p`: the command list and the settings in use.
+// tools/bench/help.cpp  --  `h` and `p`: commands and settings.
 // ============================================================================
 
 #include "bench.h"

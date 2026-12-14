@@ -1,24 +1,17 @@
 // ============================================================================
-//  mission/Parts.h  --  the parts of a run. Pure logic, no hardware.
+// mission/Parts.h  --  the parts of a run. Pure logic, no hardware.
 //
-//  A part is a stretch of the course with one kind of logic. The robot tells it has left one by an
-//  event it senses (the marker told, the line in view past the gap), never by a clock or a
-//  position. In course order (`enum Part`, spec/tuning/Run.h):
+// The robot tells it has left a part by something it senses, never by a clock or a position.
 //
-//    AExplore  Section A's maze: explore cell by cell until the approach marker is told, stop on
-//    its
-//              tile and tell the way out of it from the three edges
-//    AProve    Section A again: prove the path to the marker's tile (Prove.h, as BProve does)
-//    AExit     back to the marker tile, turn to the way out, drive over the strip and the gap
-//              to the line
-//    Line      the line zone: bridge, ramp and bends, by the IR line view
-//    BEntry    Section B's marker tile: off the line, on to the tile's centre (BridgeEntry.h),
-//              a new map origin with the edge behind closed
-//    BExplore  Section B's maze: explore until the finish is told
-//    BProve    after the finish: prove the shortest path (built). The maps are saved at the finish
-//              and after the proof, outside the parts, with the robot standing still (RunSave.h)
+//   AExplore  Section A: explore until the marker, stop on its tile, tell the way out
+//   AProve    prove the path to the marker's tile
+//   AExit     back to the marker tile, out over the strip and the gap to the line
+//   Line      bridge, ramp and bends, by the IR array
+//   BEntry    off the line onto the entry tile; new map origin, the edge behind closed
+//   BExplore  Section B: explore until the finish
+//   BProve    prove the path to the finish
 //
-//  docs/architecture/decisions/0016-cut-the-run-into-parts.md
+// docs/architecture/modules/mission_manager.md
 // ============================================================================
 
 #pragma once
@@ -27,7 +20,7 @@
 
 #include "spec/tuning/Run.h" // enum Part, PART_COUNT
 
-// In this firmware? A run skips the parts that are not.
+// A run skips the parts that are not built.
 constexpr bool partBuilt(Part p)
 {
     switch (p) {
@@ -43,7 +36,7 @@ constexpr bool partBuilt(Part p)
     return false;
 }
 
-// Can a run begin here, nothing handed over? AProve, AExit and BProve carry on a map.
+// AProve, AExit and BProve carry on a map, so cannot start a run.
 constexpr bool partStartsAlone(Part p)
 {
     switch (p) {
@@ -60,7 +53,7 @@ constexpr bool partStartsAlone(Part p)
     return false;
 }
 
-// Does the part work in the explorer's map frame (North = the heading at the start)?
+// The part works in the explorer's map frame (North = heading at the start).
 constexpr bool partUsesMap(Part p)
 {
     switch (p) {
@@ -77,13 +70,11 @@ constexpr bool partUsesMap(Part p)
     return false;
 }
 
-// The parts to run, `first` to `last`. The whole course by default.
 struct PartRange {
     Part first = Part::AExplore;
     Part last = Part::BProve;
 };
 
-// The last built part at or before `cap`.
 inline bool partLastBuilt(Part cap, Part &out)
 {
     for (uint8_t i = static_cast<uint8_t>(cap) + 1; i > 0; --i) {
@@ -96,7 +87,6 @@ inline bool partLastBuilt(Part cap, Part &out)
     return false;
 }
 
-// The built part after `current`, if it is not past `last`.
 inline bool partAfter(Part current, Part last, Part &next)
 {
     for (uint8_t i = static_cast<uint8_t>(current) + 1; i <= static_cast<uint8_t>(last); ++i) {

@@ -9,7 +9,6 @@ struct RunStart {
     bool started = false;
 };
 
-// One tick: the run begins the first time `go` is true.
 inline void runStartTick(RunStart &rs, bool go)
 {
     rs.started = rs.started || go;

@@ -1,57 +1,37 @@
 # line_sense
 
-Per-channel calibration, normalization and black/white mask for the IR array
-counts. Pure logic in `include/sense/LineSense.h`: no hardware, tested on the PC by
-`test/unit/test_line_sense/`. Decision:
-[0006](../decisions/0006-line-calibration-above-the-hal.md). The counts come from
-[line_sensors](line_sensors.md).
+Calibrates the IR array channel by channel and turns raw counts into "how dark" and "black or not".
+
+- **Code:** [LineSense.h](../../../include/sense/LineSense.h); stored through
+  [line_cal_store](../../../src/line_cal_store.h)
+- **Tests:** [test_line_sense](../../../test/unit/test_line_sense/)
 
 ## Interface
 
-- `LineCalibration` - per channel `white` (lowest count seen), `black` (highest)
-  and `scale`.
-- `lineCalibrationReset(cal)`, `lineCalibrationAccumulate(cal, counts)` - reset,
-  then call for every sweep while the robot passes over white and black.
-- `lineCalibrationFinish(cal)` - sets the scales; returns the usable channels,
-  bit ch = 1.
-- `lineNormalize(cal, counts, norm)` - 0 (white) .. 255 (black), clamped; an
-  unusable channel reads 0.
-- `lineMaskUpdate(norm, previous)` - bit ch = 1 for black, with hysteresis.
+| Function | Does |
+|---|---|
+| `lineCalibrationReset`, `Accumulate`, `Finish` | learn each channel's white and black while passing over both |
+| `lineCalibrationUsable(cal)` | one bit per channel that has enough contrast |
+| `lineCalibrationLooksReal(cal)` | rejects a blank EEPROM or an array that was not powered |
+| `lineNormalize(cal, counts, norm)` | 0 (white) to 255 (black) per channel |
+| `lineMaskUpdate(norm, previous)` | one bit per black channel, with hysteresis |
 
 ## How it works
 
-Counts fall as reflection rises, so a channel's lowest count is its white and its
-highest its black. `lineCalibrationFinish()` stores `(255 << 16) / range` per
-channel, the only division, so `lineNormalize()` is a multiply and a shift. The
-mask sets a channel above `LINE_MASK_ON_PCT` of its range, clears it below
-`LINE_MASK_OFF_PCT`, and keeps its previous state in between.
+```mermaid
+flowchart LR
+    raw["raw counts"] --> n["normalize<br/>0 = white, 255 = black"]
+    n --> m["mask<br/>on above one level,<br/>off below a lower one"]
+    cal["calibration<br/>white and black per channel"] --> n
+```
 
-## Invariants
+- A channel is usable if its black and white differ by at least `LINE_CAL_MIN_SPAN_COUNTS`; a calibration run
+  that saw only one colour fails.
+- The only division is done once, at the end of calibration: normalizing is a multiply and a shift.
+- Between the two mask levels a channel keeps its old state, so it does not flicker at the edge of a line.
 
-- A channel needs a range of at least `LINE_CAL_MIN_SPAN_COUNTS` (30); a run that saw
-  only one colour leaves its channels unusable. `spec/tuning/LineSensor.h` asserts that the hysteresis band of
-  that span is at least 6 sigma of the ADC noise, below which the mask flickers at a line edge.
-- A calibration holds only for the mount height, floor and lighting it was taken
-  in: run it again after changing any of them.
-- One `LineCalibration` is 64 B.
+## Calibration
 
-## Status
-
-The host suite uses counts measured on the robot as fixtures. On the Mega the header
-compiles under `-Werror -Wstack-usage=128`; `lineNormalize()` takes about 25 µs
-per sweep, `lineMaskUpdate()` up to 21 µs and `lineCalibrationFinish()` 337 µs
-once. On the robot, a run over white and then black gave a usable range of 56-92
-counts on all 8 channels, and the live values read 251-255 with mask `11111111` on
-black; the white and half-on-black checks were done by hand and behaved as
-expected.
-
-`perceive()` calls `lineNormalize()` and `lineMaskUpdate()` every tick. The firmware does not call
-`lineCalibrationReset/Accumulate/Finish`: it loads a stored calibration at boot (below).
-
-Still to check: the response to a 30 mm line (which sets `LINE_MASK_ON_PCT` and
-`LINE_MASK_OFF_PCT`), tilt on the bridge incline, and a change of mount height.
-
-`lineCalibrationLooksReal(cal)` - some channel usable, the whites at least `IR_CAL_WHITE_MIN_COUNTS`
-(a lit emitter) and not all alike (`IR_CAL_WHITE_SPREAD_COUNTS`). `main.cpp` believes a stored
-calibration (`src/line_cal_store.*`, the calibration block of the EEPROM layout, [storage](storage.md))
-only if it passes.
+The robot is calibrated with the [bench firmware](../../../tools/bench/README.md), which saves the result in the
+EEPROM ([storage](storage.md)); the competition firmware only loads it. Without a usable calibration the run
+reads walls only. Calibrate again after changing the mounting height, the floor or the lighting.

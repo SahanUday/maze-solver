@@ -1,6 +1,5 @@
 // ============================================================================
-//  tools/bench/console.cpp  --  the serial console: collect a typed line and run the command it
-//  names.
+// tools/bench/console.cpp  --  read a typed line and run its command.
 // ============================================================================
 
 #include <string.h>
@@ -19,7 +18,6 @@ namespace
 constexpr uint16_t ABORT_QUIET_MS = 100; // after a stop, the rest of the typed line is dropped
 constexpr uint8_t LINE_MAX = 40;
 
-// Serial input.
 char g_line[LINE_MAX + 1];
 uint8_t g_lineLen = 0;
 bool g_lineOverflow = false;
@@ -42,7 +40,7 @@ void runCommand(char *line)
     const bool moving = strcmp(cmd, "o") == 0 || strcmp(cmd, "s") == 0 || strcmp(cmd, "t") == 0 ||
                         strcmp(cmd, "sf") == 0 || strcmp(cmd, "a") == 0;
 
-    // During a capture only f and x mean something; the motors stay off.
+    // During a capture only f and x mean something.
     if (g_act == Activity::Capture) {
         if (strcmp(cmd, "f") == 0) {
             captureFinish();
@@ -119,8 +117,7 @@ void runCommand(char *line)
     }
 }
 
-// Collect a line. While something runs (except a capture, which takes f and x), any byte
-// stops it, and the rest of what was typed is dropped.
+// While something runs (but a capture), any byte stops it and the rest of the line is dropped.
 void pollSerial(uint32_t nowMs)
 {
     while (Serial.available() > 0) {

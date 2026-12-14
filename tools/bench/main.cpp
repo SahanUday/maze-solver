@@ -1,18 +1,10 @@
 // ============================================================================
-//  tools/bench/main.cpp  --  bench firmware: checks every sensor and motor on the robot and takes
-//  the measurements the spec/ constants need. Not the mission. See README.md.
+// tools/bench/main.cpp  --  bench firmware: checks the sensors and motors and takes the
+// measurements for spec/. Not the mission. See README.md.
 //
-//  The motors NEVER move on their own: only `o`, `s`, `t` and `a` start them, and any byte received
-//  while a command runs stops it. Limits that hold whatever the controller does: a duty cap, a time
-//  cap, a distance cap, a front cut-off and a pushed-but-not-moving cut-off.
-//
-//  Everything above the drivers is the mission's own code: perceive() (sense/Perception.h), the
-//  motion controller and moves (motion/MotionControl.h, motion/MotionPrimitives.h) with
-//  missionParams(), and the IR calibration (sense/LineSense.h, line_cal_store.h). A number
-//  measured here is the number the mission sees.
-//
-//  Output: lines starting with '#' are for people. Every other line is CSV whose first field names
-//  its kind (status, stat, open, move, result, cal), so a saved log can be split with grep.
+// Motors move only on `o`, `s`, `t` and `a`; any byte stops them, and duty, time, distance,
+// front and stall limits hold whatever the controller does. Perception, motion and calibration
+// are the mission's own code. Lines starting '#' are for people, the rest is CSV.
 // ============================================================================
 
 #include <Arduino.h>
@@ -68,7 +60,7 @@ float g_moveHeading0 = 0.0f;
 int16_t g_dutyL = 0;
 int16_t g_dutyR = 0;
 
-// Stop whatever runs. The motors are off afterwards whatever was running.
+// The motors are off afterwards.
 void stopActivity(const __FlashStringHelper *why)
 {
     switch (g_act) {

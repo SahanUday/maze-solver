@@ -1,7 +1,3 @@
-// ============================================================================
-//  test_scheduler.cpp  --  tickDue() timing tests. No hardware needed.
-// ============================================================================
-
 #include <unity.h>
 
 #include "core/Scheduler.h"

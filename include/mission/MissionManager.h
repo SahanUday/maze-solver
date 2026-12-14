@@ -1,13 +1,12 @@
 // ============================================================================
-//  MissionManager.h  --  the run, part by part. Pure logic, no hardware: testable under env:native.
+// MissionManager.h  --  the run, part by part. Pure logic, no hardware.
 //
-//    WaitStart -> Running (the parts from `first` to `last`, in course order) -> Done; any -> Fault
+//   WaitStart -> Running (the parts from `first` to `last`) -> Done; any -> Fault
 //
-//  The manager starts the run, moves on when a part reports its end and makes the one
-//  motionControlStep() call: a part only fills a MotionTarget. A part ends with Done (the next
-//  begins on the next tick) or HandOver (it ended while moving on: the next acts in the same tick,
-//  so nothing stops in between). No run ends on time. Parts: Parts.h.
-//  docs/architecture/modules/mission_manager.md
+// The manager moves on when a part ends and makes the one motionControlStep() call; a part only
+// fills a MotionTarget. Done: the next part begins on the next tick. HandOver: it acts in the
+// same tick, so nothing stops in between. No run ends on time. Parts: Parts.h.
+// docs/architecture/modules/mission_manager.md
 // ============================================================================
 
 #pragma once
@@ -30,7 +29,7 @@
 #include "sense/Perception.h"
 #include "spec/tuning/Run.h"
 
-// The status line's phase numbers: each new one is added last so the older numbers stay.
+// The status line's phase numbers: add new ones last so the older numbers stay.
 enum class MissionPhase : uint8_t {
     WaitStart,
     Sense,
@@ -59,18 +58,15 @@ struct MissionManager {
     SectionB sectionB;
     MarkerExit marker;
     LineFollow line;
-    // The line's shape: recorded as this run drives it, or the explore's, read with the kept maps
-    // (p.lineUse), and where along it the line part began.
+    // The line's record, from this run or read with the kept maps, and where the line part began.
     LineProfileRec lineRec;
-    // A sharp corner of the record driven as one planned arc (LineProfileUse::planDeg), and the
-    // corner last taken so (its LineCorner::atMm), so that each is taken once.
+    // A recorded sharp corner driven as one planned arc, and the last corner taken (each once).
     Arc lineArc;
     bool lineArcOn = false;
     float lineCornerDoneMm = -1.0e9f;
     BridgeEntry entry;
     bool entering = false; // BEntry is driving from the line's end onto the tile
-    // The safe run found no way left on the kept map and is looking for one (driveToStep), and
-    // whether it has had to forget the map's walls to have anywhere to look.
+    // The safe run is looking for a way on the kept map, and whether it has had to forget walls.
     bool rerouting = false;
     bool wallsForgotten = false;
     MotionControl control;
@@ -84,7 +80,6 @@ inline void missionReset(MissionManager &ms)
     motionControlReset(ms.control);
 }
 
-// A precondition was missing before the run, or a part gave up.
 inline void missionFail(MissionManager &ms, MissionFault code)
 {
     ms.stage = RunStage::Fault;
@@ -92,7 +87,7 @@ inline void missionFail(MissionManager &ms, MissionFault code)
     ms.fault = code;
 }
 
-// Degrees to subtract from the gyro heading, once (headingSet(hd, hd.deg - fix)); see StepCell.h.
+// Degrees to subtract from the gyro heading, once (StepCell.h).
 inline float missionTakeHeadingFix(MissionManager &ms)
 {
     const float fix = ms.explore.headingFixDeg + ms.exploreB.headingFixDeg;
@@ -170,10 +165,8 @@ inline MissionPhase phaseOf(const MissionManager &ms)
     return MissionPhase::Fault;
 }
 
-// The run's first and last part; false if the selection cannot run (the first is not built or
-// cannot start alone, or the last is before it). Without a marker to find (wallsOnly) it ends with
-// AExplore. A run on the kept maps has no exploring and no proof: it ends on the finish tile, at
-// BExplore, and its first part needs no earlier one, the maps carrying what that would have left.
+// The run's first and last part; false if the selection cannot run. Without a marker to find
+// the run ends with AExplore. A kept run has no exploring and no proof: it ends at BExplore.
 inline bool resolveRange(const MissionParams &p, Part &first, Part &last)
 {
     first = p.parts.first;
@@ -197,14 +190,12 @@ inline bool resolveRange(const MissionParams &p, Part &first, Part &last)
     return partLastBuilt(cap, last) && static_cast<uint8_t>(last) >= static_cast<uint8_t>(first);
 }
 
-// Drive straight on along the map heading, over the strip and the gap.
 inline void beginApproach(MissionManager &ms, const MissionParams &p, const MotionFeedback &fb)
 {
     markerExitBeginApproach(ms.marker, p, fb, cellExplorerHeadingRef(ms.explore));
 }
 
-// The explorer's parameters for Section A's parts that may not cross the start tile: the proof
-// and the way back to the marker's tile.
+// For Section A's parts that may not cross the start tile.
 inline CellExplorerParams proveParams(const MissionParams &p)
 {
     CellExplorerParams ep = p;
@@ -212,8 +203,7 @@ inline CellExplorerParams proveParams(const MissionParams &p)
     return ep;
 }
 
-// Start the way out of the maze: back to the marker's tile if the proof ended elsewhere (over
-// checked edges, as the proof drives), then to face the way out and on over the strip and the gap.
+// Back to the marker's tile if elsewhere, face the way out and drive over the strip and gap.
 inline void beginExit(MissionManager &ms, const MissionParams &p, const MotionFeedback &fb)
 {
     if (ms.explore.map.pos != ms.marker.tile) {
@@ -222,8 +212,8 @@ inline void beginExit(MissionManager &ms, const MissionParams &p, const MotionFe
         if (p.kept == KeptMode::Off) {
             cellExplorerDriveTo(ms.explore, ms.marker.tile);
         } else {
-            // A kept run starts here from the start tile: the safe run checks the walls read there
-            // against the map.
+            // A kept run starts on the start tile: the safe run checks the walls there against the
+            // map.
             cellExplorerDriveKept(ms.explore, ms.marker.tile, p.kept == KeptMode::Fast,
                                   p.kept == KeptMode::Safe, p.arcIntoMarker);
             if (p.rollOffMarker) {
@@ -239,8 +229,7 @@ inline void beginExit(MissionManager &ms, const MissionParams &p, const MotionFe
     }
 }
 
-// The kept route from Section B's entry tile to `finish` begins straight on, the way the robot
-// drives in (map North): it can roll on into it. The drive plans the route again.
+// Whether the kept route from the entry tile begins straight on, so the robot can roll into it.
 inline bool keptFirstStepAhead(CellExplorerB &ce, const MissionParams &p, uint16_t finish)
 {
     maze::Dir step = maze::Dir::South;
@@ -249,7 +238,6 @@ inline bool keptFirstStepAhead(CellExplorerB &ce, const MissionParams &p, uint16
            cell_explorer_detail::quickestStep(ce, p, goal, true, step) && step == maze::Dir::North;
 }
 
-// Begin `next` from where the robot stands.
 inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
                       const MotionFeedback &fb)
 {
@@ -289,8 +277,7 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
             break;
         case Part::BEntry:
             if (before == Part::Line && ms.line.mode == LineFollow::Mode::OnFloor) {
-                // Off the board: on to the tile's centre along the line's last heading, and the map
-                // begins there (runBEntry).
+                // Off the board: on to the tile's centre along the line's last heading (runBEntry).
                 bridgeEntryBegin(ms.entry, p.entry, fb, ms.line.floorFromMm,
                                  bridgeEntrySquare(ms.line.holdHeadingDeg, ms.explore.h0));
                 ms.entering = true;
@@ -318,10 +305,8 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
     }
 }
 
-// Section A's maze, until the marker is told. The robot stops on the marker's tile (always: with
-// the maze not yet explored, a way out that is left open would be driven through by the exploring
-// that follows), stands there and reads the three edges for the way out (markerExitStandStep),
-// marks it a wall on the map and keeps its direction. Done once it has.
+// Section A, until the marker is told. The robot always stops on the marker's tile, reads the
+// three edges for the way out, marks that edge a wall and keeps its direction.
 inline PartStatus runAExplore(MissionManager &ms, const MissionParams &p, const Perception &pc,
                               MotionTarget &target)
 {
@@ -347,8 +332,8 @@ inline PartStatus runAExplore(MissionManager &ms, const MissionParams &p, const 
         return PartStatus::Done;
     }
 
-    // The marker is told only while stepping, and not without a calibration. The stop brakes at
-    // once: the step may already be rolling on through the tile's centre (the way ahead is open).
+    // The marker is told only while stepping, and only with a calibration. The stop brakes at once:
+    // the step may already be rolling through the centre.
     ExploreInput in;
     in.brakeOnStop = true;
     float lateCentreMm = 0.0f;
@@ -384,9 +369,8 @@ inline PartStatus runAExplore(MissionManager &ms, const MissionParams &p, const 
     return PartStatus::Fault;
 }
 
-// Section A's proof (Prove.h), the loop Section B's BProve runs, to the marker's tile: look at the
-// edges that could still shorten the path from the start tile, and end where the last look left the
-// robot. Done at once when nothing can be shorter. The way back to the marker is AExit's.
+// Section A's proof (Prove.h): look at the edges that could still shorten the path, and end where
+// the last look left the robot.
 inline PartStatus runAProve(MissionManager &ms, const MissionParams &p, const Perception &pc,
                             MotionTarget &target)
 {
@@ -402,12 +386,9 @@ inline PartStatus runAProve(MissionManager &ms, const MissionParams &p, const Pe
     return PartStatus::Fault;
 }
 
-// One tick of a drive to a chosen tile: AExit's way back to the marker's tile, and a kept run's way
-// to Section B's finish. Done: standing on `goal`. A wall the safe run finds can leave no way on
-// the kept map: it looks at the unchecked edges that could make one (Prove.h, `look`) and drives on
-// once there is a way. If even those cannot make one, a wall on the map is wrong: it forgets them
-// all, once, except the edge `shutDir` of `shutTile` that the course has closed, and looks again.
-// The fast run writes no wall, so its way cannot be lost so.
+// One tick of a drive to a chosen tile (AExit's way back, a kept run's way to the finish). If a
+// wall the safe run finds leaves no way, it looks at unchecked edges (Prove.h); if even those
+// cannot make one, it forgets all walls once, keeping the edge `shutDir` of `shutTile`.
 template <uint8_t N>
 inline PartStatus driveToStep(MissionManager &ms, CellExplorerT<N> &ce, ProveT<N> &look,
                               const CellExplorerParams &ep, KeptMode kept,
@@ -466,9 +447,7 @@ inline PartStatus driveToStep(MissionManager &ms, CellExplorerT<N> &ce, ProveT<N
     return PartStatus::Fault;
 }
 
-// The way out of the marker's tile, known from AExplore: back to the tile if the proof ended
-// elsewhere, turn to the way out, drive on over the strip and the gap. HandOver when the line is in
-// view past the gap.
+// Back to the marker's tile, turn to the way out, drive over the gap. HandOver at the line.
 inline PartStatus runAExit(MissionManager &ms, const MissionParams &p, const Perception &pc,
                            MotionTarget &target)
 {
@@ -514,15 +493,13 @@ inline PartStatus runAExit(MissionManager &ms, const MissionParams &p, const Per
     return PartStatus::Fault;
 }
 
-// The line zone. HandOver where the board ends onto Section B's floor; Done when the line is over
-// on white floor and the robot has stopped.
+// HandOver where the board ends on Section B's floor; Done when the line ends on white.
 inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perception &pc,
                           MotionTarget &target)
 {
     LineParams lp = p.line;
     const float along = pc.motion.distMm - ms.lineRec.startMm;
-    // Only an earlier run's record, never this one's own, and only as far as it reaches: a longer
-    // line is driven past its end as one never recorded.
+    // Only an earlier run's record, and only as far as it reaches.
     const bool kept = !ms.lineRec.on && lineProfileUsable(ms.lineRec.profile, p.lineUse) &&
                       along < lineProfileLengthMm(ms.lineRec.profile);
     LineCorner corner;
@@ -539,8 +516,8 @@ inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perc
         lineFollowBegin(ms.line, pc.motion, true);
         ms.line.side = ms.lineArc.sweepDeg < 0.0f ? -1.0f : 1.0f;
     } else if (planned) {
-        // The array tells the corner: the line runs off to its side, or is gone. The arc's start is
-        // where the axle is its radius short of the corner, which the array is over now.
+        // The array tells the corner (the line runs off or is gone): start the arc where the axle
+        // is one radius short of it.
         const float side = corner.turnDeg < 0.0f ? -1.0f : 1.0f;
         if ((pc.line.onLine && pc.line.errMm * side >= p.lineUse.planTriggerErrMm) ||
             pc.line.allWhite) {
@@ -558,8 +535,7 @@ inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perc
         const float vMax = p.lineUse.straightMmS > 0.0f ? p.lineUse.straightMmS : lp.speedMmS;
         lp.speedMmS = lineProfileSpeedCap(ms.lineRec.profile, p.lineUse, along, vMax);
         if (planned || lineProfileCornerRate(ms.lineRec.profile, p.lineUse, along, 1.0f) != 0.0f) {
-            // A known corner: the array always sees the line far off in it, and the speed is
-            // already held to the corner's.
+            // A known corner: the line is far off in it and the speed is already held down.
             lp.slowdownErrMm = 0.0f;
         }
     } else {
@@ -567,10 +543,9 @@ inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perc
     }
     const LineStatus ls =
         lineFollowStep(ms.line, lp, pc.motion, pc.line, pc.floor, pc.inclineCounts, p.dtMs, target);
-    // Not in a planned corner's window, taken or not: after its arc the record may still show it
-    // ahead, and the robot would turn it again.
+    // Not in a planned corner's window: the record may still show it, and it would be turned again.
     if (kept && !inCorner && ls == LineStatus::Following && pc.line.onLine) {
-        // Into the bend ahead before the array sees it; the line's own steering corrects the rest.
+        // Turn into the bend before the array sees it; the line steering corrects the rest.
         target.headingRefDeg = headingWrapDeg(
             target.headingRefDeg + lineProfileSteerAhead(ms.lineRec.profile, p.lineUse, along));
         // A corner: turn at its rate, and let the inner wheel slow as far as that takes.
@@ -607,8 +582,8 @@ inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perc
     return PartStatus::Running;
 }
 
-// Section B's way in. From the line: drive onto the tile's centre, then begin the map there, the
-// bridge's opening behind. Placed on the tile: the map was begun in partBegin(), nothing to drive.
+// From the line: drive to the tile's centre and begin the map there. Placed on the tile: the map
+// was begun in partBegin().
 inline PartStatus runBEntry(MissionManager &ms, const MissionParams &p, const Perception &pc,
                             MotionTarget &target)
 {
@@ -627,7 +602,7 @@ inline PartStatus runBEntry(MissionManager &ms, const MissionParams &p, const Pe
             MotionFeedback square = pc.motion;
             square.headingDeg = ms.entry.drive.headingRefDeg;
             sectionBEnter(ms.sectionB, ms.exploreB, square, true);
-            // Rolling in, Section B's first step begins in this tick, from the speed it has.
+            // Rolling in, Section B's first step begins in this tick.
             return st == EntryStatus::RolledIn ? PartStatus::HandOver : PartStatus::Done;
         }
         case EntryStatus::NoMarker:
@@ -654,7 +629,6 @@ inline PartStatus fromB(MissionManager &ms, BStatus st)
     return PartStatus::Fault;
 }
 
-// Section B's maze: explored until the finish is told.
 inline PartStatus runBExplore(MissionManager &ms, const MissionParams &p, const Perception &pc,
                               MotionTarget &target)
 {
@@ -666,7 +640,7 @@ inline PartStatus runBExplore(MissionManager &ms, const MissionParams &p, const 
     return fromB(ms, sectionBExploreStep(ms.sectionB, ms.exploreB, p, p.finish, pc, target));
 }
 
-// After the finish: the edges that could still shorten the path, looked at.
+// After the finish: look at the edges that could still shorten the path.
 inline PartStatus runBProve(MissionManager &ms, const MissionParams &p, const Perception &pc,
                             MotionTarget &target)
 {
@@ -696,7 +670,6 @@ inline PartStatus runPart(MissionManager &ms, const MissionParams &p, const Perc
     return PartStatus::Fault;
 }
 
-// The gyro heading that is square to the map the running part works in.
 inline float mapHeadingRef(const MissionManager &ms)
 {
     switch (ms.part) {
@@ -713,10 +686,8 @@ inline float mapHeadingRef(const MissionManager &ms)
     return cellExplorerHeadingRef(ms.explore);
 }
 
-// A pivot of the explorer the running part uses stalled the motors: a corner pushing on a wall. The
-// motors are cut for this tick, as for any stall, and the explorer creeps clear and turns again
-// instead of the run ending (cellExplorerTurnJammed). Stall: not such a pivot; StuckTurn: its
-// retries are used; None: it will try again.
+// A stalled pivot is a corner against a wall: cut the motors and let the explorer creep clear
+// and turn again. Stall: not such a pivot; StuckTurn: retries used; None: will retry.
 template <uint8_t N>
 inline MissionFault turnStall(CellExplorerT<N> &ce, const CellExplorerParams &p,
                               const MotionFeedback &fb)
@@ -799,8 +770,7 @@ inline DriveCommand tick(MissionManager &ms, const MissionParams &p, const Perce
         }
 
         case RunStage::Done:
-            // Enabled at zero duty: the wheels are braked and nothing steers, so a robot turned by
-            // hand to be placed for the next trial is not driven back.
+            // Brake at zero duty: a robot turned by hand for the next trial is not driven back.
             cmd.enable = true;
             return cmd;
 
@@ -828,7 +798,7 @@ inline DriveCommand tick(MissionManager &ms, const MissionParams &p, const Perce
 
 } // namespace mission_detail
 
-// One tick without the start latch, for a caller that sets `ms.start.started` itself.
+// For a caller that sets `ms.start.started` itself.
 inline DriveCommand missionStep(MissionManager &ms, const MissionParams &p, const Perception &pc)
 {
     const DriveCommand cmd = mission_detail::tick(ms, p, pc);
@@ -838,7 +808,7 @@ inline DriveCommand missionStep(MissionManager &ms, const MissionParams &p, cons
     return cmd;
 }
 
-// One tick of a run: the start, then the parts. `go` is the operator's start.
+// One tick of a run; `go` is the operator's start.
 inline DriveCommand missionTick(MissionManager &ms, const MissionParams &p, const Perception &pc,
                                 bool go)
 {

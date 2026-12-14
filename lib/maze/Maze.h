@@ -1,22 +1,13 @@
 // ============================================================================
-//  Maze.h  --  exploration of an unknown grid from an unknown start tile. No
-//  hardware, no Arduino.h - testable under env:native.
+// Maze.h  --  exploration of an unknown N x N grid from an unknown start tile. No hardware, no
+// Arduino.h.
 //
-//  The map is kept in the start's own frame: the start tile is the centre of a
-//  (2N-1) x (2N-1) grid and North is the way the robot faced at the start. N is the maze's
-//  size in tiles: ExplorerT<N> holds any N x N maze whatever tile the robot starts on.
-//  Explorer is the Section A map (4 x 4); Section B (9 x 9) is ExplorerT<SECTION_B_SIZE_TILES>.
+// The map is in the start's frame: the start is the centre of a (2N-1) x (2N-1) grid and North is
+// the way the robot faced. Section A is Explorer (4 x 4), Section B ExplorerT<9>.
 //
-//  One cell visit:
-//      explorerObserve()   walls heard from here, relative to the heading
-//      explorerObserveOpen()  the edges heard open
-//      explorerPlan()      first step toward the nearest unvisited cell
-//      explorerFace()      turn to it, then observe again: the new front
-//                          may be an edge nothing has looked at
-//      explorerAdvance()   drive one tile
-//  explorerAgrees() compares what is heard standing with a map kept from an earlier run.
-//  A forward drive must follow an observation whose front reading was heard.
-//  docs/architecture/modules/maze.md
+// One cell visit: explorerObserve(), explorerObserveOpen(), explorerPlan(), explorerFace(),
+// observe again, explorerAdvance(). A forward drive must follow a heard front reading.
+// docs/architecture/modules/maze.md
 // ============================================================================
 
 #pragma once
@@ -43,8 +34,7 @@ constexpr Dir opposite(Dir d)
     return static_cast<Dir>((static_cast<uint8_t>(d) + 2) & 3);
 }
 
-// Per cell: bits 0-3 a wall on the North/East/South/West edge, bits 4-7 the same edges looked at
-// ("checked"). A wall is always checked; an unchecked edge is unknown.
+// Per cell: bits 0-3 a wall on the N/E/S/W edge, bits 4-7 that edge has been looked at.
 constexpr uint8_t wallBit(Dir d)
 {
     return static_cast<uint8_t>(1u << static_cast<uint8_t>(d));
@@ -53,7 +43,6 @@ constexpr uint8_t checkedBit(Dir d)
 {
     return static_cast<uint8_t>(wallBit(d) << 4);
 }
-// What looking at edge `d` records in the cell it belongs to.
 constexpr uint8_t lookedBits(Dir d, bool wall)
 {
     return static_cast<uint8_t>(wall ? wallBit(d) | checkedBit(d) : checkedBit(d));
@@ -63,7 +52,6 @@ constexpr uint8_t kUnseen = 0xFF; // the planner has not reached this cell
 
 namespace detail
 {
-// The type that indexes a map: a byte while the cells fit in one.
 template <bool Small> struct IndexOf {
     using type = uint8_t;
 };
@@ -84,14 +72,12 @@ template <uint8_t N> struct ExplorerT {
     uint8_t seen[kCells]; // planner scratch: the first step of the way here, or kUnseen (Proof.h:
                           // flags)
     Index queue[kCells];  // planner scratch
-    // The proof's search (Proof.h), per (tile, heading) of an N x N window: cost so far, and how it
-    // was reached.
+    // The proof's search (Proof.h), per (tile, heading): cost and how it was reached.
     uint16_t cost[4 * N * N];
     uint8_t pred[4 * N * N];
     Index pos;
     Dir heading;
 
-    // True if `d` from `idx` stays inside the map; `out` is the cell there.
     static bool neighbour(Index idx, Dir d, Index &out)
     {
         const uint8_t row = static_cast<uint8_t>(idx / kSide);
@@ -126,7 +112,6 @@ template <uint8_t N> struct ExplorerT {
     }
 };
 
-// The Section A map.
 using Explorer = ExplorerT<SECTION_A_SIZE_TILES>;
 constexpr uint8_t kSide = Explorer::kSide;
 constexpr uint8_t kCells = Explorer::kCells;
@@ -180,15 +165,13 @@ template <uint8_t N> inline void explorerInit(ExplorerT<N> &e)
     e.heading = Dir::North;
 }
 
-// Never erased: a wrong wall can strand the search, which ends with an answer; a flickering one
-// would keep it changing its mind.
+// Never erased: a flickering wall would keep the search changing its mind.
 template <uint8_t N> inline void markWall(ExplorerT<N> &e, typename ExplorerT<N>::Index idx, Dir d)
 {
     detail::markEdge(e, idx, d, true);
 }
 
-// An edge a sensor heard open. Never from a guess: a wrong "open" would make a path through a wall
-// look known.
+// Never from a guess: a wrong "open" makes a path through a wall look known.
 template <uint8_t N> inline void markOpen(ExplorerT<N> &e, typename ExplorerT<N>::Index idx, Dir d)
 {
     detail::markEdge(e, idx, d, false);
@@ -205,17 +188,15 @@ template <uint8_t N> inline void markVisited(ExplorerT<N> &e, typename ExplorerT
     e.visited[idx >> 3] = static_cast<uint8_t>(e.visited[idx >> 3] | (1u << (idx & 7)));
 }
 
-// The cell ahead has been entered: its walls were all looked at from inside, so the edge between
-// the two is settled whatever the front sensor says from here (a silent front may be a wall in
-// its dead zone, or an exit with nothing beyond).
+// The cell ahead was visited, so the edge between is settled whatever the front sensor says (it
+// may be silent in its dead zone).
 template <uint8_t N> inline bool explorerAheadVisited(const ExplorerT<N> &e)
 {
     typename ExplorerT<N>::Index other = 0;
     return ExplorerT<N>::neighbour(e.pos, e.heading, other) && explorerVisited(e, other);
 }
 
-// Walls heard from the current cell. A side that was not heard is passed as false: nothing is
-// recorded, and the edge is looked at when the robot faces it.
+// A side not heard is passed as false and looked at when faced.
 template <uint8_t N>
 inline void explorerObserve(ExplorerT<N> &e, bool frontWall, bool leftWall, bool rightWall)
 {
@@ -223,14 +204,13 @@ inline void explorerObserve(ExplorerT<N> &e, bool frontWall, bool leftWall, bool
     markVisited(e, e.pos);
 }
 
-// Edges heard open from the current cell.
 template <uint8_t N>
 inline void explorerObserveOpen(ExplorerT<N> &e, bool frontOpen, bool leftOpen, bool rightOpen)
 {
     detail::markSides(e, frontOpen, leftOpen, rightOpen, false);
 }
 
-// One edge as a sensor read it standing: whether it answered at all, and if so whether a wall.
+// One edge as read standing.
 struct EdgeHeard {
     bool heard = false;
     bool wall = false;
@@ -242,11 +222,8 @@ enum class Agreement : uint8_t {
     NothingCompared, // no edge was both: nothing says the robot is where the map has it
 };
 
-// The walls heard from where the map says the robot stands, facing its heading, against the map's.
-// An edge is compared only when the sensor answered and the map has looked at it: a silent sensor
-// and an unknown edge say nothing. Both ways count: a wall heard where the map has it open, and an
-// edge heard open where the map has a wall (which observing alone would never notice, as a wall is
-// never erased).
+// Heard walls against the map's, from where the map says the robot stands. Only heard sensors and
+// looked-at edges are compared.
 template <uint8_t N>
 inline Agreement explorerAgrees(const ExplorerT<N> &e, EdgeHeard front, EdgeHeard left,
                                 EdgeHeard right)
@@ -270,8 +247,7 @@ inline Agreement explorerAgrees(const ExplorerT<N> &e, EdgeHeard front, EdgeHear
 namespace detail
 {
 
-// Breadth-first from the robot over edges not known to be walls; `avoidStart` closes the start
-// tile (unless the robot is on it). A cell's `seen` byte is the first step of the way to it.
+// BFS over edges not known to be walls. `seen` holds the first step of the way to each cell.
 template <uint8_t N> inline bool plan(ExplorerT<N> &e, Dir &step, bool avoidStart)
 {
     using E = ExplorerT<N>;
@@ -309,26 +285,22 @@ template <uint8_t N> inline bool plan(ExplorerT<N> &e, Dir &step, bool avoidStar
 
 } // namespace detail
 
-// First step of the shortest path to the nearest unvisited cell. Equal paths prefer straight on,
-// then right, left, back. The start tile is kept out of the path when there is another way
-// (re-entering it before the finish aborts the attempt); with `mustAvoidStart` it is kept out
-// always, and a cell reachable only through it counts as not reachable. False: nothing unvisited
-// is reachable.
+// First step to the nearest unvisited cell (straight preferred, then right, left, back). Keeps out
+// of the start tile if there is another way; with `mustAvoidStart`, always.
 template <uint8_t N>
 inline bool explorerPlan(ExplorerT<N> &e, Dir &step, bool mustAvoidStart = false)
 {
     return detail::plan(e, step, true) || (!mustAvoidStart && detail::plan(e, step, false));
 }
 
-// Forget every wall and visit, keep the pose. For when explorerPlan() runs dry before the finish
-// was seen: a wall that was only a bad reading is the likeliest reason.
+// Forget walls and visits, keep the pose: when nothing is left before the finish, a bad wall
+// reading is the likeliest reason.
 template <uint8_t N> inline void explorerRescan(ExplorerT<N> &e)
 {
     detail::clearMap(e);
 }
 
-// Every wall back to not looked at, the open edges kept: for a map that a wall which was only a bad
-// reading has sealed, on which the ways already driven still stand.
+// Forget walls but keep open edges: for a map sealed by a bad reading.
 template <uint8_t N> inline void explorerForgetWalls(ExplorerT<N> &e)
 {
     for (uint16_t i = 0; i < ExplorerT<N>::kCells; ++i) {
@@ -346,7 +318,7 @@ template <uint8_t N> inline void explorerFace(ExplorerT<N> &e, Dir d)
     e.heading = d;
 }
 
-// One tile along the heading. False, and no move, if that edge is a known wall or the map edge.
+// False at a known wall or the map edge.
 template <uint8_t N> inline bool explorerAdvance(ExplorerT<N> &e)
 {
     typename ExplorerT<N>::Index next = 0;
@@ -358,9 +330,7 @@ template <uint8_t N> inline bool explorerAdvance(ExplorerT<N> &e)
     return true;
 }
 
-// One tile back, the way it came, still facing the same way: an explorerAdvance() undone (a move
-// that did not happen), or a cell left in reverse over the edge it was entered by. False off the
-// map. Walls are not checked: the edge behind is the one it came in over.
+// Undo an advance, or reverse out. Walls are not checked: it came in over this edge.
 template <uint8_t N> inline bool explorerRetreat(ExplorerT<N> &e)
 {
     typename ExplorerT<N>::Index back = 0;

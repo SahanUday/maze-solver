@@ -1,12 +1,7 @@
 // ============================================================================
-//  sense/WallEdge.h  --  where a side wall begins or ends along the path, from one side
-//  sensor's readings and the odometer. No hardware, no Arduino.h - testable under env:native.
-//
-//  The walls of a tile end at its boundary, so the place a side wall starts or stops is a tile
-//  boundary measured, whatever size the tile is. The step turns these into its cell centres
-//  (mission/StepCell.h).
-//    sideEdgeStep()   one tick of a side reading -> an edge, now and then
-//  docs/architecture/modules/wall_sense.md
+// sense/WallEdge.h  --  where a side wall begins or ends along the path. Walls end at tile
+// boundaries, so this measures a boundary whatever the tile size (used by mission/StepCell.h).
+// No hardware, no Arduino.h. docs/architecture/modules/wall_sense.md
 // ============================================================================
 
 #pragma once
@@ -21,8 +16,7 @@ struct EdgeParams {
     uint8_t confirm = 2;    // readings of the new class in a row that make an edge
 };
 
-// An edge: the wall began (`rising`) or ended, half way between the last reading of the old class
-// and the first of the new one, on the odometer. `wallMm` is the wall's reading next to it.
+// A wall began (`rising`) or ended, on the odometer; `wallMm` is the reading beside it.
 struct EdgeEvent {
     bool rising = false;
     float distMm = 0.0f;
@@ -45,9 +39,8 @@ inline void sideEdgeReset(SideEdge &e)
     e = SideEdge{};
 }
 
-// Feed one tick. Only a fresh reading (one that differs from the last) counts: the sensor refreshes
-// every few ticks and holds its value between. A reading between the two thresholds says nothing
-// (the beam half on a wall's end). True when an edge is confirmed; `ev` holds it.
+// Only a changed reading counts (the sensor holds its value); one between the thresholds says
+// nothing. True when an edge is confirmed.
 inline bool sideEdgeStep(SideEdge &e, bool valid, uint16_t mm, float distMm, const EdgeParams &p,
                          EdgeEvent &ev)
 {

@@ -1,17 +1,12 @@
 // ============================================================================
-//  Proof.h  --  is the best known route to a tile the cheapest it can be? Reads the map of Maze.h,
-//  stores nothing. No hardware, no Arduino.h - testable under env:native.
+// Proof.h  --  is the best known route to a tile the cheapest there can be? Reads the map of
+// Maze.h. No hardware, no Arduino.h.
 //
-//  Two searches from the start tile over edges that are not walls, costed by a CostModel (Cost.h):
-//      open    every edge counts, but only inside the maze: the cheapest route there could be
-//      closed  only checked edges count: the cheapest route known
-//  Where the maze lies in the map is not always certain (Placement.h), so the open search is made
-//  once per possible placement and the cheapest wins: the maze that is there can be no worse.
-//  Equal: no unchecked edge can do better. Otherwise the unchecked edge nearest the start on the
-//  open route is the next to look at.
-//  Two ways to a tile over checked edges: explorerRoute(), the first step by the fewest tiles, and
-//  explorerPlanRoute() with explorerRouteNext(), the cheapest by the CostModel.
-//  docs/architecture/modules/maze.md
+// Two searches from the start: `open` (every edge not a wall, inside each possible placement of
+// the maze) and `closed` (checked edges only). Equal: proved. Otherwise look at the unchecked
+// edge nearest the start on the open route.
+// explorerRoute() is the fewest tiles; explorerPlanRoute() + explorerRouteNext() the cheapest by
+// CostModel (Cost.h). docs/architecture/modules/maze.md
 // ============================================================================
 
 #pragma once
@@ -48,9 +43,8 @@ constexpr uint8_t kNoPred = 0xFF;
 constexpr uint8_t kTurnedFrom = 0x10;     // pred: the heading before a turn, in the low bits
 constexpr Dir kStartHeading = Dir::North; // the map's own frame: North is how the robot started
 
-// Steps from `from` to `goal` by breadth-first search over the whole map. `closed`: only checked
-// edges pass. `avoidStart`: the start tile does not. Leaves the direction each reached cell was
-// entered by in `e.seen` (of the last call); a `goal` that is no cell reaches every cell.
+// BFS from `from` to `goal`. `closed`: only checked edges. Leaves each cell's entry direction in
+// `e.seen`; a `goal` that is no cell reaches every cell.
 template <uint8_t N>
 inline uint16_t flood(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
                       typename ExplorerT<N>::Index goal, bool closed, bool avoidStart = false)
@@ -91,14 +85,9 @@ inline uint16_t flood(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
     return kNoPath;
 }
 
-// The cheapest route from `from` (heading `heading`) to `goal` inside `win`, whatever the heading
-// it arrives with, or kNoPath. Labels at or above `bound` are dropped. `closed` and `avoidStart` as
-// in flood(). Leaves each state's cost and the way it was reached in `e.cost` and `e.pred`;
-// `goalState` is the cheapest arrival there.
-//
-// A state is a tile and a heading, numbered 4 * (row * N + col) + heading with row and col counted
-// from the window's corner. An edge is a turn in place or a straight of k tiles. Tiles whose labels
-// changed wait in a queue, each at most once (`seen` marks them), until nothing improves.
+// Cheapest route from (`from`, `heading`) to `goal` inside `win`, or kNoPath; labels >= `bound`
+// are dropped. States are 4 * (row * N + col) + heading in the window; an edge is a turn or a
+// straight of k tiles. Leaves `e.cost`, `e.pred` and `goalState`.
 template <uint8_t N>
 inline uint16_t search(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
                        typename ExplorerT<N>::Index goal, bool closed, const Window &win,
@@ -212,8 +201,7 @@ inline uint16_t search(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
     return best;
 }
 
-// Walks the route a search left, from the state it ended in back to its start, calling
-// `visit(prev, d)` for each tile entered: `prev` is the cell the step leaves, `d` its direction.
+// Walk the found route back from its end: `visit(prev, d)` per tile entered.
 template <uint8_t N, typename Visit>
 inline void walkRoute(const ExplorerT<N> &e, const Window &win, uint16_t state, Visit visit)
 {
@@ -237,7 +225,7 @@ inline void walkRoute(const ExplorerT<N> &e, const Window &win, uint16_t state, 
     }
 }
 
-// The cheapest route over the allowed placements, and the window it lies in (kNoPath: none).
+// Cheapest over the allowed placements.
 template <uint8_t N>
 inline uint16_t cheapestPlaced(ExplorerT<N> &e, const Placements &places,
                                typename ExplorerT<N>::Index from, typename ExplorerT<N>::Index goal,
@@ -262,9 +250,8 @@ inline uint16_t cheapestPlaced(ExplorerT<N> &e, const Placements &places,
     return best;
 }
 
-// The cheapest route over checked edges, or kNoPath, searched in the box of what they reach. A
-// checked edge that reaches beyond any maze (a stray "open" through an outer wall) keeps the search
-// to the placements. `win` and `state` are for walkRoute(); `reached`: checked edges lead there.
+// Cheapest over checked edges, searched in the box they reach. A box too big for any maze (a
+// stray open edge) is cut to the placements.
 template <uint8_t N>
 inline uint16_t
 cheapestChecked(ExplorerT<N> &e, const Placements &places, typename ExplorerT<N>::Index from,
@@ -304,7 +291,7 @@ cheapestChecked(ExplorerT<N> &e, const Placements &places, typename ExplorerT<N>
 
 } // namespace detail
 
-// Uses the planner's scratch (`seen`, `queue`, `cost`, `pred`).
+// Uses the planner's scratch.
 template <uint8_t N>
 inline Proof explorerProof(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
                            typename ExplorerT<N>::Index goal, const CostModel &model)
@@ -342,7 +329,7 @@ inline Proof explorerProof(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
         detail::walkRoute<N>(e, knownWin, state, [&](typename E::Index, Dir) { ++p.steps; });
         return p;
     }
-    // The last unchecked edge met walking the best open route back is the nearest the start.
+    // The last unchecked edge met walking back is the nearest the start.
     detail::search(e, from, goal, false, bestWin, model, detail::kNoPath, state);
     p.status = ProofStatus::NotYet;
     detail::walkRoute<N>(e, bestWin, state, [&](typename E::Index prev, Dir d) {
@@ -355,10 +342,8 @@ inline Proof explorerProof(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
     return p;
 }
 
-// First step of the shortest path from `from` to `goal` over checked edges, keeping out of the
-// start tile when another way exists (re-entering it before the finish aborts the attempt); with
-// `mustAvoidStart` always, so that a goal reachable only through it has no route. False: no such
-// path, or `from` is the goal. Uses the planner's scratch.
+// First step of the fewest-tiles route over checked edges, keeping out of the start tile when
+// another way exists (`mustAvoidStart`: always). Uses the planner's scratch.
 template <uint8_t N>
 inline bool explorerRoute(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
                           typename ExplorerT<N>::Index goal, Dir &step, bool mustAvoidStart = false)
@@ -370,7 +355,6 @@ inline bool explorerRoute(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
         (mustAvoidStart || detail::flood(e, from, goal, true) == detail::kNoPath)) {
         return false;
     }
-    // Walk back from the goal; the last step met is the one that leaves `from`.
     for (typename ExplorerT<N>::Index cur = goal; cur != from;) {
         const Dir d = static_cast<Dir>(e.seen[cur]);
         step = d;
@@ -379,15 +363,13 @@ inline bool explorerRoute(ExplorerT<N> &e, typename ExplorerT<N>::Index from,
     return true;
 }
 
-// A planned route: where explorerRouteNext() finds it in the planner's scratch.
 struct TimedRoute {
     Window win = {};
     uint16_t state = 0;
 };
 
-// The cheapest route by `model` over checked edges, from where the map's robot stands, facing as it
-// does, to `goal`, keeping out of the start tile as explorerRoute() does. Kept in the planner's
-// scratch (`pred`) until the next plan or proof. False: no route, or the robot is on the goal.
+// The cheapest route over checked edges from the robot to `goal`, left in the planner's scratch
+// until the next plan or proof.
 template <uint8_t N>
 inline bool explorerPlanRoute(ExplorerT<N> &e, typename ExplorerT<N>::Index goal,
                               const CostModel &model, bool mustAvoidStart, TimedRoute &route)
@@ -406,15 +388,14 @@ inline bool explorerPlanRoute(ExplorerT<N> &e, typename ExplorerT<N>::Index goal
                                    route.state, reached) != detail::kNoPath;
 }
 
-// The step the planned route takes from `tile`. False: the route does not pass through `tile`, or a
-// wall has been recorded on the rest of it from there: plan again.
+// False: not on the route, or a wall now lies on the rest of it: plan again.
 template <uint8_t N>
 inline bool explorerRouteStepFrom(const ExplorerT<N> &e, const TimedRoute &route,
                                   typename ExplorerT<N>::Index tile, Dir &step)
 {
     bool found = false;
     bool cut = false;
-    // Walked from the goal back, so every edge met before `tile` is still ahead of it.
+    // Walked from the goal, so edges met before `tile` are still ahead.
     detail::walkRoute<N>(e, route.win, route.state, [&](typename ExplorerT<N>::Index prev, Dir d) {
         if (found) {
             return;
@@ -428,7 +409,6 @@ inline bool explorerRouteStepFrom(const ExplorerT<N> &e, const TimedRoute &route
     return found && !cut;
 }
 
-// The same from where the robot stands: the next step of the drive.
 template <uint8_t N>
 inline bool explorerRouteNext(const ExplorerT<N> &e, const TimedRoute &route, Dir &step)
 {

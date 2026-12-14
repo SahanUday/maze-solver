@@ -1,7 +1,3 @@
-// ============================================================================
-//  test_heading.cpp  --  gyro bias averaging and yaw integration, on synthetic readings.
-// ============================================================================
-
 #include <unity.h>
 
 #include "motion/Heading.h"

@@ -1,8 +1,7 @@
 // ============================================================================
-//  motors.cpp  --  Fast PWM (mode 14, ICRn = TOP) at MOTOR_PWM_FREQ_HZ.
-//  Left motor on Timer4 (OC4A/OC4B), right on Timer1 (OC1A/OC1B). The idle leg
-//  is disconnected from its timer and held low, so duty 0 is a true constant
-//  low rather than OCRnx = 0's one-clock spike. See docs/architecture/modules/motors.md.
+// motors.cpp  --  Fast PWM (mode 14, ICRn = TOP): left on Timer4, right on Timer1. The idle leg
+// is disconnected and held low, so duty 0 has no one-clock spike.
+// docs/architecture/modules/motors.md
 // ============================================================================
 
 #include "hal/motors.h"
@@ -14,7 +13,7 @@
 #include "spec/measurements/Robot.h"
 #include "spec/pins/PinMap.h"
 
-// The register code below is hand-mapped to these pins.
+// Hand-mapped to these pins.
 static_assert(PIN_MOTOR_L_RPWM == 6 && PIN_MOTOR_L_LPWM == 7 && PIN_MOTOR_L_EN == 8,
               "left motor must be PH3/PH4 (OC4A/OC4B) + PH5 enable");
 static_assert(PIN_MOTOR_R_RPWM == 11 && PIN_MOTOR_R_LPWM == 12 && PIN_MOTOR_R_EN == 10,

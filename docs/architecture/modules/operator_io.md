@@ -1,27 +1,27 @@
 # operator_io
 
-The panel's pins: sets their modes, reads the start button and the DIP bank, writes the two LEDs.
-`src/app/operator_io.*`, non-critical glue on the Arduino framework
-([0001](../decisions/0001-hybrid-hardware-abstraction.md)). What the DIP means and what the LEDs show is
-[panel](panel.md); `src/main.cpp` joins the two.
+The pins of the operator controls: start button, 4-way DIP switch and two LEDs. What they mean is
+[panel](panel.md).
+
+- **Code:** [operator_io.h](../../../src/app/operator_io.h), [operator_io.cpp](../../../src/app/operator_io.cpp)
+- **Tests:** none on the host (pins only)
 
 ## Interface
 
-- `operatorIoInit()` - the LEDs as outputs; the DIP pins and the start button as inputs with pull-ups. A
-  Mega pin starts as an input with no pull-up, so an open switch would float.
-- `operatorIoDip()` - bit i set while `PIN_DIP[i]` is ON (pulled to GND). An unwired bank reads 0, which is
-  explore. `main.cpp` reads it only while the run waits for its start.
-- `operatorIoStartButton()` - the raw button: true while pressed.
-- `operatorIoTick(nowMs, view)` - shows a `PanelView` on the LEDs; a pin is written only when it changes.
+| Function | Does |
+|---|---|
+| `operatorIoInit()` | LEDs as outputs; button and DIP pins as inputs with pull-ups |
+| `operatorIoDip()` | bit i set while switch i is on |
+| `operatorIoStartButton()` | the raw button: true while pressed |
+| `operatorIoTick(nowMs, view)` | shows a `PanelView` on the LEDs |
 
 ## Pins
 
-`PIN_BTN_START` (D38), `PIN_DIP` (D40/D42/D44/D46), `PIN_LED_STATUS` (D22), `PIN_LED_ERROR` (D24) in
-`spec/pins/PinMap.h`, tagged `[FIXED]`: checked on the PCB 2026-11-30 (decisions/0029). A `static_assert` ties `PIN_DIP` to the panel's four
-positions. There is no `Serial` output: the LEDs are the readout.
+| Control | Pin |
+|---|---|
+| Start button | D38 |
+| DIP 1-4 | D40, D42, D44, D46 |
+| Status LED (green) | D22 |
+| Error LED (red) | D24 |
 
-## Status
-
-Wired on the PCB and checked on the robot 2026-11-30 (decisions/0029): each DIP position, both LEDs and the
-button respond on their pins. With the wheels lifted the run waited 20 s untouched and started only after a
-press.
+This is not time-critical, so it uses the Arduino framework.

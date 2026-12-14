@@ -1,7 +1,3 @@
-// ============================================================================
-//  heading_estimator.cpp  --  see heading_estimator.h.
-// ============================================================================
-
 #include "app/heading_estimator.h"
 
 #include <Arduino.h>
@@ -15,19 +11,13 @@
 namespace
 {
 
-// The IMU is the one driver that can be absent (an unplugged I2C device answers nothing), so the
-// loop has to cope with it never coming up.
+// The IMU can be absent (unplugged); the loop runs without it.
 bool g_imuPresent = false;
 GyroBias g_gyroBias;
 Heading g_heading;
 
-// Average the yaw rate with the robot held still: an uncorrected gyro bias integrates into heading
-// without bound (decisions/0008). Blocking, and only at boot - the control loop has not started
-// yet. ~1.4 s per attempt: the chip updates at 1 kHz, so 1 ms between reads keeps the samples
-// independent. A capture whose readings scatter (the robot was being moved) is rejected by
-// gyroBiasFinish() and repeated, up to GYRO_BIAS_MAX_ATTEMPTS times: a wrong zero is silent, a
-// missing one is obvious.
-// Returns false, with g_gyroBias left as it was, if every attempt was rejected.
+// Average the yaw rate with the robot still. Blocking, ~1.4 s per attempt, 1 ms
+// between reads so samples are independent. A scattered capture is repeated; false if all fail.
 bool calibrateGyroBias()
 {
     for (uint8_t attempt = 1; attempt <= GYRO_BIAS_MAX_ATTEMPTS; ++attempt) {
@@ -81,9 +71,7 @@ bool headingEstimatorInit()
 
 void headingEstimatorRead(RobotState &state)
 {
-    // A failed transfer leaves state.imu and state.yawRateDps holding the previous sample, and
-    // skips the integration rather than integrating a stale rate twice. A dropped tick loses
-    // whatever rotation happened during it; nothing counts it yet.
+    // A failed transfer keeps the last sample and skips the integration.
     if (g_imuPresent && imuRead(state.imu)) {
         state.yawRateDps = headingUpdate(g_heading, g_gyroBias, state.imu.gyro[IMU_GYRO_AXIS_YAW],
                                          CONTROL_LOOP_PERIOD_MS);

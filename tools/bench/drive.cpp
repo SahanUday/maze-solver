@@ -1,5 +1,5 @@
 // ============================================================================
-//  tools/bench/drive.cpp  --  the only place the bench writes the motors.
+// tools/bench/drive.cpp  --  the only place the bench writes the motors.
 // ============================================================================
 
 #include "bench.h"

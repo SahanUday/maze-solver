@@ -1,10 +1,6 @@
 // ============================================================================
-//  eeprom_avr.h  --  the ATmega2560's EEPROM as an EepromPort (store/EepromPort.h).
-//
-//  Non-critical glue (ADR 0001): avr-libc's byte functions. eeprom_write_byte() waits for the
-//  write before it, starts this one with interrupts held off for the two-instruction unlock, and
-//  returns without waiting for it; eeprom_is_ready() says when it has finished. Header-only, so
-//  the bench firmware can include it without a .cpp of its own.
+// eeprom_avr.h  --  the chip's EEPROM as an EepromPort (store/EepromPort.h), on avr-libc's byte
+// functions. Header-only, so the bench firmware can include it.
 // ============================================================================
 
 #pragma once
@@ -15,7 +11,7 @@
 #include "spec/fixed/Hardware.h"
 #include "store/EepromPort.h"
 
-// The spec's size is the chip's: the layout's static_asserts are only as good as this number.
+// The layout's static_asserts are only as good as this number.
 static_assert(EEPROM_BYTES == E2END + 1, "EEPROM_BYTES (spec/fixed/Hardware.h) must be the chip's");
 
 namespace eeprom_avr_detail

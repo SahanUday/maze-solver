@@ -1,6 +1,5 @@
 // ============================================================================
-//  line_sensors.h  --  8-channel analog IR reflectance array driver.
-//  docs/architecture/modules/line_sensors.md
+// line_sensors.h  --  8-channel analog IR array driver.
 // ============================================================================
 
 #pragma once
@@ -9,9 +8,8 @@
 
 #include "spec/fixed/Hardware.h"
 
-// Takes over the ADC and PORTF, turns the emitters on and waits for them to settle. Call once.
+// Takes the ADC and PORTF and turns the emitters on. Call once.
 void lineSensorsInit();
 
-// One 10-bit ADC conversion per channel, index 0 = A0 = module D1. Lower = more reflection.
-// Blocks for ~240 us.
+// 10-bit counts, index 0 = D1, lower = more reflection. Blocks ~240 us.
 void lineSensorsRead(uint16_t (&counts)[IR_CHANNEL_COUNT]);

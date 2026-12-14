@@ -1,71 +1,46 @@
 # run_loop
 
-One control tick of a run: sensors in, drive command out. Pure logic in
-`include/mission/RunLoop.h`, tested by `test/unit/test_run_loop/`; `src/main.cpp` is the thin shell that reads the
-hardware and applies the result.
+One control tick of a run: sensor data in, drive command out. [main.cpp](../../../src/main.cpp) only reads the
+hardware, calls this, and applies the result.
+
+- **Code:** [RunLoop.h](../../../include/mission/RunLoop.h)
+- **Tests:** [test_run_loop](../../../test/unit/test_run_loop/)
+
+## One tick
+
+```mermaid
+flowchart TB
+    rs["RobotState"] --> p["perceive()"]
+    p --> m["mission manager<br/>starts the run on 'go', steps the part"]
+    m --> s["note a map save if one is due"]
+    s --> c["DriveCommand + heading correction"]
+```
+
+When a save is due, `main.cpp` cuts the motors instead of applying the command, saves with the robot standing,
+and carries on from rest.
 
 ## Interface
 
-- `RunLoop` - the perceiver, the latest `Perception`, the mission manager
-  ([mission_manager](mission_manager.md)) and its parameters.
-- `runLoopInit(rl, imuPresent, lineCal, parts)` - a run not yet started. `lineCal` is the IR array's
-  calibration or null. Without a usable channel the run is `wallsOnly`; without a gyro it is failed
-  (`NoImu`). `parts` is which parts of the course to run (all of them by default).
-- `runLoopTick(rl, state, go, headingFixDeg)` - one tick; returns the
-  `DriveCommand`. `headingFixDeg` is what to subtract from the gyro heading. `go` is the operator's
-  start, from the panel's `PanelStart` ([panel](panel.md)).
-- `runLoopSelect(rl, mode)`, `runLoopPanelMode(rl, mode)` - set the run up for the panel's mode while it waits
-  to start: explore, or the safe or fast run on the maps kept in the EEPROM ([kept_run](kept_run.md)). A speed
-  run with no usable maps (or no line calibration) is refused: `runLoopPanelMode` gives the panel `Refused`.
-  Done once per setting; the mission is reset only while it waits. The setting also says what the run may
-  write: explore arms the saves (`runSaveArm`), the safe run saves what it corrected (`runSaveWriteBack`).
-- `runLoopSetStore(rl, port, status)` - the EEPROM the run saves its maps to and what it held at boot;
-  without it nothing is saved.
-- `runLoopSaveDue(rl)`, `runLoopSave(rl)` - a map save is due after the tick; the caller stops the
-  robot and cuts the motors, then `runLoopSave()` writes it and waits for the EEPROM
-  ([storage](storage.md)).
-- `runLoopPanelRun(rl, counting)` - the run as the panel shows it: a run whose last map save did not
-  read back shows as ended badly.
+| Function | Does |
+|---|---|
+| `runLoopInit(rl, imuPresent, lineCal, parts)` | a run not yet started; no gyro = failed, no line calibration = walls only |
+| `runLoopSelect`, `runLoopPanelMode` | set the run up for the DIP setting while it waits |
+| `runLoopTick(rl, state, go, headingFixDeg)` | one tick, returns the `DriveCommand` |
+| `runLoopSetStore`, `runLoopSaveDue`, `runLoopSave` | the EEPROM the maps go to, and saving them |
+| `runLoopPanelRun` | the run's state as the LEDs show it |
 
-## How it works
+A safe or fast run without usable maps and a line calibration is refused. Only an explore run may save new
+maps; a safe run may save its corrections.
 
-1. `RobotState` goes through `perceive()`.
-2. The mission manager takes the tick: it starts the run when told `go` and steps the parts.
-   `setup()` has zeroed the gyro with the robot held still by then.
-3. The mission's heading correction is handed back for the caller to apply.
-4. `runSaveTick()` notes a map save the tick has made due ([storage](storage.md)).
+## Guarantees
 
-`main.cpp` applies the command: `motorsEnable()` when `enable` changes, `motorSet()` for both
-wheels, and the heading fix through the heading estimator (`src/app/heading_estimator.*`). The
-serial lines come from `src/app/telemetry.*`; the DIP bank and the LEDs, which show the mission's
-stage, from `src/app/operator_io.*` and the panel ([panel](panel.md)). When a save is due it cuts the
-motors instead and writes it before the next tick: the robot is standing still.
+- `RobotState` is only read.
+- A command with `enable` false leaves the motors coasting: before the start, without a gyro, after a fault.
+- The motors are driven only through the returned command.
 
-## Invariants
+## Serial log
 
-- `RobotState` is copied, never written.
-- A command with `enable` false leaves the drivers coasting: before the start, no gyro, a fault.
-- The motors are touched only through the command this returns.
-
-## Status
-
-Host tests cover the start, the mode, the calibration and the map save. Ran on the robot at the mid-evaluation (tag `v0.1-section-a`). `main.cpp` loads the
-stored IR calibration at boot ([line_sense](line_sense.md)) and passes it; without a usable one the
-run is walls only: it explores every reachable tile and stops (`Done`).
-
-## Status line
-
-While the run is going, `src/app/telemetry.cpp` prints one CSV line every `RUN_LOG_EVERY_MS` (200 ms; 0 =
-off) after a `# status ...` header: time, phase, fault, moves, turns, flags (1 marker seen, 2 gap
-seen, 4 turning to the exit), odometer, speed, heading, the three ultrasonics (0 = no echo), the IR
-floor class (0 black, 1 white, 2 air, 3 mixed), the line error, the eight raw IR counts, the drive duty
-and Section B's `looks` (edges looked at for the proof) and `proved` (the path's length in tiles, 0
-until proved). Moves and turns are those of the explorer of the part running, so Section B's in its
-parts. Integers only. A phase change also prints
-`run: phase N fault F moves M turns T part P looks L proved R`.
-
-So that a run's map can be checked against the maze afterwards, each section's map is printed once, as
-`map A side 7 pos P heading H cells <hex> visited <hex>`: a byte per cell (low nibble the walls N E S W,
-high nibble the edges looked at), row by row from the map's north, then a bit per visited cell, lowest
-bit first. Section A's is printed when the run goes past its proof or stops in Section A, only in a run
-that began there; Section B's when the run stops in it (map `B`, side 17).
+While running, [telemetry](../../../src/app/telemetry.cpp) prints a CSV status line every 200 ms
+(`RUN_LOG_EVERY_MS`, 0 = off) under a `# status ...` header that names the columns, plus a line at every change
+of phase. Each section's map is printed once (`map A ...`, `map B ...`: cell and visited bytes in hex) so it can be
+checked against the real maze.

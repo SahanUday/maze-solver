@@ -1,7 +1,6 @@
 // ============================================================================
-//  ultrasonic.cpp  --  3x HC-SR04, round-robin, PCINT echo edges timed on
-//  Timer5. Timer1 and Timer4 belong to the motor PWM, so the echo clock runs
-//  on a timer of its own. See docs/architecture/modules/ultrasonic.md.
+// ultrasonic.cpp  --  3x HC-SR04, round-robin, echo edges by PCINT on Timer5 (Timers 1 and 4
+// are the motors'). docs/architecture/modules/ultrasonic.md
 // ============================================================================
 
 #include "hal/ultrasonic.h"
@@ -21,7 +20,7 @@ static_assert(US_SENSOR_COUNT == 3, "front, left, right");
 static_assert(US_SLOT_MS % CONTROL_LOOP_PERIOD_MS == 0, "slot must be whole ticks");
 static_assert(US_TIMER_PRESCALER == 8, "TCCR5B below hardcodes CS51");
 
-// The register code below is hand-mapped to these pins.
+// Hand-mapped to these pins.
 static_assert(PIN_US_FRONT_TRIG == 31, "front trigger must be pin 31 (PC6)");
 static_assert(PIN_US_LEFT_TRIG == 33, "left trigger must be pin 33 (PC4)");
 static_assert(PIN_US_RIGHT_TRIG == 35, "right trigger must be pin 35 (PC2)");
@@ -29,13 +28,10 @@ static_assert(PIN_US_FRONT_ECHO == A10, "front echo must be A10 (PK2, PCINT18)")
 static_assert(PIN_US_LEFT_ECHO == A12, "left echo must be A12 (PK4, PCINT20)");
 static_assert(PIN_US_RIGHT_ECHO == A11, "right echo must be A11 (PK3, PCINT19)");
 
-// Trigger pins 31/33/35 on PORTC.
 static constexpr uint8_t kTrigBits[US_SENSOR_COUNT] = {_BV(PC6), _BV(PC4), _BV(PC2)};
 
-// Echo pins A10/A12/A11 (front/left/right) on PORTK.
 static constexpr uint8_t kEchoBits[US_SENSOR_COUNT] = {_BV(PK2), _BV(PK4), _BV(PK3)};
 
-// Mounting offsets, same order as the Ultrasonic enum.
 static constexpr int16_t kOffsetMm[US_SENSOR_COUNT] = {US_OFFSET_FRONT_MM, US_OFFSET_LEFT_MM,
                                                        US_OFFSET_RIGHT_MM};
 
@@ -43,7 +39,6 @@ static constexpr uint8_t kTrigMask = kTrigBits[0] | kTrigBits[1] | kTrigBits[2];
 static constexpr uint8_t kEchoMask = kEchoBits[0] | kEchoBits[1] | kEchoBits[2];
 static constexpr uint8_t kSlotTicks = US_SLOT_MS / CONTROL_LOOP_PERIOD_MS;
 
-// Written by the ISR.
 static volatile uint16_t g_startTicks = 0;
 static volatile uint16_t g_endTicks = 0;
 static volatile bool g_haveStart = false;
@@ -91,17 +86,14 @@ static void storeResult(uint8_t s, UltrasonicReading r)
 
 void ultrasonicInit()
 {
-    // Triggers are outputs, held low.
     DDRC |= kTrigMask;
     PORTC = static_cast<uint8_t>(PORTC & ~kTrigMask);
 
-    // Echoes are inputs, pull-ups off.
-    // PK0/PK1 (A8, A9) are left alone: they stay free for analog inputs.
+    // Echoes are inputs, no pull-ups.
     DDRK = static_cast<uint8_t>(DDRK & ~kEchoMask);
     PORTK = static_cast<uint8_t>(PORTK & ~kEchoMask);
 
-    // Timer5 normal mode, prescaler 8.
-    // 0.5us per tick, wraps at 32.7ms.
+    // Timer5 normal mode, prescaler 8: 0.5 us a tick.
     TCCR5A = 0;
     TCCR5B = _BV(CS51);
     TIMSK5 = 0;
@@ -116,7 +108,6 @@ void ultrasonicInit()
 
 void ultrasonicUpdate()
 {
-    // Harvest as soon as the echo lands.
     if (!g_slotStored && g_haveEnd) {
         uint16_t start = 0;
         uint16_t end = 0;
@@ -135,7 +126,7 @@ void ultrasonicUpdate()
     }
     g_tickInSlot = 0;
 
-    // Silence is not an empty corridor. Report it as invalid.
+    // Silence is not an empty corridor: report it invalid.
     if (!g_slotStored) {
         storeResult(g_sensor, UltrasonicReading{});
     }
@@ -154,10 +145,8 @@ uint8_t ultrasonicValidMask()
     return g_validMask;
 }
 
-// Shared by all of PORTK.
-// PCMSK2 admits only the active sensor.
-// Timer5's 16-bit temp register is per timer (datasheet p. 137-138), so the motor
-// timers are unaffected. Any main-context TCNT5/OCR5x/ICR5 access needs ATOMIC_BLOCK.
+// PCMSK2 admits only the active sensor. Timer5's temp register is its own (datasheet p. 137-138);
+// main-context access to TCNT5 would need ATOMIC_BLOCK.
 ISR(PCINT2_vect)
 {
     const uint16_t now = TCNT5;

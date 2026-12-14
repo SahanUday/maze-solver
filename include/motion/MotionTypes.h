@@ -5,8 +5,7 @@
 
 #pragma once
 
-// What a primitive wants this tick. Distance is on the odometer's scale; heading is the gyro's
-// (deg, CCW positive, [-180, 180)).
+// Distance on the odometer; heading in gyro degrees, CCW positive, [-180, 180).
 struct MotionTarget {
     float distRefMm = 0.0f;
     float speedRefMmS = 0.0f;
@@ -20,7 +19,6 @@ struct MotionTarget {
     bool forwardOnly = false; // steering may not slow a wheel below half the drive
 };
 
-// What the robot is doing: odometer and gyro.
 struct MotionFeedback {
     float distMm = 0.0f;
     float speedMmS = 0.0f;
