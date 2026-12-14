@@ -89,6 +89,8 @@ struct Straight {
     float vEndMmS = 0.0f; // arrival speed; 0 = stop
     float headingRefDeg = 0.0f;
     bool fresh = true; // the next step is the first of the move
+    // Below this on the odometer, an arc's heading integral is dropped once the heading crosses.
+    float unwindUntilMm = -1.0e9f;
     ProgressWatch watch;
 };
 
@@ -104,6 +106,7 @@ inline void straightBeginFrom(Straight &s, float refMm, float refSpeedMmS, float
     s.vEndMmS = vEndMmS;
     s.headingRefDeg = headingRefDeg;
     s.fresh = false;
+    s.unwindUntilMm = -1.0e9f;
     progressBegin(s.watch, absf(distMm));
 }
 
@@ -161,6 +164,7 @@ inline MoveStatus straightStep(Straight &s, const PlanParams &plan, const Motion
     out.headingRefDeg = headingWrapDeg(s.headingRefDeg + trimDeg);
     out.yawRateRefDps = 0.0f;
     out.pivot = false;
+    out.unwindTurn = fb.distMm < s.unwindUntilMm;
     out.newMove = s.fresh;
     s.fresh = false;
 
@@ -256,7 +260,7 @@ struct ArcParams {
     // Share of the arc at each end over which the turn rate eases in and out (below 0.5; 0 = plain
     // circle). The arc is lengthened to end at the same point.
     float rampFrac = 0.0f;
-    // Start this much late: the robot came out of its arcs on the inside of the corner.
+    // Start this much late after the tangent point.
     float entryLateMm = 0.0f;
     // A move from rest with its first arc entry within this keeps to the arc speed (0 = never).
     float restLegCapMm = 0.0f;
@@ -265,6 +269,16 @@ struct ArcParams {
     // An arc straight after an arc: its speed cap and late start (0 = as the others).
     float chainSpeedMmS = 0.0f;
     float chainEntryLateMm = 0.0f;
+    // How far toward the outside the robot comes out of an arc; the next one allows for it.
+    float exitWideMm = 0.0f;
+    // The map's wall ahead places an entry (fixGateMm 0 = odometer only): two front readings
+    // within fixAgreeMm of each other and fixGateMm of the plan, fixSquareDeg square, off a wall
+    // up to fixTiles past the corner tile. An arc no more than fixIntoMm in can still be put off.
+    float fixGateMm = 0.0f;
+    float fixAgreeMm = 0.0f;
+    float fixSquareDeg = 0.0f;
+    float fixIntoMm = 0.0f;
+    uint8_t fixTiles = 0;
 };
 
 struct Arc {
@@ -351,6 +365,13 @@ inline void arcBegin(Arc &a, float entryMm, float refMm, float refSpeedMmS, floa
     a.speedMmS = speedMmS;
     a.startHeadingDeg = startHeadingDeg;
     progressBegin(a.watch, a.targetMm - entryMm);
+}
+
+// Begin a running arc farther on: it has barely turned yet.
+inline void arcPutOff(Arc &a, float entryMm)
+{
+    a.targetMm += entryMm - a.startMm;
+    a.startMm = entryMm;
 }
 
 // The heading follows the odometer, not the speed reference: a lagging robot would turn early.

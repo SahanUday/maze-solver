@@ -167,6 +167,12 @@ inline void keptParamsSet(MissionParams &p, bool fast)
     p.step.arc.restLegSpeedMmS = KEPT_FAST_ARC_REST_LEG_SPEED_MM_S;
     p.step.arc.chainSpeedMmS = KEPT_FAST_ARC_CHAIN_SPEED_MM_S;
     p.step.arc.chainEntryLateMm = KEPT_FAST_ARC_CHAIN_LATE_MM;
+    p.step.arc.exitWideMm = KEPT_FAST_ARC_EXIT_WIDE_MM;
+    p.step.arc.fixGateMm = KEPT_FAST_ARC_WALL_GATE_MM;
+    p.step.arc.fixAgreeMm = KEPT_FAST_ARC_WALL_AGREE_MM;
+    p.step.arc.fixSquareDeg = KEPT_FAST_ARC_WALL_SQUARE_DEG;
+    p.step.arc.fixTiles = KEPT_FAST_ARC_WALL_TILES;
+    p.step.arc.fixIntoMm = KEPT_FAST_ARC_WALL_INTO_MM;
     // The line keeps lineControl.
     p.control.kpTurn = fast ? KEPT_FAST_KP_TURN : KEPT_SAFE_KP_TURN;
     p.control.kdTurn = fast ? KEPT_FAST_KD_TURN : KEPT_SAFE_KD_TURN;

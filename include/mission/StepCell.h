@@ -46,7 +46,12 @@ struct StepCellParams {
     EdgeParams edge{EDGE_WALL_MAX_MM, EDGE_OPEN_MIN_MM, EDGE_CONFIRM};
     float edgeGateMm = EDGE_GATE_MM;
     float sideForwardMm = US_SIDE_FORWARD_MM; // the side sensors, ahead of the axle
-    float edgeBeamTan = 0.0f;                 // tan(SIDE_EDGE_BEAM_DEG)
+    // The off-centre distance for the next arc: both walls, this far into a move and this
+    // square to it, clamped to sideMaxMm.
+    float sideSettleMm = SIDE_OFFSET_SETTLE_MM;
+    float sideSquareDeg = SIDE_OFFSET_SQUARE_DEG;
+    float sideMaxMm = SIDE_OFFSET_MAX_MM;
+    float edgeBeamTan = 0.0f;                                      // tan(SIDE_EDGE_BEAM_DEG)
     float sideFaceMm[2] = {US_OFFSET_LEFT_MM, US_OFFSET_RIGHT_MM}; // face out from the centreline
     float pitchMinMm = TILE_PITCH_MIN_MM;
     float pitchMaxMm = TILE_PITCH_MAX_MM;
@@ -117,6 +122,11 @@ struct StepCell {
     // The corner tile has a wall straight on, so the front sensor may place the entry.
     bool arcWallAhead = true;
     bool afterArc = false; // began where an arc ended: an arc it leads to is the next of a chain
+    // Off the centre line, + right: from both walls in this move, else from the last arc.
+    bool sideSeen = false;
+    float sideMm = 0.0f;
+    float sideFromMm = 0.0f; // the odometer where the move began
+    float exitSideMm = 0.0f;
 };
 
 inline float stepCellPitch(const StepCell &sc, const StepCellParams &p)
@@ -167,6 +177,8 @@ inline void begin(StepCell &sc, const StepCellParams &p, const MotionFeedback &f
     sc.haveBoundary = false;
     sc.arcApproach = false;
     sc.arcWallAhead = true;
+    sc.sideSeen = false;
+    sc.sideFromMm = fb.distMm;
 }
 
 } // namespace step_detail
@@ -177,6 +189,7 @@ inline void stepCellBegin(StepCell &sc, const StepCellParams &p, const MotionFee
     step_detail::begin(sc, p, fb, headingRefDeg, stepCellPitch(sc, p));
     sc.originMm = fb.distMm;
     sc.afterArc = false;
+    sc.exitSideMm = 0.0f;
 }
 
 inline void stepCellResume(StepCell &sc, const StepCellParams &p, const MotionFeedback &fb,
@@ -253,6 +266,59 @@ inline void stepCellCapRestLeg(StepCell &sc, const StepCellParams &p)
     }
 }
 
+// The last new front readings and where each was taken. Kept across moves: an entry's readings
+// come while the arc before it ends.
+struct FrontTrail {
+    static constexpr uint8_t kSize = 3;
+    float distMm[kSize] = {};
+    uint16_t frontMm[kSize] = {}; // 0 = none
+    int16_t headingDeg[kSize] = {};
+    uint8_t newest = 0;
+};
+
+inline void frontTrailPush(FrontTrail &t, const MotionFeedback &fb, const WallView &wv)
+{
+    if (!wv.frontValid || wv.frontMm == t.frontMm[t.newest]) {
+        return;
+    }
+    t.newest = static_cast<uint8_t>((t.newest + 1) % FrontTrail::kSize);
+    t.distMm[t.newest] = fb.distMm;
+    t.frontMm[t.newest] = wv.frontMm;
+    t.headingDeg[t.newest] = static_cast<int16_t>(headingWrapDeg(fb.headingDeg));
+}
+
+// Where on the odometer the robot is `expectedMm` from the wall, by the newest two readings that
+// fit (ArcParams). False: fewer than two, or they differ.
+inline bool frontTrailPlace(const FrontTrail &t, const ArcParams &a, float headingDeg,
+                            float expectedMm, float plannedMm, float &atMm)
+{
+    float first = 0.0f;
+    bool have = false;
+    for (uint8_t i = 0; i < FrontTrail::kSize; ++i) {
+        const uint8_t k =
+            static_cast<uint8_t>((t.newest + FrontTrail::kSize - i) % FrontTrail::kSize);
+        if (t.frontMm[k] == 0 || absf(headingWrapDeg(static_cast<float>(t.headingDeg[k]) -
+                                                     headingDeg)) > a.fixSquareDeg) {
+            continue;
+        }
+        const float at = t.distMm[k] + static_cast<float>(t.frontMm[k]) - expectedMm;
+        if (absf(at - plannedMm) > a.fixGateMm) {
+            continue; // another wall, or a stray echo
+        }
+        if (!have) {
+            first = at;
+            have = true;
+            continue;
+        }
+        if (absf(at - first) > a.fixAgreeMm) {
+            return false;
+        }
+        atMm = 0.5f * (at + first);
+        return true;
+    }
+    return false;
+}
+
 inline void stepCellContinueToArc(StepCell &sc, const StepCellParams &p)
 {
     sc.afterArc = false; // a whole tile of straight lies behind
@@ -278,6 +344,7 @@ inline void stepCellBeginToArc(StepCell &sc, const StepCellParams &p, const Moti
                                float headingRefDeg)
 {
     sc.afterArc = false;
+    sc.exitSideMm = 0.0f;
     step_detail::begin(sc, p, fb, headingRefDeg,
                        stepCellPitch(sc, p) - stepCellArcEntryShortMm(sc, p));
     sc.straight.vEndMmS = stepCellArcSpeed(sc, p);
@@ -287,24 +354,36 @@ inline void stepCellBeginToArc(StepCell &sc, const StepCellParams &p, const Moti
     stepCellCapRestLeg(sc, p);
 }
 
+// Off the centre line, + right: the walls' word, else what the last arc left.
+inline float stepCellSideMm(const StepCell &sc, const StepCellParams &p)
+{
+    const float side = sc.sideSeen ? sc.sideMm : sc.exitSideMm;
+    return clampSymmetric(side, p.sideMaxMm);
+}
+
 // After an arc that ended at `endMm` on `refMm`: to the next arc's entry (`toArc`) or the next
-// centre.
+// centre. Entered off centre, the arc left the robot `aheadMm` farther on than the odometer says,
+// and `exitSideMm` off the new centre line.
 inline void stepCellBeginAfterArc(StepCell &sc, const StepCellParams &p, const MotionFeedback &fb,
                                   float endMm, float refMm, float refSpeedMmS, float headingRefDeg,
-                                  float radiusMm, bool toArc)
+                                  float radiusMm, bool toArc, float aheadMm = 0.0f,
+                                  float exitSideMm = 0.0f)
 {
     sc.afterArc = true;
     const float pitch = stepCellPitch(sc, p);
     const float legMm =
-        toArc ? pitch - radiusMm - stepCellArcEntryShortMm(sc, p) : pitch - radiusMm;
-    const float distMm = endMm - refMm + legMm;           // from the reference to the leg's end
+        (toArc ? pitch - radiusMm - stepCellArcEntryShortMm(sc, p) : pitch - radiusMm) - aheadMm;
+    float distMm = endMm - refMm + legMm;   // from the reference to the leg's end
+    distMm = distMm > 0.0f ? distMm : 0.0f; // a short leg behind the reference is not a reverse
     step_detail::begin(sc, p, fb, headingRefDeg, distMm); // the per-cell state; the move below
     straightBeginFrom(sc.straight, refMm, refSpeedMmS, distMm, p.cruiseMmS,
                       toArc ? stepCellArcSpeed(sc, p) : 0.0f, headingRefDeg);
     sc.plannedMm = sc.straight.targetMm;
-    sc.originMm = endMm - radiusMm;
+    sc.originMm = endMm - radiusMm - aheadMm;
     sc.cells = toArc ? 0 : 1;
     sc.arcApproach = toArc;
+    sc.exitSideMm = exitSideMm;
+    sc.straight.unwindUntilMm = endMm + pitch;
 }
 
 // Cells covered since the move began: those planned, less those still half a tile or more ahead.
@@ -582,6 +661,11 @@ inline MoveStatus stepCellStep(StepCell &sc, const StepCellParams &p, const Moti
     const bool hold = p.frontStopMm > 0.0f && frontLogic(sc, p, fb, wv, dtMs);
 
     const float trim = wallSteerTrim(sc.steer, wv, p.wall, fb.headingDeg, dtMs);
+    if (sc.steer.mode == WallMode::Both && fb.distMm - sc.sideFromMm >= p.sideSettleMm &&
+        absf(headingWrapDeg(fb.headingDeg - sc.straight.headingRefDeg)) <= p.sideSquareDeg) {
+        sc.sideMm = sc.steer.filtMm;
+        sc.sideSeen = true;
+    }
     if (hold) {
         out.distRefMm = fb.distMm;
         out.speedRefMmS = 0.0f;

@@ -100,8 +100,9 @@ constexpr float KEPT_FAST_ARC_SPEED_MM_S = KEPT_FAST.arcSpeedMmS;
 constexpr float KEPT_FAST_ARC_RADIUS_MM = 130.0f; // 0 = half the tile pitch
 // Share of the arc that eases the turn rate in, and out (0 = plain circle).
 constexpr float KEPT_FAST_ARC_RAMP = 0.4f;
-// Start this late after the tangent point, or the robot comes out inside the corner.
-constexpr float KEPT_FAST_ARC_LATE_BASE_MM = 15.0f;
+// Start this late after the tangent point; the arc comes out wider by as much. [TUNED] 12 mm at
+// the arc speed: at 25 the wheels touched the outer walls.
+constexpr float KEPT_FAST_ARC_LATE_BASE_MM = 2.0f;
 constexpr float KEPT_FAST_ARC_LATE_FROM_MM_S = 425.0f;
 constexpr float KEPT_FAST_ARC_LATE_PER_MM_S = 0.4f;
 constexpr float keptFastArcLateMm(float arcSpeedMmS)
@@ -112,6 +113,16 @@ constexpr float keptFastArcLateMm(float arcSpeedMmS)
                 : 0.0f);
 }
 constexpr float KEPT_FAST_ARC_ENTRY_LATE_MM = keptFastArcLateMm(KEPT_FAST_ARC_SPEED_MM_S);
+// How far toward the outside an arc comes out, for the next leg: the late start less 2 mm.
+// [MEASURED] both walls, one fast run; re-measure if the late start changes.
+constexpr float KEPT_FAST_ARC_EXIT_WIDE_MM = 10.0f;
+// The map's wall ahead places an arc's entry (ArcParams::fixGateMm): by the odometer alone,
+// corners began up to 50 mm early. [MEASURED] readings agree within 10 mm, two tiles out.
+constexpr float KEPT_FAST_ARC_WALL_GATE_MM = 70.0f;
+constexpr float KEPT_FAST_ARC_WALL_AGREE_MM = 15.0f;
+constexpr float KEPT_FAST_ARC_WALL_SQUARE_DEG = 12.0f;
+constexpr uint8_t KEPT_FAST_ARC_WALL_TILES = 2;
+constexpr float KEPT_FAST_ARC_WALL_INTO_MM = 35.0f; // the arc has turned about 4 degrees
 // Cap for an arc straight after an arc: at 475 the pair stuck.
 constexpr float KEPT_FAST_ARC_CHAIN_SPEED_MM_S = 450.0f;
 constexpr float KEPT_FAST_ARC_CHAIN_LATE_MM = keptFastArcLateMm(KEPT_FAST_ARC_CHAIN_SPEED_MM_S);

@@ -695,6 +695,69 @@ static void test_the_leg_between_two_arcs_is_the_late_start()
     TEST_ASSERT_EQUAL_FLOAT(475.0f, r.sc.straight.vEndMmS);
 }
 
+// The next arc allows for the robot being off the centre line: as both walls had it, else as the
+// last arc left it, never more than the clamp; a move from a stop forgets the arc.
+static void test_how_far_off_centre_the_next_arc_takes_the_robot_to_be()
+{
+    const struct {
+        bool bothWalls;
+        float yMm;     // + left of centre
+        bool fromStop; // a new move from a stop after the arc
+        float exitSideMm;
+        float expect; // + right of centre
+        const char *what;
+    } rows[] = {
+        {true, -20.0f, false, 0.0f, 20.0f, "both walls, right of centre"},
+        {true, 20.0f, false, 10.0f, -20.0f, "the walls outrank the arc"},
+        {false, -20.0f, false, 10.0f, 10.0f, "one wall: the last arc"},
+        {false, -20.0f, true, 10.0f, 0.0f, "one wall, from a stop: nothing"},
+        {false, 0.0f, false, 90.0f, 40.0f, "clamped"},
+    };
+    for (const auto &row : rows) {
+        Rig r;
+        r.p.wall.kp = 0.0f; // hold the robot where it is put
+        r.p.wall.ki = 0.0f;
+        r.p.sideSettleMm = 60.0f;
+        r.p.sideMaxMm = 40.0f;
+        r.world.rightWall = row.bothWalls;
+        r.sim.yMm = row.yMm;
+        r.begin();
+        for (int i = 0; i < 100; ++i) {
+            r.tick();
+        }
+        r.sc.exitSideMm = row.exitSideMm;
+        if (row.fromStop) {
+            r.begin();
+        }
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(3.0f, row.expect, stepCellSideMm(r.sc, r.p), row.what);
+    }
+}
+
+// The straight after an arc ends that much sooner or later, and for a tile drops a heading
+// integral the arc left once the heading crosses over.
+static void test_the_straight_after_an_arc()
+{
+    for (const float aheadMm : {0.0f, 12.0f, -12.0f}) {
+        Rig r;
+        r.p.arc = ArcParams{true, 300.0f, 100.0f, 8};
+        stepCellBeginAfterArc(r.sc, r.p, r.sim.feedback(), 500.0f, 500.0f, 300.0f, 0.0f, 100.0f,
+                              false, aheadMm);
+        TEST_ASSERT_FLOAT_WITHIN(0.01f, 650.0f - aheadMm, r.sc.straight.targetMm); // 250 - 100
+        MotionFeedback fb;
+        for (const auto &at : {500.0f, 749.0f, 751.0f}) { // a tile of 250 past the arc's end
+            fb.distMm = at;
+            MotionTarget t;
+            stepCellStep(r.sc, r.p, fb, r.view(), DT_MS, t);
+            TEST_ASSERT_EQUAL(at < 750.0f, t.unwindTurn);
+        }
+    }
+    Rig r;
+    r.begin();
+    MotionTarget t;
+    stepCellStep(r.sc, r.p, r.sim.feedback(), r.view(), DT_MS, t);
+    TEST_ASSERT_FALSE(t.unwindTurn);
+}
+
 // From rest to an arc in the next tile, within the cap, at the arc's speed or the leg's own, if
 // lower; past the cap, or with no cap, at the cruise speed.
 static void test_a_short_leg_from_rest_keeps_to_the_arc_speed()
@@ -758,6 +821,44 @@ static void test_boundaries_along_a_run_teach_the_tile_size()
     TEST_ASSERT_EQUAL(3, stepCellCells(r.sc, r.p, r.sim.feedback()));
 }
 
+// An entry is placed where two new front readings put the wall; a doubtful pair places nothing.
+static void test_a_wall_ahead_places_an_entry_only_by_two_readings_that_fit()
+{
+    ArcParams a;
+    a.fixGateMm = 70.0f;
+    a.fixAgreeMm = 15.0f;
+    a.fixSquareDeg = 12.0f;
+    const struct {
+        float dist[2];
+        uint16_t front[2];
+        float headingDeg; // of the first reading
+        float at;         // 0 = not placed
+        const char *what;
+    } rows[] = {
+        {{900.0f, 930.0f}, {351, 317}, 0.0f, 1018.0f, "two that agree: their mean"},
+        {{900.0f, 930.0f}, {351, 351}, 0.0f, 0.0f, "the same reading again is not a second"},
+        {{900.0f, 930.0f}, {351, 290}, 0.0f, 0.0f, "they differ"},
+        {{900.0f, 930.0f}, {351, 320}, 20.0f, 0.0f, "one taken off square"},
+        {{900.0f, 930.0f}, {611, 577}, 0.0f, 0.0f, "another wall"},
+    };
+    for (const auto &r : rows) {
+        FrontTrail t;
+        MotionFeedback fb;
+        WallView wv;
+        wv.frontValid = true;
+        for (int i = 0; i < 2; ++i) {
+            fb.distMm = r.dist[i];
+            fb.headingDeg = i == 0 ? r.headingDeg : 0.0f;
+            wv.frontMm = r.front[i];
+            frontTrailPush(t, fb, wv);
+        }
+        float at = 0.0f;
+        TEST_ASSERT_EQUAL_MESSAGE(r.at > 0.0f, frontTrailPlace(t, a, 0.0f, 231.0f, 1000.0f, at),
+                                  r.what);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.01f, r.at, at, r.what);
+    }
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -786,6 +887,9 @@ int main()
     RUN_TEST(test_a_side_wall_that_ends_moves_the_centre_onto_the_boundary);
     RUN_TEST(test_a_side_edge_moves_the_entry_of_an_arc);
     RUN_TEST(test_the_leg_between_two_arcs_is_the_late_start);
+    RUN_TEST(test_how_far_off_centre_the_next_arc_takes_the_robot_to_be);
+    RUN_TEST(test_the_straight_after_an_arc);
+    RUN_TEST(test_a_wall_ahead_places_an_entry_only_by_two_readings_that_fit);
     RUN_TEST(test_a_short_leg_from_rest_keeps_to_the_arc_speed);
     RUN_TEST(test_boundaries_along_a_run_teach_the_tile_size);
     return UNITY_END();

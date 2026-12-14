@@ -37,7 +37,7 @@ track width or on wheel slip.
 |---|---|
 | Feedforward from speed and friction | the wheels need much more duty to start than to keep rolling; without it a move ends short |
 | Integrals are limited, and cleared on a new move | no wind-up carried between moves |
-| In a pivot, an arc or on the line, an integral pushing the wrong way is dropped | it would swing past the target and hunt |
+| In a pivot, an arc and the tile after it, or on the line, an integral pushing the wrong way is dropped | it would swing past the target and hunt |
 | While following a line, steering cannot slow a wheel below half speed, except in a sharp corner (`forwardOnly`) | the robot keeps rolling through bends |
 | Extra duty when asked to move but standing (`boostDuty`) | gets over the bump at the foot of the ramp |
 | Right wheel scale `ffScaleR` | the two motors are not identical |

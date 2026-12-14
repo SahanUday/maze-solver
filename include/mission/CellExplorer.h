@@ -110,6 +110,8 @@ template <uint8_t N> struct CellExplorerT {
     int8_t arcTurn = 0;
     maze::Dir arcTo = maze::Dir::North;
     uint8_t arcChain = 0;
+    float arcSideMm = 0.0f; // off the centre line where the arc was entered, + right
+    FrontTrail trail;       // the front readings that place an arc's entry
 
     // The cell being read: votes while standing, and what they said.
     uint8_t votes[3][3] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
@@ -370,6 +372,71 @@ template <uint8_t N> inline bool cornerWallAhead(const CellExplorerT<N> &ce)
     return (c & maze::wallBit(ce.map.heading)) != 0 || (c & maze::checkedBit(ce.map.heading)) == 0;
 }
 
+// The front reading at the entry of the arc in the tile ahead, by the map's wall straight on
+// past it. False: none near enough, or an edge not yet seen.
+template <uint8_t N>
+inline bool arcEntryFront(const CellExplorerT<N> &ce, const CellExplorerParams &p, float &frontMm)
+{
+    typename maze::ExplorerT<N>::Index at = 0;
+    const maze::Dir d = ce.map.heading;
+    if (!maze::ExplorerT<N>::neighbour(ce.map.pos, d, at)) {
+        return false;
+    }
+    for (uint8_t beyond = 0; beyond <= p.step.arc.fixTiles; ++beyond) {
+        const uint8_t c = ce.map.cell[at];
+        if ((c & maze::wallBit(d)) != 0) {
+            frontMm = p.step.frontStopMm +
+                      static_cast<float>(beyond) * stepCellPitch(ce.step, p.step) +
+                      stepCellArcEntryShortMm(ce.step, p.step);
+            return true;
+        }
+        if ((c & maze::checkedBit(d)) == 0 || !maze::ExplorerT<N>::neighbour(at, d, at)) {
+            return false;
+        }
+    }
+    return false;
+}
+
+// Where the wall ahead puts that entry, planned at `plannedMm`.
+template <uint8_t N>
+inline bool arcEntryByWall(const CellExplorerT<N> &ce, const CellExplorerParams &p, float plannedMm,
+                           float &atMm)
+{
+    float frontMm = 0.0f;
+    return p.step.arc.fixGateMm > 0.0f && arcEntryFront(ce, p, frontMm) &&
+           frontTrailPlace(ce.trail, p.step.arc, gridHeading(ce.h0, ce.map.heading), frontMm,
+                           plannedMm, atMm);
+}
+
+// Move the running step's arc entry to where the wall puts it.
+template <uint8_t N>
+inline void placeArcEntry(CellExplorerT<N> &ce, const CellExplorerParams &p,
+                          const MotionFeedback &fb)
+{
+    float frontMm = 0.0f;
+    if (p.step.arc.fixGateMm <= 0.0f || !arcEntryFront(ce, p, frontMm)) {
+        return;
+    }
+    ce.step.arcWallAhead = false; // these readings place the entry, not the step's own anchor
+    float atMm = 0.0f;
+    if (arcEntryByWall(ce, p, ce.step.plannedMm, atMm)) {
+        straightRetarget(ce.step.straight, atMm > fb.distMm ? atMm : fb.distMm,
+                         stepCellArcSpeed(ce.step, p.step), planDecel(p.step.plan));
+    }
+}
+
+// Put off a running arc that has hardly begun, if the wall says so.
+template <uint8_t N>
+inline void placeRunningArc(CellExplorerT<N> &ce, const CellExplorerParams &p,
+                            const MotionFeedback &fb)
+{
+    float atMm = 0.0f;
+    if (fb.distMm - ce.arc.startMm <= p.step.arc.fixIntoMm &&
+        arcEntryByWall(ce, p, ce.arc.startMm, atMm) && atMm > ce.arc.startMm) {
+        arcPutOff(ce.arc, atMm);
+    }
+}
+
 // Begin the arc at `entryMm` on the odometer, from the move in's running reference.
 template <uint8_t N>
 inline void beginArc(CellExplorerT<N> &ce, const CellExplorerParams &p, float entryMm, float refMm,
@@ -411,18 +478,28 @@ inline bool finishArc(CellExplorerT<N> &ce, const CellExplorerParams &p, const M
     ce.steppedIn = false;
     ce.reversed = 0;
     resetMove(ce);
+    // Entered to one side, the robot comes out that much short or long on the new leg; the arc
+    // itself leaves it wide.
+    const float turned = static_cast<float>(ce.arcTurn);
+    const float aheadMm = -turned * ce.arcSideMm;
+    const float exitSideMm = turned * p.step.arc.exitWideMm;
     const float radius = stepCellArcRadius(ce.step, p.step);
     ce.arcTurn = ce.arcChain < p.step.arc.chainMax ? cornerAfter(ce, ce.map.heading) : 0;
     const bool toArc = ce.arcTurn != 0;
     // Corner after corner: the next arc begins where this one ended. With a late start, the leg
-    // between them is that start.
+    // between them is that start, and the wall ahead may make it longer.
+    float byWallMm = 0.0f;
     if (toArc &&
-        stepCellPitch(ce.step, p.step) - radius - stepCellArcEntryShortMm(ce.step, p.step) < 1.0f) {
+        stepCellPitch(ce.step, p.step) - radius - stepCellArcEntryShortMm(ce.step, p.step) -
+                aheadMm <
+            1.0f &&
+        !(arcEntryByWall(ce, p, ce.arc.targetMm, byWallMm) && byWallMm > fb.distMm + 1.0f)) {
+        ce.arcSideMm = exitSideMm;
         beginArc(ce, p, ce.arc.targetMm, ce.arc.refMm, ce.arc.refSpeedMmS);
         return true;
     }
     stepCellBeginAfterArc(ce.step, p.step, fb, ce.arc.targetMm, ce.arc.refMm, ce.arc.refSpeedMmS,
-                          gridHeading(ce.h0, ce.map.heading), radius, toArc);
+                          gridHeading(ce.h0, ce.map.heading), radius, toArc, aheadMm, exitSideMm);
     ce.step.arcWallAhead = !toArc || cornerWallAhead(ce);
     ce.step.openAhead = true;
     ce.arcPending = toArc;
@@ -760,6 +837,9 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
 {
     using namespace cell_explorer_detail;
     const MotionFeedback &fb = pc.motion;
+    if (p.step.arc.fixGateMm > 0.0f) {
+        frontTrailPush(ce.trail, fb, pc.walls);
+    }
 
     switch (ce.phase) {
         case ExplorePhase::Turn: {
@@ -824,6 +904,9 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                 stepCellResume(ce.step, p.step, fb, cellExplorerHeadingRef(ce));
                 ce.resumeNext = false;
             }
+            if (ce.arcPending) {
+                placeArcEntry(ce, p, fb);
+            }
             MoveStatus st = stepCellStep(ce.step, p.step, fb, pc.walls, p.dtMs, target);
             ce.headingFixDeg += stepCellTakeHeadingFix(ce.step);
             if (ce.stopHere && in.brakeOnStop && !ce.braking) {
@@ -871,6 +954,7 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                 // At the entry and rolling. A move cut short by a wall falls through to the stop.
                 ce.arcPending = false;
                 if (!ce.step.blocked && !ce.stopHere && ce.step.straight.vEndMmS > 0.0f) {
+                    ce.arcSideMm = stepCellSideMm(ce.step, p.step);
                     beginArc(ce, p, ce.step.straight.targetMm, ce.step.straight.refMm,
                              ce.step.straight.refSpeedMmS);
                     break;
@@ -920,6 +1004,7 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
         }
 
         case ExplorePhase::Arc: {
+            placeRunningArc(ce, p, fb);
             const MoveStatus st = arcStep(ce.arc, p.step.plan, fb, p.dtMs, target);
             if (st == MoveStatus::Stuck) {
                 ce.fault = MissionFault::StuckStep;

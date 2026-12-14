@@ -61,8 +61,23 @@ gyro error would grow all run.
 
 ## Arcs
 
-A step toward a corner ends one radius short of the tile centre. Only the corner tile's own front wall may move
-that point, within half a tile: a wall beyond it must not drag the arc a tile further on.
+A step toward a corner ends one radius short of the tile centre. The fast run places that point by the map's
+wall straight ahead, up to two tiles past the corner tile, so the odometer's error does not carry from corner to
+corner:
+
+```mermaid
+flowchart LR
+    r["front readings,<br/>kept across moves"] --> p{"two that agree,<br/>square to the way in,<br/>near the plan?"}
+    m["the map's wall ahead"] --> p
+    p -->|yes| w["entry where the wall puts it"]
+    p -->|no| o["entry by the odometer"]
+```
+
+- Readings are kept across moves because in a chain of corners they come as the arc before ends.
+- An arc that has barely begun can still be put off.
+- Where the map gives no wall, only the corner tile's own front wall may move the point, within half a tile.
+- The leg after an arc allows for how far off centre the arc was entered and came out: from the side walls, else
+  from how wide an arc usually comes out.
 
 ## Reversing
 

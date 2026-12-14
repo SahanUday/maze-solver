@@ -39,6 +39,11 @@ constexpr uint16_t WALL_CENTER_DIST_MM = 126;   // side reading when centred; on
 constexpr uint16_t WALL_PAIR_TOL_MM = 30;
 // A side reading unchanged over this much travel is frozen. Not applied at rest.
 constexpr float SIDE_FROZEN_MM = 60.0f;
+// The off-centre distance the fast run's next arc allows for (StepCellParams::sideSettleMm).
+constexpr float SIDE_OFFSET_SETTLE_MM = 60.0f;
+constexpr float SIDE_OFFSET_SQUARE_DEG = 8.0f;
+constexpr float SIDE_OFFSET_MAX_MM = 40.0f;
+
 constexpr uint16_t FRONT_STOP_MM = 126; // front reading when stopped at a cell centre
 // 30 mm holds 2 or 3 echoes at the search speed.
 constexpr uint16_t WALL_SAMPLE_LEAD_MM = 50;   // walls are sampled this far before the centre
