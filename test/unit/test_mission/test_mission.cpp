@@ -466,7 +466,7 @@ static void test_each_kept_run_has_its_own_gains_and_the_line_keeps_the_explores
                                 p.line.accelMmS2);
         TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_LINE_SEARCH_RATE_DPS : LINE_SEARCH_RATE_DPS,
                                 p.line.searchRateDps);
-        TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_ENTRY_SPEED_MM_S : ENTRY_SPEED_MM_S,
+        TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_LINE_TO_B_SPEED_MM_S : LINE_TO_B_SPEED_MM_S,
                                 p.entry.speedMmS);
     }
 }
@@ -574,12 +574,15 @@ static void test_the_line_past_its_record_is_driven_at_the_lines_own_speed()
 }
 
 // The fast run rolls over marker B into Section B only when its kept route goes straight on from
-// the entry tile; rolling, the entry ends as the axle passes the marker's middle, without braking.
+// the entry tile; rolling, the entry is driven at its own speed and ends as the axle passes the
+// marker's middle, without braking.
 // With the marker missed it rolls on just the same, from where the side walls put the middle.
 static void test_the_fast_run_rolls_into_section_b_when_its_way_goes_straight_on()
 {
     MissionParams p = missionParams();
     keptParamsSet(p, true);
+    p.entry.speedMmS = 100.0f;
+    p.entry.rollSpeedMmS = 200.0f;
     for (const maze::Dir first : {maze::Dir::North, maze::Dir::East}) {
         MissionManager ms;
         missionReset(ms);
@@ -594,6 +597,7 @@ static void test_the_fast_run_rolls_into_section_b_when_its_way_goes_straight_on
         ms.sectionB.finish = finish;
         mission_detail::partBegin(ms, Part::BEntry, p, MotionFeedback{});
         TEST_ASSERT_EQUAL(first == maze::Dir::North && KEPT_FAST_ROLL_INTO_B, ms.entry.rollThrough);
+        TEST_ASSERT_EQUAL_FLOAT(ms.entry.rollThrough ? 200.0f : 100.0f, ms.entry.drive.vMaxMmS);
     }
 
     for (const bool roll : {false, true}) {

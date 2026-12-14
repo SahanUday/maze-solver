@@ -59,7 +59,7 @@ enum class ExitChoice : uint8_t { Wait, Front, Left, Right, NoWay };
 
 struct MarkerExitParams {
     PatternParams pattern;
-    float approachSpeedMmS = LINE_APPROACH_SPEED_MM_S;
+    float approachSpeedMmS = MARKER_TO_LINE_SPEED_MM_S;
     float noLineMm = APPROACH_NO_LINE_MM;
     float handoverMinMm = BRIDGE_HANDOVER_MIN_MM;
     // The gap may not read as air: a line view this far past the marker's centre is the line.

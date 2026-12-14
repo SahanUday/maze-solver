@@ -24,7 +24,7 @@ constexpr float LINE_CORNER_ERR_MM = 22.0f;    // a sharp corner from here
 constexpr float LINE_SPEED_MM_S = 450.0f;  // cruise speed on the line
 constexpr float LINE_ACCEL_MM_S2 = 500.0f; // its acceleration
 // Off the marker's tile onto the line: slow.
-constexpr float LINE_APPROACH_SPEED_MM_S = 130.0f;
+constexpr float MARKER_TO_LINE_SPEED_MM_S = 130.0f;
 constexpr bool LINE_HOLD_SPEED = true;
 constexpr float LINE_HOLD_LAG_MM = 20.0f; // most the distance reference leads or trails
 // Extra duty over that bump when held below LINE_STUCK_SPEED_MM_S (not verified on the robot).
@@ -53,7 +53,7 @@ static_assert(LINE_FLOOR_BLACK_MM < LINE_FLOOR_LONG_MM, "the long black must be 
 
 // ---- Onto the entry tile ----------------------------------------- [TUNED] --
 // Drive on until marker B is told (mission/BridgeEntry.h), else the side walls, else NoMarker.
-constexpr float ENTRY_SPEED_MM_S = 130.0f;
+constexpr float LINE_TO_B_SPEED_MM_S = 130.0f;
 constexpr float ENTRY_MARKER_WITHIN_MM = 1.5f * TILE_PITCH_MM;
 // With no marker, stop at this front reading: past where a late marker would be told.
 constexpr float ENTRY_FRONT_STOP_MM = FRONT_STOP_MM - 20.0f;

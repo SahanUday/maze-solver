@@ -124,7 +124,7 @@ inline MissionParams missionParams()
     l.startZoneMm = LINE_START_ZONE_MM;
 
     BridgeEntryParams &e = p.entry;
-    e.speedMmS = ENTRY_SPEED_MM_S;
+    e.speedMmS = LINE_TO_B_SPEED_MM_S;
     e.markerWithinMm = ENTRY_MARKER_WITHIN_MM;
     e.frontStopMm = ENTRY_FRONT_STOP_MM;
     e.wallKp = ENTRY_WALL_KP;
@@ -184,7 +184,7 @@ inline void keptParamsSet(MissionParams &p, bool fast)
             p.lineControl.ffScaleR = KEPT_FAST_FF_RIGHT_SCALE;
         }
         p.control.ffPwmPerDpsRolling = KEPT_FAST_FF_PWM_PER_DPS_ROLLING;
-        p.approachSpeedMmS = KEPT_FAST_APPROACH_SPEED_MM_S;
+        p.approachSpeedMmS = KEPT_FAST_MARKER_TO_LINE_SPEED_MM_S;
         p.arcIntoFinish = KEPT_FAST_ARC_INTO_FINISH;
         p.arcIntoMarker = KEPT_FAST_ARC_INTO_MARKER;
         p.rollOffMarker = KEPT_FAST_ROLL_OFF_MARKER;
@@ -215,7 +215,9 @@ inline void keptParamsSet(MissionParams &p, bool fast)
         p.lineUse.planBrakeMm = KEPT_FAST_LINE_PLAN_BRAKE_MM;
         p.lineUse.planRampFrac = KEPT_FAST_LINE_PLAN_RAMP;
         p.lineControl.ffPwmPerDpsRolling = KEPT_FAST_FF_PWM_PER_DPS_ROLLING;
-        p.entry.speedMmS = KEPT_FAST_ENTRY_SPEED_MM_S;
+        p.entry.speedMmS = KEPT_FAST_LINE_TO_B_SPEED_MM_S;
+        // Nothing to stop for: no faster than the first corner is taken.
+        p.entry.rollSpeedMmS = KEPT_FAST_ARC_SPEED_MM_S;
     }
     keptLeadFit(p);
 }

@@ -145,7 +145,7 @@ static_assert(KEPT_FAST_ARC_OUTER_MM_S <= KEPT_FAST_WHEEL_MAX_MM_S,
 
 // ---- Off Section A's marker tile, in the fast run ---------------- [TUNED] --
 // Speed over the strip and the gap (130 in the other runs).
-constexpr float KEPT_FAST_APPROACH_SPEED_MM_S = 450.0f;
+constexpr float KEPT_FAST_MARKER_TO_LINE_SPEED_MM_S = 450.0f;
 // Already facing the way out, roll over the marker's tile instead of stopping (0.6 s).
 constexpr bool KEPT_FAST_ROLL_OFF_MARKER = true;
 
@@ -191,7 +191,8 @@ constexpr float KEPT_FAST_LINE_PLAN_AFTER_MM = 80.0f;
 constexpr float KEPT_FAST_LINE_PLAN_BRAKE_MM = 80.0f;
 constexpr float KEPT_FAST_LINE_PLAN_TRIGGER_ERR_MM = 18.0f;
 constexpr float KEPT_FAST_LINE_PLAN_RAMP = 0.2f;
-// Onto the entry tile (the other runs: 130); stops within 31 mm.
-constexpr float KEPT_FAST_ENTRY_SPEED_MM_S = 330.0f;
+// From the line onto Section B's entry tile, to stop on it (the other runs: 130); stops within
+// 31 mm. Rolling through, the arc speed is used.
+constexpr float KEPT_FAST_LINE_TO_B_SPEED_MM_S = 330.0f;
 // Roll over marker B into Section B when the route goes straight on (1.1 s).
 constexpr bool KEPT_FAST_ROLL_INTO_B = true;

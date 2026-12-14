@@ -20,7 +20,8 @@
 #include "spec/measurements/Robot.h"
 
 struct BridgeEntryParams {
-    float speedMmS = 0.0f;
+    float speedMmS = 0.0f;     // to stop on the entry tile
+    float rollSpeedMmS = 0.0f; // rolling through it (BridgeEntry::rollThrough)
     // Marker B must be told before this much floor has passed under the array from the board's end.
     float markerWithinMm = 0.0f;
     float frontStopMm = 0.0f; // with no marker told, no nearer to a wall ahead than this reading
@@ -124,7 +125,8 @@ inline void bridgeEntryBegin(BridgeEntry &be, const BridgeEntryParams &p, const 
                              float floorFromMm, float headingDeg)
 {
     const float distMm = floorFromMm + p.markerWithinMm - fb.distMm;
-    straightBegin(be.drive, fb, distMm > 0.0f ? distMm : 0.0f, p.speedMmS, 0.0f, headingDeg);
+    straightBegin(be.drive, fb, distMm > 0.0f ? distMm : 0.0f,
+                  be.rollThrough ? p.rollSpeedMmS : p.speedMmS, 0.0f, headingDeg);
 }
 
 // Heading offset toward the middle (deg, CCW positive), only once on the white where the tile's
