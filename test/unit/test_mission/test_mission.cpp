@@ -575,6 +575,7 @@ static void test_the_line_past_its_record_is_driven_at_the_lines_own_speed()
 
 // The fast run rolls over marker B into Section B only when its kept route goes straight on from
 // the entry tile; rolling, the entry ends as the axle passes the marker's middle, without braking.
+// With the marker missed it rolls on just the same, from where the side walls put the middle.
 static void test_the_fast_run_rolls_into_section_b_when_its_way_goes_straight_on()
 {
     MissionParams p = missionParams();
@@ -617,6 +618,29 @@ static void test_the_fast_run_rolls_into_section_b_when_its_way_goes_straight_on
             bridgeEntryStep(be, p.entry, p.pattern, p.step.wall, p.step.plan, pc, p.dtMs, t);
         TEST_ASSERT_EQUAL(static_cast<int>(roll ? EntryStatus::RolledIn : EntryStatus::Running),
                           static_cast<int>(st));
+    }
+
+    // Marker missed: both walls from 800 mm put the middle at 980.
+    BridgeEntryParams e = p.entry;
+    e.wallsToCentreMm = 180.0f;
+    e.wallsArmMm = 0.0f;
+    BridgeEntry be;
+    be.rollThrough = true;
+    Perception pc;
+    pc.walls.left = true;
+    pc.walls.right = true;
+    pc.motion.speedMmS = 330.0f;
+    pc.motion.distMm = 800.0f;
+    bridgeEntryBegin(be, e, pc.motion, 800.0f, 0.0f);
+    MotionTarget target;
+    for (const float at : {800.0f, 870.0f, 975.0f, 981.0f}) {
+        pc.motion.distMm = at;
+        const EntryStatus st =
+            bridgeEntryStep(be, e, p.pattern, p.step.wall, p.step.plan, pc, p.dtMs, target);
+        TEST_ASSERT_EQUAL(
+            static_cast<int>(at < 980.0f ? EntryStatus::Running : EntryStatus::RolledIn),
+            static_cast<int>(st));
+        TEST_ASSERT_TRUE_MESSAGE(be.drive.targetMm > 1100.0f, "the walls must not brake it");
     }
 }
 

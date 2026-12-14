@@ -36,7 +36,7 @@ struct BridgeEntryParams {
 enum class EntryStatus : uint8_t {
     Running,
     Done,     // stopped on the tile's centre, by marker B or by the side walls
-    RolledIn, // over the marker's middle, moving on (BridgeEntry::rollThrough)
+    RolledIn, // over the tile's middle, moving on (BridgeEntry::rollThrough)
     NoMarker, // the floor ran on past where the marker can be, and it was not told
     Stuck,    // the drive made no progress
 };
@@ -54,7 +54,7 @@ struct BridgeEntry {
     float wallsFromMm = 0.0f;
     float wallsSpeedMmS = 0.0f; // when both were first heard
     float wallsLastMm = 0.0f;
-    // Roll on through the marker and hand over moving (fast run going straight on).
+    // Roll on through the entry tile and hand over moving (fast run going straight on).
     bool rollThrough = false;
 };
 
@@ -141,8 +141,9 @@ inline float bridgeEntryTrim(BridgeEntry &be, const BridgeEntryParams &p, const 
     return trim > p.steerMaxDeg ? p.steerMaxDeg : (trim < -p.steerMaxDeg ? -p.steerMaxDeg : trim);
 }
 
-// One tick. The stop is moved onto the marker once told (or rolled over). Until then a wall ahead
-// may only bring the end of the drive nearer.
+// One tick. The stop is moved onto the marker once told, or without it onto the side walls' middle;
+// rolling through, the drive is not braked for either. A wall ahead may only bring the end of the
+// drive nearer.
 inline EntryStatus bridgeEntryStep(BridgeEntry &be, const BridgeEntryParams &p,
                                    const PatternParams &marker, const WallParams &wall,
                                    const PlanParams &plan, const Perception &pc, uint16_t dtMs,
@@ -157,6 +158,11 @@ inline EntryStatus bridgeEntryStep(BridgeEntry &be, const BridgeEntryParams &p,
         }
     } else if (marked) {
         straightRetarget(be.drive, be.markerCentreMm, 0.0f, planDecel(plan));
+    } else if (walls && be.rollThrough) {
+        // No stop, so no allowance for one: hand over a whole wallsToCentreMm past the walls.
+        if (fb.distMm >= be.wallsFromMm + p.wallsToCentreMm) {
+            return EntryStatus::RolledIn;
+        }
     } else if (walls && bridgeEntryWallStopMm(be, p) < be.drive.targetMm) {
         straightRetarget(be.drive, bridgeEntryWallStopMm(be, p), 0.0f, planDecel(plan));
     }
