@@ -10,7 +10,7 @@
 #include "panel/PanelMode.h"
 #include "spec/tuning/Panel.h"
 
-// Saving: the maps are being written to the EEPROM, the robot standing still: do not touch it.
+// Saving: do not touch the robot.
 enum class PanelRun : uint8_t { Waiting, Countdown, Running, Saving, EndedOk, EndedBad };
 
 struct PanelView {
@@ -24,13 +24,12 @@ struct PanelLeds {
     bool error = false;
 };
 
-// On for the first half period, off for the second, repeating.
 constexpr bool panelBlink(uint32_t nowMs, uint16_t halfPeriodMs)
 {
     return (nowMs / halfPeriodMs) % 2 == 0;
 }
 
-// `n` blinks, then a pause, repeating. n = 0 is never on.
+// `n` blinks then a pause; 0 is never on.
 constexpr bool panelCode(uint32_t nowMs, uint8_t n)
 {
     const uint32_t blinkMs = PANEL_CODE_ON_MS + PANEL_CODE_OFF_MS;

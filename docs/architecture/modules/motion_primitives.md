@@ -1,70 +1,39 @@
 # motion_primitives
 
-Three basic moves: a straight run along a held heading, an in-place turn, and a quarter-circle arc. Pure logic in
-`include/motion/MotionPrimitives.h`, tested by `test/unit/test_motion_primitives/` against the simulated
-plant in `test/support/sim.h`.
+The three basic moves: a straight along a held heading, a turn on the spot, and an arc round a corner.
 
-## Interface
+- **Code:** [MotionPrimitives.h](../../../include/motion/MotionPrimitives.h)
+- **Tests:** [test_motion_primitives](../../../test/unit/test_motion_primitives/)
+- **Settings:** [Motion.h](../../../include/spec/tuning/Motion.h)
 
-A primitive is begun, then stepped once per tick; the step writes the `MotionTarget` and returns
-a `MoveStatus` (`Running`, `Done`, `Stuck`). It never touches the motors.
+Each move is begun, then stepped once per tick. A step fills a `MotionTarget` for
+[motion_control](motion_control.md) and returns `Running`, `Done` or `Stuck`. It never touches the motors.
 
-- `Straight` - `straightBegin(s, fb, distMm, vMax, vEnd, headingRef)`,
-  `straightExtend(s, addMm, vEnd)`, `straightRetarget(s, targetMm, vEnd, accel)`,
-  `straightStep(s, plan, fb, trimDeg, dtMs, out)`. `trimDeg` is added to the held heading.
-- `Turn` - `turnBegin(t, fb, targetHeadingDeg, deltaDeg)`, `turnStep(...)`. A 180 is ambiguous
-  from the headings alone, so both are given.
-- `Arc` - `arcBegin(a, entryMm, refMm, refSpeedMmS, speedMmS, radiusMm, startHeadingDeg, sweepDeg, rampFrac)`,
-  `arcStep(a, plan, fb, dtMs, out)`; `ArcParams` (`on`, `speedMmS`, `radiusMm`, `chainMax`, `rampFrac`) is the
-  setting.
-  `straightBeginFrom(s, refMm, refSpeedMmS, distMm, vMax, vEnd, headingRef)` begins a straight from a
-  reference already running (the move after an arc).
-- `PlanParams` - accelerations, rates, tolerances, settle time, stuck detection. From
-  `spec/tuning/Motion.h`: `ACCEL_MM_S2`, `TURN_RATE_MAX_DPS`, `TURN_ACCEL_DPS2`, `STEP_TOLERANCE_MM`,
-  `TURN_TOLERANCE_DEG`, `TURN_SETTLE_MS`, `PROGRESS_MIN_MM`, `PROGRESS_MIN_DEG`, `PATIENCE_MS`.
+## Moves
 
-## How it works
+| Move | Functions | Done when |
+|---|---|---|
+| Straight | `straightBegin`, `straightExtend`, `straightRetarget`, `straightStep` | stopped within tolerance, or passed the end if it rolls on |
+| Turn | `turnBegin`, `turnStep` | heading within tolerance for `TURN_SETTLE_MS` |
+| Arc | `arcBegin`, `arcStep` | the odometer has gone round |
 
-Both profile a reference (`refMm`, `refAngleDeg`) with [motion_profile](motion_profile.md) and
-hand [motion_control](motion_control.md) the reference, not the measurement.
+- `straightExtend` adds a tile without stopping; `straightRetarget` moves the end, but never closer than the
+  robot can brake.
+- A straight can run backwards (negative distance), and can start from a speed already running.
 
-- **Straight:** begins at the measured speed. `Done` when the profile has stopped and the robot
-  is within `stepToleranceMm` (`vEnd == 0`), or when the reference passes the target in the
-  direction of travel (`vEnd > 0`). Distances are signed, so a move can run in reverse.
-- **Turn:** once the profile has stopped within a degree of its sweep, aims at the absolute grid
-  heading. `Done` after staying within `turnToleranceDeg` for `turnSettleMs`. Holds the odometer
-  position while pivoting.
-- **Arc:** the speed reference holds the arc's speed (the move in brakes to it); the heading reference
-  sweeps with the distance the *odometer* has driven since `entryMm`, and the yaw rate is speed / radius
-  while it is inside the arc, so a robot behind its reference at the entry holds its heading until it
-  arrives, then turns on the path. `Done` when the odometer is round; `out.rolling` is set, so the
-  controller uses the rolling yaw feedforward. It is also `Stuck` when the gyro heading is more than
-  `ARC_STUCK_HEADING_DEG` (30) from the arc's reference: a robot held by a wall turns its wheels and the odometer
-  says the arc is round. [0039](../decisions/0039-corners-as-arcs-in-the-fast-run.md).
-  With `rampFrac` above 0 the turn rate rises linearly over that share of the arc, holds, and falls over the
-  same share at the end, instead of jumping to speed / radius; the arc is made longer (`targetMm`) so that it
-  ends on the circle's end point and heading. On the bench at 300 mm/s (2026-12-09) a share of 0.4 held the
-  heading within 4.7 deg, against 13 deg behind at the entry with the plain circle.
-- **Stuck:** there is no time limit per move. A move is `Stuck` when its error has set no new low
-  (by `progressMin`) for `patienceMs`. Time within one `progressMin` of the tolerance is not
-  counted and does not reset the count, so an oscillation that sweeps through the target still
-  runs out. `straightExtend` restarts the count: the finish line moved. A robot shoved back must
-  be back within `patienceMs`.
+## Arcs
 
-## Invariants
+```mermaid
+flowchart LR
+    in["straight in<br/>braked to arc speed"] --> up["turn rate<br/>ramps up"] --> hold["constant<br/>turn"] --> down["ramps down"] --> out["straight out"]
+```
 
-- `straightRetarget` never puts the finish line inside the reference's braking distance
-  (`(v^2 - vEnd^2) / 2a`): the move brakes as hard as the plan allows rather than run through the
-  line and come back. A line already nearer is left where it is.
-- A move's length and speed cannot make it `Stuck`; a slow robot that keeps closing the gap runs
-  on. Nothing bounds the time of a run ([0022](../decisions/0022-no-run-ends-on-time.md)).
-- `patienceMs == 0` turns the detector off.
-- Only a turn sets `MotionTarget::pivot`.
-- The first step after a begin sets `MotionTarget::newMove`; `straightExtend` and
-  `straightRetarget` do not.
-- A turn goes the way `deltaDeg` says, within +-180.
+The heading follows the distance **actually driven**, not time, so a robot that lags still turns on the path.
+Ramping the turn rate (`rampFrac`) instead of jumping to it cut the heading error from 13° to under 5° on the
+bench; the arc is made a little longer so it still ends on the right line.
 
-## Status
+## Stuck detection
 
-Host tests, closed loop against a plant with first-order wheel lag and no slip, deadband or
-sensor noise. Arcs ran clean on the robot up to 450 mm/s (2026-12-09).
+There is no time limit on a move. It is `Stuck` when the error reaches no new low for `PATIENCE_MS`, so a slow
+robot that is still closing in carries on. An arc is also `Stuck` when the gyro is 30° off the arc: held by a wall,
+the wheels turn and the odometer alone would call the arc finished.

@@ -2,14 +2,11 @@
 
 A two-layer, through-hole board that plugs onto the Arduino Mega 2560 and gives every module a
 labelled header, plus the operator panel (START, MODE DIP, two LEDs), a RESET button and the Mega's
-5 V switch. Why it is built this way: [ADR 0023](../../docs/architecture/decisions/0023-shield-pcb-for-the-mega.md)
-(the shield) and [ADR 0024](../../docs/architecture/decisions/0024-the-mega-5v-on-its-own-switch.md)
-(the Mega's 5 V switch and the motor pull-downs).
+5 V switch. It replaces loose jumper wires with fixed tracks.
 
 **Status:** designed 2026-11-26; the boards are printed.
 
-> **The printed labels do not match the robot's wiring.** The shield was routed for the pin map before
-> [decisions/0029](../../docs/architecture/decisions/0029-follow-the-pcb-for-the-pin-map.md). The
+> **The printed labels do not match the robot's wiring.** The shield was routed for an earlier pin map. The
 > robot is wired on a hand-routed board, and `PinMap.h` follows that wiring: **the robot's wiring is
 > the reference, and the firmware does not change to match this shield.** The signals that differ are
 > in the table under [Connectors](#connectors). Nothing here is re-routed: fitting this shield means
@@ -35,8 +32,7 @@ Open `MazeSolver.kicad_pro` in KiCad 10. Every other footprint is from KiCad's s
 ## Connectors
 
 The pin order is printed on the board next to each header. Pin numbers are the firmware's
-([`PinMap.h`](../../include/spec/pins/PinMap.h)) as it was before
-[decisions/0029](../../docs/architecture/decisions/0029-follow-the-pcb-for-the-pin-map.md). The robot
+([`PinMap.h`](../../include/spec/pins/PinMap.h)) as it was when the shield was routed. The robot
 is built on a hand-routed board instead, and `PinMap.h` now follows that board. This design differs
 from it on the encoders (left/right swapped), the sonar triggers (30/32/34, now 31/33/35) and side
 echoes (A11/A12, now A12/A11), the DIP switch (40-43, now 40/42/44/46) and the LEDs (26/27, now
@@ -82,6 +78,10 @@ its pins 5 and 6.
 Buck 5V ── J8 ── +5V ── sensors, encoders, motor-driver logic   (always on the battery)
                   └──[SW4]── MEGA_5V ── Mega 5V pins (J1 pin 5, J7 pins 35/36)
 ```
+
+The Mega 2560 only cuts off USB power when it is fed through VIN. Fed through its 5V pin, as here, USB and
+the buck would be joined, so SW4 keeps them apart. The pull-downs keep the motors off while the Mega's pins
+float (reset, upload, no power).
 
 | SW4 | USB | Use |
 |---|---|---|

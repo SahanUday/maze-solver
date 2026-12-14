@@ -1,0 +1,5 @@
+# Left out of the submission zip (git archive): repository tooling, not part of the robot.
+#   git archive --format=zip --prefix=Group_XX/ -o Group_XX.zip HEAD
+.github                 export-ignore
+.gitattributes          export-ignore
+.pre-commit-config.yaml export-ignore

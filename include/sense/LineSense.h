@@ -1,10 +1,7 @@
 // ============================================================================
-//  sense/LineSense.h  --  per-channel calibration and black/white mask for the IR
-//  array counts. No hardware, no Arduino.h - testable under env:native.
-//
-//  Counts fall as reflection rises, so white is the LOW end of a channel's
-//  range and black the HIGH end. Normalized values run 0 (white) .. 255 (black).
-//  docs/architecture/modules/line_sense.md
+// sense/LineSense.h  --  per-channel calibration and black mask for the IR array. No hardware,
+// no Arduino.h. Counts fall as reflection rises; normalized is 0 (white) .. 255 (black).
+// docs/architecture/modules/line_sense.md
 // ============================================================================
 
 #pragma once
@@ -20,7 +17,6 @@ struct LineCalibration {
     uint32_t scale[IR_CHANNEL_COUNT]; // (255 << 16) / range; 0 = channel unusable
 };
 
-// Start a run: nothing seen yet.
 inline void lineCalibrationReset(LineCalibration &cal)
 {
     for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
@@ -30,8 +26,7 @@ inline void lineCalibrationReset(LineCalibration &cal)
     }
 }
 
-// Widen each channel's range with one sweep. Call it for every sweep while the robot passes
-// over both white and black.
+// Call for every sweep while passing over both white and black.
 inline void lineCalibrationAccumulate(LineCalibration &cal,
                                       const uint16_t (&counts)[IR_CHANNEL_COUNT])
 {
@@ -45,7 +40,7 @@ inline void lineCalibrationAccumulate(LineCalibration &cal,
     }
 }
 
-// Usable channels, bit ch set = usable: the ones whose calibration has a scale.
+// Bit per usable channel.
 inline uint8_t lineCalibrationUsable(const LineCalibration &cal)
 {
     uint8_t usable = 0;
@@ -57,9 +52,8 @@ inline uint8_t lineCalibrationUsable(const LineCalibration &cal)
     return usable;
 }
 
-// A calibration from this array on this floor reads like one: some channels usable, the whites
-// high (a lit emitter) and not all alike. A blank or damaged store, or an array without its supply,
-// does not.
+// Some channels usable, whites high and not all alike: rejects a blank store or an unpowered
+// array.
 inline bool lineCalibrationLooksReal(const LineCalibration &cal)
 {
     uint16_t lo = UINT16_MAX;
@@ -72,8 +66,7 @@ inline bool lineCalibrationLooksReal(const LineCalibration &cal)
            static_cast<uint16_t>(hi - lo) >= IR_CAL_WHITE_SPREAD_COUNTS;
 }
 
-// End the run. This is the only division; lineNormalize() multiplies. Returns the usable
-// channels. A range under LINE_CAL_MIN_SPAN_COUNTS is not.
+// The only division. A range under LINE_CAL_MIN_SPAN_COUNTS is not usable.
 inline uint8_t lineCalibrationFinish(LineCalibration &cal)
 {
     for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
@@ -89,8 +82,7 @@ inline uint8_t lineCalibrationFinish(LineCalibration &cal)
     return lineCalibrationUsable(cal);
 }
 
-// counts -> 0 (white) .. 255 (black), clamped to the calibrated range. An unusable channel
-// reads 0.
+// An unusable channel reads 0.
 inline void lineNormalize(const LineCalibration &cal, const uint16_t (&counts)[IR_CHANNEL_COUNT],
                           uint8_t (&norm)[IR_CHANNEL_COUNT])
 {
@@ -108,8 +100,7 @@ inline void lineNormalize(const LineCalibration &cal, const uint16_t (&counts)[I
     }
 }
 
-// Mask bit ch = 1 for black. Between OFF and ON a channel keeps its previous state, so noise
-// near the threshold does not make it flicker.
+// Bit = black, with hysteresis between OFF and ON.
 inline uint8_t lineMaskUpdate(const uint8_t (&norm)[IR_CHANNEL_COUNT], uint8_t previous)
 {
     constexpr uint8_t on = (255u * LINE_MASK_ON_PCT) / 100;

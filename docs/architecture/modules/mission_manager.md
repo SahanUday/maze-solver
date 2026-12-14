@@ -1,133 +1,94 @@
 # mission_manager
 
-The run, part by part. Pure logic in `include/mission/MissionManager.h` (with `Parts.h`, `RunStart.h`,
-`MissionParams.h` and `Fault.h`), its start and
-refusal rules tested by `test/unit/test_mission/`; the run itself is checked on the robot.
-The parts are defined, and the reasons for the cuts given, in
-[0016](../decisions/0016-cut-the-run-into-parts.md). Built parts: Section A's maze
-([cell_explorer](cell_explorer.md)), the way out of the marker tile ([marker_exit](marker_exit.md)),
-the line zone ([line_follow](line_follow.md)), the proof ([prove](prove.md)) and Section B's
-maze, entered, explored and proved ([section_b](section_b.md)).
-The manager owns the one motion controller they feed ([motion_control](motion_control.md)).
+Runs the course part by part and owns the one motion controller.
+
+- **Code:** [MissionManager.h](../../../include/mission/MissionManager.h),
+  [Parts.h](../../../include/mission/Parts.h), [MissionParams.h](../../../include/mission/MissionParams.h),
+  [RunStart.h](../../../include/mission/RunStart.h), [Fault.h](../../../include/mission/Fault.h)
+- **Tests:** [test_mission](../../../test/unit/test_mission/) (start and refusal rules, kept runs, the line)
+
+## Parts
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> WaitStart
+    WaitStart --> AExplore: go
+    AExplore --> AProve
+    AProve --> AExit
+    AExit --> Line
+    Line --> BEntry
+    BEntry --> BExplore
+    BExplore --> BProve
+    BProve --> Done
+```
+
+| Part | Does | Ends when | Detail |
+|---|---|---|---|
+| `AExplore` | explores Section A | on the marker's tile, the way out read | [cell_explorer](cell_explorer.md), [marker_exit](marker_exit.md) |
+| `AProve` | proves the path to the marker | no edge can shorten it | [prove](prove.md) |
+| `AExit` | back to the marker, out over the gap | the line is seen | [marker_exit](marker_exit.md) |
+| `Line` | follows the line | board ends, or walls on both sides | [line_follow](line_follow.md) |
+| `BEntry` | drives onto the entry tile | on its marker | [bridge_entry](bridge_entry.md) |
+| `BExplore` | explores Section B | on the finish tile | [section_b](section_b.md) |
+| `BProve` | proves the path to the finish | proved | [prove](prove.md) |
+
+Why parts: each can be tested alone on the robot, and each ends on something the robot **senses**, never on a
+clock or a position.
+
+## Choosing the parts
+
+`RUN_PART_FIRST` and `RUN_PART_LAST` in [Run.h](../../../include/spec/tuning/Run.h) pick the stretch the
+firmware runs; the competition uses all seven. The [README](../../../README.md) lists useful selections.
+
+- `AProve`, `AExit` and `BProve` carry on a map, so they can't be first.
+- Without a line calibration the run ends after `AExplore`.
+- A selection that can't run fails with `BadConfig`.
+- On the saved maps (safe and fast runs) the range is `AExit` to `BExplore` ([kept_run](kept_run.md)).
+
+## How a tick works
+
+Each tick the running part reports one of:
+
+| Status | Meaning |
+|---|---|
+| `Running` | call again |
+| `Done` | the next part starts next tick |
+| `HandOver` | ended while moving: the next part acts in this same tick, so the robot doesn't stop |
+| `Fault` | the run ends; `fault` says why |
+
+- After the last part the motors are held at zero duty (brake) and nothing is steered, so a robot picked up and
+  turned by hand is not driven back.
+- A stalled controller is a fault, except in a pivot, where the explorer creeps clear and turns again.
+- **No run ends on time.** The manager has no clock; the officials time the trial.
 
 ## Interface
 
-- `Part` - `AExplore`, `AProve`, `AExit`, `Line`, `BEntry`, `BExplore`, `BProve`, in course order.
-  `partBuilt()`, `partStartsAlone()` and `partUsesMap()` say what each is; `PartRange {first, last}` is
-  which to run (the whole course by default). The enum is in `spec/tuning/Run.h`.
-- `RUN_PART_FIRST`, `RUN_PART_LAST` (`spec/tuning/Run.h`) - the parts this firmware runs: `main.cpp` passes
-  them to `runLoopInit()`. The whole course is the setting for the competition. To test one part or a
-  stretch, edit the two constants and flash; no switch selects the parts. Put the robot where the
-  first part expects it (the start tile for `AExplore`, on the line for `Line`). A first part after
-  the last is a compile error; a selection that cannot run is refused at the start (`BadConfig`).
-- `MissionManager` - the state: `stage` (`WaitStart`, `Running`, `Done`, `Fault`), the running `part`,
-  `phase` as the status line numbers it, `fault`, the start latch (`RunStart`), the `CellExplorer`
-  (Section A's map) with the `ProveT` `proveA` (Section A's proof, `Prove.h`), the `CellExplorerB` with its `SectionB`
-  (Section B's map and proof), the `MarkerExit`, the `LineFollow` and the motion controller's integrals.
-- `MissionParams::kept` (`KeptMode`), `keptParamsSet(p, fast)` - a run on the maps kept from trial 1: the
-  safe run or the fast run. With it `AExit` begins the explorer on the start tile and `BExplore` drives to the
-  kept finish tile ([kept_run](kept_run.md), [0038](../decisions/0038-the-safe-run-verifies-and-the-fast-run-trusts.md)).
-  The fast run also rolls off the marker's tile (`rollOffMarker`) and into Section B (`rollIntoB`) without
-  stopping where its way goes straight on.
-- `MissionParams`, `missionParams()` - the part range, the explorer's and the marker exit's
-  parameters, the controller gains and the line follower's, every one at its `spec/` value. The caller
-  may set `parts`, `wallsOnly`, `proveKeepsOutOfStart` (Section A's proof keeps out of the start tile;
-  `SECTION_A_PROVE_KEEPS_OUT_OF_START`, true) and `finish`, the stop source of Section B's exploring
-  (`FinishSource`; the robot's white-run detector by default, [section_b](section_b.md)).
-- `missionReset(ms)`, `missionFail(ms, code)` - the caller fails a run for a precondition it found
-  missing (`NoImu`).
-- `missionTick(ms, params, perception, go)` - one tick of a run: the start, then the parts.
-  `missionStep(ms, params, perception)` is the same without the start latch, for a caller that sets
-  `ms.start.started` itself. Both return the `DriveCommand`.
-- `missionTakeHeadingFix(ms)` - degrees to subtract from the gyro heading
-  (`headingSet(hd, hd.deg - fix)`), 0 when there is none. Call it every tick after the step.
-- `RunStart`, `runStartTick()` - the start latch: the run begins the first time `go` is true. When to say
-  `go` is the operator panel's ([panel](panel.md)).
+| Function | Does |
+|---|---|
+| `missionReset`, `missionFail` | start over; fail for a missing precondition |
+| `missionTick(ms, params, perception, go)` | the start, then the parts; returns the `DriveCommand` |
+| `missionStep(ms, params, perception)` | the same without the start latch |
+| `missionTakeHeadingFix(ms)` | gyro correction measured from the walls, to apply every tick |
+| `missionParams()` | every setting at its `spec/` value |
 
-## How it works
+The status line's phase numbers are `MissionPhase`; new values are added last so old logs still read.
 
-`WaitStart` holds the motors off until the run has started. Then the range is resolved and the first
-part begins:
+## Faults
 
-- `first` must be built and able to start alone, or the run is refused (`BadConfig`). On the kept maps
-  (`MissionParams::kept`, [kept_run](kept_run.md)) it may be `AExit`, `Line`, `BEntry` or `BExplore`, and
-  never an exploring or a proof part; `last` stops at `BExplore`.
-- `last` is the last built part up to the one asked for. With `wallsOnly` (no line calibration) it is
-  `AExplore`.
+The serial log prints the fault as a number.
 
-Each tick the running part is stepped and reports one of: `Running`, `Done` (the next part begins on the
-next tick), `HandOver` (it ended while moving on, so the next part acts in the same tick) or `Fault`. When the last part of the range has
-ended the run is `Done`: the drivers stay enabled at zero duty, which brakes the wheels
-([motors](motors.md)), and the motion controller is not run, so a robot turned by hand to be placed for the
-next trial is not driven back. A stalled controller is `Stall`,
-except in a pivot of the explorer the running part uses: the motors are cut for that tick and the
-explorer creeps clear and turns again (`cellExplorerTurnJammed`), `StuckTurn` once its retries are
-used.
-No run ends on time: the manager is given no clock, and the officials time the trial
-([0022](../decisions/0022-no-run-ends-on-time.md)).
-
-- **AExplore:** the explorer's phases ([cell_explorer](cell_explorer.md)). While it steps, the manager
-  feeds the floor pattern; when the marker is told it asks the explorer to stop on the tile and brake at
-  once (the step may already be rolling on through the centre). Standing on it, the robot keeps the map
-  tile in `MarkerExit::tile` (`tileKnown`) and reads the three edges for the way out
-  ([marker_exit](marker_exit.md)); it marks that edge a wall on the map, keeps its direction
-  (`exitKnown`, `exitDir`) and ends. No edge to read, or two as good as each other, is the fault
-  `NoLine`. It always stops: nothing hands over without one
-  ([0032](../decisions/0032-prove-section-a-and-stop-on-the-marker-tile.md)).
-- **AProve:** the proof of [prove](prove.md), the loop `BProve` runs, from the start tile to the marker's
-  tile (`proveA`): it looks at the edges that could still shorten the path and ends where the last look
-  left the robot, at once when none can. It never enters the start tile with `proveKeepsOutOfStart`.
-- **AExit:** [marker_exit](marker_exit.md): back to the marker's tile if the proof ended elsewhere (over
-  checked edges, as the proof drives), turn to the recorded way out (nothing if the robot already faces
-  it), drive on over the strip and the gap. The first line view past the gap hands over. It refuses to
-  start without a known way out (`BadConfig`).
-- **Line:** `lineFollowStep`, fed the floor class; the run records the line, or the fast run drives it from the
-  record kept earlier, a right-angle corner as one planned arc ([line_profile](line_profile.md)). Marker B is
-  watched for meanwhile
-  (`bridgeEntryWatch`). A lost line is searched for and then `LineLost` cuts
-  the motors. Where the board ends onto Section B's floor (`OnFloor`) it hands over to `BEntry` without
-  stopping; both side walls off the line do the same
-  ([0042](../decisions/0042-end-the-line-and-the-entry-by-the-side-walls.md)). With `LINE_END_LOST_MM` above zero a line over on white floor ends it once stopped.
-
-- **BEntry, BExplore, BProve:** [section_b](section_b.md). After `Line`, `BEntry` drives on to
-  marker B's centre on the entry tile ([bridge_entry](bridge_entry.md); `entering`, the phase `Approach`), then begins
-  Section B's map there with the edge behind it closed; as a run's first part it begins the map where
-  the robot stands and ends at once. A drive that makes no progress is `StuckStep`, one that finds no marker `NoMarker`; `BExplore` explores until
-  `MissionParams::finish` says "finish" and stops on that tile; `BProve` looks at the edges that could
-  still shorten the path until it is proved or the next one is out of reach. As the first part, `BExplore`
-  begins the map where the robot stands, with nothing closed; `BProve` carries on a map and cannot start
-  alone.
-
-`phase` is what the status line prints: the explorer's `Sense`, `Turn`, `Step` and `BackOut`
-(reversing), the marker exit's standing (on the marker's tile, in `AExplore`) as `Sense`, its way back
-(`Return`) as the explorer's phases and its turning as `Turn`, then `Approach`,
-`Line`, `Done`, `Fault`. A corner taken as an arc is reported as `Step`. Section B's parts report the explorer's four, and `BEntry`'s drive from the
-line `Approach`: the status line does not tell its exploring from its proof. The phase line also prints the part number.
-
-## Invariants
-
-- The manager never writes `RobotState`; it reads `Perception` and returns a `DriveCommand`.
-- Only the manager calls `motionControlStep()`; the parts fill a `MotionTarget`.
-- While a part runs and it has a map the robot holds still square to the map direction, otherwise on the
-  heading it has. Once the run is `Done` nothing is steered.
-- The marker is looked for only in `AExplore`; Section B's entry tile has one and it is not a goal.
-- The way out of the marker's tile is a wall on the map from the moment it is told: no part of the
-  explorer plans through it.
-- Map A is saved where `AProve` ends, the robot standing still ([storage](storage.md)).
-- A new `MissionPhase` is added last (`Approach`, `Line`, then `BackOut`), so the numbers logged for the
-  older phases are unchanged.
-
-## Status
-
-Host tests (`test/unit/test_mission/`) cover the start, a failure set by the caller and the selections of
-parts that cannot run. The run itself is checked on the robot.
-
-Ran on the robot at the mid-evaluation (tag `v0.1-section-a`), before the mission was split and the
-manager added. On 2026-12-03 `AExplore` and `AProve` ran on it (with the explore phase of
-[0032](../decisions/0032-prove-section-a-and-stop-on-the-marker-tile.md), since removed by
-[0033](../decisions/0033-aprove-is-the-proof-and-aexit-goes-back-to-the-marker.md)): in two of three
-runs the marker was told on the first pass and the robot stopped about 4-6 mm past the box's centre
-(the third never told it, cause not found), the way out was found, and map A (proved length 7 on the
-photo maze's layout) was saved in 153-199 ms and read back after a power cycle. On
-2026-12-04 a run from START to Section B read the way out and `AExit` drove it onto the line. Not run
-on the robot: `AProve` with edges to look at, and `AExit`'s way back to the marker.
+| No. | Fault | Meaning |
+|---|---|---|
+| 1 | `NoImu` | no gyro |
+| 2 | `NoRoute` | nothing left to explore, even after rescans |
+| 3 | `StuckTurn` | a turn made no progress, retried |
+| 4 | `StuckStep` | a step made no progress |
+| 5 | `Stall` | motors pushing, nothing moving |
+| 6 | `TooManyStops` | something keeps stopping the robot |
+| 8 | `NoLine` | no way out of the marker tile, or no line past the gap |
+| 9 | `LineLost` | line gone and not found again |
+| 10 | `BadConfig` | the chosen parts can't run |
+| 11 | `TargetUnreachable` | no checked path to the target |
+| 12 | `MapMismatch` | safe run: the walls on the start or entry tile don't match the saved map |
+| 13 | `NoMarker` | no entry marker where it can be |

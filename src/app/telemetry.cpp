@@ -1,7 +1,3 @@
-// ============================================================================
-//  telemetry.cpp  --  see telemetry.h.
-// ============================================================================
-
 #include "app/telemetry.h"
 
 #include <Arduino.h>
@@ -37,9 +33,8 @@ void printHex(const uint8_t *bytes, uint16_t count)
     }
 }
 
-// A map as the robot holds it: "map A side S pos P heading H cells <hex> visited <hex>". A cell is
-// one byte (low nibble the walls N E S W, high nibble the edges looked at), row by row from the
-// map's north; cell i is visited if bit i % 8 of visited byte i / 8 is set.
+// A map as held: "map A side S pos P heading H cells <hex> visited <hex>". A cell byte is walls
+// (low nibble, N E S W) and edges looked at (high), row by row from north.
 template <uint8_t N> void printMap(char section, const maze::ExplorerT<N> &e)
 {
     using E = maze::ExplorerT<N>;
@@ -58,16 +53,8 @@ template <uint8_t N> void printMap(char section, const maze::ExplorerT<N> &e)
     Serial.println();
 }
 
-// One status line. Columns are named by the `# status` header printed at the start:
-//   t_ms phase fault moves turns flags(1 marker, 2 gap, 4 exiting, 8 entering B, 16 marker B
-//   told) dist_mm speed_mm_s heading_deg us_front us_left us_right(mm, 0 = no echo) floor(0 black 1
-//   white 2 air 3 mixed) line_err_mm ir0..ir7 duty_left duty_right looks proved white_mm edges
-//   pitch_mm
-// moves and turns are the explorer's of the part running: Section B's in its parts. looks and
-// proved are Section B's proof (edges looked at; path length once proved, else 0). white_mm is how
-// far the IR array has run over white without a break: Section B's finish is told at
-// FINISH_WHITE_MIN_MM. edges is how many tile boundaries the step has taken from the side walls'
-// ends, and pitch_mm the tile size it has learned from them (0: none yet).
+// One status line; the `# status` header names the columns. flags: 1 marker, 2 gap, 4 exiting,
+// 8 entering B, 16 marker B told. looks/proved are Section B's proof.
 void logStatus(const RunLoop &run, const RobotState &state, const DriveCommand &cmd)
 {
     if (RUN_LOG_EVERY_MS == 0) {
@@ -163,8 +150,7 @@ void logPhaseChange(const RunLoop &run)
     Serial.println(run.mission.sectionB.proved);
 }
 
-// Section A's map once the run has gone past its proof or stopped in Section A, if the run began
-// there; Section B's once the run has stopped in it.
+// Each section's map once, when the run has left or stopped in it.
 void logMaps(const RunLoop &run)
 {
     static bool printedA = false;

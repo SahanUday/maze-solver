@@ -1,12 +1,10 @@
 // ============================================================================
-//  motion/LineFollow.h  --  following the black line on the white bridge tiles. No hardware, no
-//  Arduino.h - testable under env:native.
+// motion/LineFollow.h  --  follow the black line on the white bridge tiles. No hardware, no
+// Arduino.h.
 //
-//  The line view (LineView.h) says where the line is; this steers on it: the line error becomes a
-//  heading offset from the CURRENT heading, so bends are followed. A line that is lost is searched
-//  for by turning toward the side it was last seen on. The line is over either on white floor (it
-//  has been gone that far) or where the board ends onto Section B's black maze floor (OnFloor).
-//  docs/architecture/modules/line_follow.md
+// Steers a heading offset from the line error. A lost line is searched for toward the side it
+// was last seen. It ends on white floor, or where the board meets Section B's black floor
+// (OnFloor). docs/architecture/modules/line_follow.md
 // ============================================================================
 
 #pragma once
@@ -28,36 +26,29 @@ struct LineParams {
     float accelMmS2 = 0.0f;
     float slowdownErrMm = 0.0f; // error at which the speed has dropped to slowdownPct; 0 = never
     uint8_t slowdownPct = 100;
-    // Hold the speed with the distance loop: the reference advances at the reference speed, at most
-    // holdLagMm from the robot. false = feedforward alone.
+    // Hold the speed with the distance loop, the reference at most holdLagMm ahead.
     bool holdSpeed = false;
     float holdLagMm = 30.0f;
     float slowdownFromMm = 0.0f; // no slowing for an error up to this
-    // A line this far off is a sharp corner: one wheel may reverse to turn. 0 = never.
+    // A line this far off is a sharp corner: one wheel may reverse. 0 = never.
     float cornerErrMm = 0.0f;
     float searchRateDps = 0.0f;  // spin rate while the line is lost; 0 = straight on
     float searchSpeedMmS = 0.0f; // forward speed while it searches; 0 = stop and turn on the spot
     uint16_t lostTimeoutMs = 0;  // searched this long without finding it: Lost; 0 = for ever
-    // The line is over when it has been gone (white floor, no line) for this far after it was
-    // seen. The robot keeps rolling at searchSpeedMmS while it checks, so the distance adds up.
-    // 0 = never.
+    // The line is over after this far on white with no line. 0 = never.
     float endLostMm = 0.0f;
-    // A bump at the foot of a slope can hold the robot: asked to roll but under `stuckSpeedMmS` for
-    // `stuckMs`, extra duty builds up to `boostMaxDuty`, and is taken away once it moves. Both at
-    // `boostDutyPerS`. boostMaxDuty 0 = never.
+    // Held up (a slope's foot): under `stuckSpeedMmS` for `stuckMs`, extra duty builds to
+    // `boostMaxDuty` at `boostDutyPerS`. 0 = never.
     float stuckSpeedMmS = 0.0f;
     uint16_t stuckMs = 0;
     float boostMaxDuty = 0.0f;
     float boostDutyPerS = 0.0f;
-    // Above this nose-up slope (accel counts, Tilt.h) the array may be lifted off the floor, and an
-    // all-white view is not a lost line (off the board it is still the floor's end, below); 0 =
-    // never.
+    // Above this nose-up slope (accel counts) the array may be off the floor: all white is not a
+    // lost line. 0 = never.
     int16_t rampInclineCounts = 0;
-    // The board ends onto Section B's black maze floor (ADR 0037). After the line has been seen,
-    // black (air too, airAsBlack) for `floorBlackMm` puts the robot off the board, unless the line
-    // comes back.
-    // Off the board, the next white (the marker's frame) or black running on to `floorLongMm` is
-    // the floor: OnFloor. 0 = never. A break in the black shorter than `floorGlitchMm` is bridged.
+    // Board end: after the line, black or air for `floorBlackMm` means off the board;
+    // then white, or black to `floorLongMm`, is OnFloor. Breaks under `floorGlitchMm` are bridged.
+    // 0 = never.
     float floorBlackMm = 0.0f;
     float floorLongMm = 0.0f;
     float floorGlitchMm = 0.0f;
@@ -90,9 +81,7 @@ struct LineFollow {
     float lostRunMm = 0.0f; // travelled over white floor since the line was last seen
     float lastDistMm = 0.0f;
     uint16_t lostMs = 0;
-    // Black floor under the array since the line was last seen (FloorPattern.h). `offBoard` once it
-    // reached floorBlackMm, with the axle's odometer where it began: the array was then over the
-    // board's end.
+    // Black floor since the line was last seen, and the odometer where `offBoard` began.
     FloorRun floorRun;
     float floorRunMm = 0.0f;
     float floorFromMm = 0.0f;
@@ -107,7 +96,7 @@ constexpr float LINE_ERR_FILTER = 0.5f;
 constexpr float LINE_SEARCH_LEAD_DEG = 30.0f; // how far ahead of the robot the search aims
 constexpr float LINE_STOPPED_MM_S = 10.0f;    // below this the robot counts as stopped
 
-// `alreadyOnLine`: the line is under the array, so losing it later can mean its end.
+// `alreadyOnLine`: so losing it later can mean its end.
 inline void lineFollowBegin(LineFollow &lf, const MotionFeedback &fb, bool alreadyOnLine)
 {
     lf = LineFollow{};
@@ -130,10 +119,8 @@ inline void lineFollowStartZone(LineFollow &lf, const MotionFeedback &fb, float 
 namespace line_follow_detail
 {
 
-// Black floor under the array since the line, counted from where it began; the line or white ends
-// it. Air counts as black: Section B's floor reads as high as air (airAsBlack). The slope is not
-// asked: the ramp up into Section B ends on the entry tile, so the robot is still nose-up when the
-// array reaches the floor.
+// Air counts as black (Section B's floor reads that high). The slope is not asked: the robot is
+// still nose-up when the array reaches the floor.
 inline void floorRun(LineFollow &lf, const LineParams &p, FloorClass floor, float distMm)
 {
     lf.floorRunMm = lf.sawLine ? floorRunStep(lf.floorRun, FloorClass::Black, airAsBlack(floor),
@@ -147,7 +134,6 @@ inline void floorRun(LineFollow &lf, const LineParams &p, FloorClass floor, floa
     }
 }
 
-// Extra duty while the robot is held up.
 inline void boostWhenStuck(LineFollow &lf, const LineParams &p, const MotionFeedback &fb,
                            uint16_t dtMs, MotionTarget &out)
 {
@@ -168,7 +154,7 @@ inline void boostWhenStuck(LineFollow &lf, const LineParams &p, const MotionFeed
 
 } // namespace line_follow_detail
 
-// One tick. `floor` tells black floor from air (sense/FloorPattern.h).
+// `floor` tells black floor from air.
 inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const MotionFeedback &fb,
                                  const LineView &lv, FloorClass floor, int16_t inclineCounts,
                                  uint16_t dtMs, MotionTarget &out)
@@ -195,8 +181,7 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
         } else if (floorEnd && lf.offBoard && lv.allWhite) {
             lf.mode = LineFollow::Mode::OnFloor; // the marker's frame, past the floor's edge
         } else if (lv.allBlack || !lv.valid) {
-            // Black under the whole array: a lifted array at the ramp's crest, or bare dark floor.
-            // Neither is "the line is gone": carry on along the last heading.
+            // All black: a lifted array at the ramp's crest, or dark floor. Carry on.
             lf.mode = LineFollow::Mode::Follow;
             lf.lostRunMm = 0.0f;
             lf.lostMs = 0;
@@ -267,8 +252,7 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
             return LineStatus::Following;
         }
         case LineFollow::Mode::Search:
-            // Roll on at the search speed. With a search rate, turn toward where the line was last
-            // seen; without one, go straight on along the last heading.
+            // Roll on at the search speed, turning toward the last seen side if set.
             lf.refSpeedMmS = p.searchSpeedMmS > 0.0f
                                  ? profileStep(lf.refSpeedMmS, 1e9f, p.searchSpeedMmS, p.accelMmS2,
                                                p.searchSpeedMmS, dtS)
@@ -280,8 +264,7 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
             } else {
                 out.headingRefDeg = headingWrapDeg(lf.holdHeadingDeg);
             }
-            // Stopped to turn: drop once what the distance loop wound up while the speed was held,
-            // so it does not drive the standing robot.
+            // Stopped to turn: drop what the distance loop wound up.
             if (lf.wasRolling && out.speedRefMmS <= 0.0f) {
                 out.newMove = true;
                 lf.wasRolling = false;
@@ -289,7 +272,6 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
             return LineStatus::Searching;
 
         case LineFollow::Mode::Ended:
-            // The line is over: brake to a stop along the last heading.
             lf.refSpeedMmS = profileStep(lf.refSpeedMmS, 1e9f, 0.0f, p.accelMmS2, 0.0f, dtS);
             out.speedRefMmS = lf.refSpeedMmS;
             out.headingRefDeg = headingWrapDeg(lf.holdHeadingDeg);
@@ -300,7 +282,6 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
             return LineStatus::Searching;
 
         case LineFollow::Mode::OnFloor:
-            // Off the board: roll on along the last heading; the mission takes over.
             lf.refSpeedMmS =
                 profileStep(lf.refSpeedMmS, 1e9f, p.speedMmS, p.accelMmS2, p.speedMmS, dtS);
             out.speedRefMmS = lf.refSpeedMmS;

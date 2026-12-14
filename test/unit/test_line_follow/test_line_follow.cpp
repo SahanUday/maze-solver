@@ -1,6 +1,5 @@
 // ============================================================================
-//  test_line_follow.cpp  --  the line follower: steering, searching, the ramp, both ends (ADR
-//  0037).
+//  test_line_follow.cpp  --  the line follower: steering, searching, the ramp, both ends.
 // ============================================================================
 
 #include <initializer_list>
@@ -232,7 +231,7 @@ static void test_a_line_gone_for_the_end_distance_ends_the_run()
     }
 }
 
-// ---- The end onto Section B's floor (ADR 0037) ------------------------------------------------
+// ---- The end onto Section B's floor ------------------------------------------------
 
 static LineParams floorParams()
 {
@@ -277,8 +276,8 @@ static void test_black_floor_then_the_markers_frame_is_the_lines_end()
     TEST_ASSERT_TRUE(t.speedRefMmS > 0.0f);                  // still rolling
 }
 
-// Black past the board, then what follows. Section B's floor read 1019-1023, "air", on the robot
-// (2026-12-04), and the ramp up into it ends on the entry tile with the robot still nose-up.
+// Black past the board, then what follows. Section B's floor read 1019-1023, "air", on the robot,
+// and the ramp up into it ends on the entry tile with the robot still nose-up.
 static void test_what_after_the_line_is_the_floor_and_what_is_not()
 {
     struct Leg {

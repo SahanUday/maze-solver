@@ -1,7 +1,7 @@
 # Tests
 
-Host tests: they run on your PC, with no robot. The robot itself is checked by hand (see
-[docs/testing.md](../docs/testing.md), which has the full guide).
+Host tests: they run on your PC, with no robot. The robot itself is checked by hand, with the serial
+log saved (`pio device monitor --filter log2file`).
 
 ## Layout
 
@@ -10,8 +10,8 @@ Host tests: they run on your PC, with no robot. The robot itself is checked by h
 | `unit/` | One header or module per suite, in milliseconds. |
 | `support/` | Shared helpers, not suites: `Calibration.h`, `MazeGen.h`, `Seed.h`, `MapCompare.h`, `sim.h` (a two-wheel model for the motion tests), `FakeEeprom.h` (a 4 KB EEPROM that can lose power mid-save or a cell that does not take a write). |
 
-These test logic. There is no simulated robot or arena: driving is checked on the robot
-([0043](../docs/architecture/decisions/0043-no-simulated-robot-on-the-host.md)).
+These test logic. There is no simulated robot or arena: a model of the floor and sensors can't show the
+problems the real ones have, so driving is checked on the robot.
 
 One suite is one folder, `test_<name>/test_<name>.cpp`, written with Unity.
 
@@ -21,18 +21,10 @@ One suite is one folder, `test_<name>/test_<name>.cpp`, written with Unity.
 pio test -e native                          # everything
 pio test -e native -f "unit/test_maze"      # one suite
 pio test -e native_san                      # same tests under ASan + UBSan
-pio test -e native_cov && scripts/check-coverage.sh
 ```
 
-Run all three environments before pushing. The scripts' own tests: `python -m unittest discover -s scripts/tests`.
-
-## In CI
-
-| When | What runs |
-|---|---|
-| Every PR, and every merge to `main` | `native`, `native_san` and `native_cov` (90% line coverage of `include/` and `lib/`), plus lint, the AVR build and the project's checks. `CI gate` must pass to merge. |
-| Docs-only PRs | The heavy jobs are skipped. |
-| Nightly | Extras: the suites repeated under the sanitizers, firmware builds at other optimisation levels, cppcheck. |
+Run both environments before pushing. CI (`.github/workflows/ci.yml`) runs both on every pull request,
+after the formatting check and the firmware builds; its `CI gate` must pass to merge.
 
 ## What a test is for
 

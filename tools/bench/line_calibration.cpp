@@ -1,6 +1,5 @@
 // ============================================================================
-//  tools/bench/line_calibration.cpp  --  `k`, `f`, `save`, `cal`: calibrate the line sensor and
-//  keep it in EEPROM, where the mission reads it.
+// tools/bench/line_calibration.cpp  --  `k`, `f`, `save`, `cal`: the line sensor calibration.
 // ============================================================================
 
 #include "bench.h"
@@ -16,7 +15,6 @@ namespace
 
 constexpr uint16_t CAPTURE_LOG_MS = 500;
 
-// `k` / `f` / `save`
 LineCalibration g_capture;
 bool g_captureDone = false; // g_capture holds a finished capture
 
@@ -88,7 +86,6 @@ void saveCapture()
     Serial.println(F(" us"));
 }
 
-// At start-up: use the stored calibration, if there is one.
 void loadStoredCalibration()
 {
     LineCalibration cal;

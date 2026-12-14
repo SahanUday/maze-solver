@@ -1,7 +1,6 @@
 // ============================================================================
-//  spec/tuning/FloorPattern.h  --  what the IR array must see to call the approach marker, the gap,
-//  the air and Section B's finish (sense/FloorPattern.h).
-//  The sizes the windows surround: measurements/Arena.h.
+// spec/tuning/FloorPattern.h  --  what the IR array must see (sense/FloorPattern.h). Sizes:
+// measurements/Arena.h.
 // ============================================================================
 
 #pragma once
@@ -12,11 +11,9 @@
 #include "spec/tuning/WallFollow.h"
 
 // ---- Marker windows (A and B) ----------------------------------- [TUNED] --
-// Crossing the marker the array sees white, black, white (sizes: Arena.h).
 constexpr float MARKER_FRAME_MIN_MM = 25.0f; // each white frame
 constexpr float MARKER_FRAME_MAX_MM = 55.0f;
-// The far frame counts once this much of it is under the array: with the array 86 mm ahead of the
-// axle, a robot at the tile's centre has only ~27 mm of it, and one 10 mm short has 17.
+// The array leads the axle by 86 mm, so a robot on the centre has only ~27 mm of the far frame.
 constexpr float MARKER_FAR_FRAME_MIN_MM = 12.0f;
 constexpr float MARKER_CENTRE_MIN_MM = 95.0f; // the black box between them
 constexpr float MARKER_CENTRE_MAX_MM = 140.0f;
@@ -25,36 +22,24 @@ static_assert(MARKER_FRAME_MM >= MARKER_FRAME_MIN_MM && MARKER_FRAME_MM <= MARKE
               "the marker's measured sizes must lie inside its detection windows");
 
 // ---- Finish (Section B) ----------------------------------------- [TUNED] --
-// The finish is the only long white in Section B: the array runs over white for this long without
-// a break (sense/FloorPattern.h, whiteRunStep). On the robot (2026-11-27, the arena's lighting,
-// which the competition keeps) the finish tile read 705-880 on every channel and the floor and its
-// tape 990-1011; every sweep inside the white was White, one at its edge Mixed, and the edge sat
-// within ~7 mm driving in and backing out. A break of any other class shorter than
-// FINISH_GLITCH_MM is bridged.
+// The only long white in Section B. On the robot (2026-11-27) it read 705-880, the floor and
+// tape 990-1011.
 constexpr float FINISH_WHITE_MIN_MM = 80.0f;
 constexpr float FINISH_GLITCH_MM = 10.0f;
 // A marker's frame, however long its window allows, and a bridged break are not a finish.
 static_assert(FINISH_WHITE_MIN_MM >= MARKER_FRAME_MAX_MM + FINISH_GLITCH_MM,
               "a marker's white frame could be taken for the finish");
-// The finish has to be told before the step decides the tile it is driving to (the walls'
-// verdict, WALL_SAMPLE_LEAD_MM before the centre, after a window of WALL_SAMPLE_WINDOW_MM): told
-// later, the robot runs on and stops a tile too far. The white starts FINISH_WHITE_MM / 2 before
-// the centre, under the array, which is IR_ARRAY_FORWARD_OFFSET_MM ahead of the axle.
+// The finish must be told before the step decides the next tile, or the robot overshoots.
 static_assert(FINISH_WHITE_MM / 2 + IR_ARRAY_FORWARD_OFFSET_MM - FINISH_WHITE_MIN_MM >=
                   WALL_SAMPLE_LEAD_MM + WALL_SAMPLE_WINDOW_MM,
               "the finish would be told after the step has decided to run on");
 static_assert(FINISH_WHITE_MIN_MM < FINISH_WHITE_MM, "the finish's white is shorter than its rule");
 
 // ---- Gap and air ------------------------------------------------ [TUNED] --
-// The ~37 mm gap reads as air for about 21 mm of it.
+// The ~37 mm gap reads as air for about 21 mm.
 constexpr float GAP_MIN_MM = 12.0f;     // air for this long = the gap
 constexpr float FLOOR_GLITCH_MM = 4.0f; // a change shorter than this is noise
-// Air: at least IR_AIR_CHANNELS channels at IR_AIR_COUNTS or more. On the robot (2026-10-15, bench,
-// the arena's lighting): the array lifted clear of everything reads 1021-1023 on every channel; the
-// black maze floor reads 1009-1020 (channel means 1009-1016, sd 3.4), so a threshold of 1010 on 7
-// channels called the bare floor air. 1018 on 7 channels needs the whole array to be saturated: the
-// floor gets there on one or two channels at a time, not seven. The gap before the ramp read
-// 1016-1023 in PR #28's scans; recheck it against this threshold on the real course. 0 turns the
-// detection off.
+// At least IR_AIR_CHANNELS at IR_AIR_COUNTS or more. Lifted array reads 1021-1023, the black
+// floor 1009-1020 (2026-10-15), so it needs 1018 on 7 channels. 0 = off.
 constexpr uint16_t IR_AIR_COUNTS = 1018;
 constexpr uint8_t IR_AIR_CHANNELS = 7;

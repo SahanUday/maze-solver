@@ -1,7 +1,3 @@
-// ============================================================================
-//  test_line_view.cpp  --  lineView(): one sweep of the array to where the line is. No hardware.
-// ============================================================================
-
 #include <initializer_list>
 #include <unity.h>
 

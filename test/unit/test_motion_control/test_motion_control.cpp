@@ -1,7 +1,3 @@
-// ============================================================================
-//  test_motion_control.cpp  --  motionControlStep() tests. No hardware needed.
-// ============================================================================
-
 #include <unity.h>
 
 #include "motion/MotionControl.h"

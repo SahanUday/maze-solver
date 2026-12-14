@@ -1,17 +1,11 @@
 // ============================================================================
-//  mission/Prove.h  --  prove that the best known path from the start tile to a goal tile is the
-//  shortest it can be, by driving to the edges that could still shorten it and looking at them.
-//  Generic in the maze size, so Section A (4x4, goal: the marker's tile) and Section B (9x9, goal:
-//  the finish) share one loop. Pure logic, no hardware, no Arduino.h - testable under env:native.
+// mission/Prove.h  --  prove that the best known path from the start tile to a goal is the
+// quickest possible, by driving to the unchecked edges that could shorten it. Shared by Section A
+// and Section B. Pure logic, no hardware, no Arduino.h.
 //
-//  Each round reads the map (lib/maze/Proof.h, costed by estimated time,
-//  spec/tuning/RoutePlan.h): proved, or an unchecked edge on the cheapest open route. The robot
-//  drives over checked edges to a tile beside that edge and, if arriving has not checked the edge,
-//  faces it and stands to read it. A wall seen on the way that cuts the route makes it choose
-//  again. A look that records nothing (no echo either way) is tried `frontTries` times, then the
-//  edge is taken as a wall, as the explorer takes a silent front. With `keepOutOfStart` a look that
-//  can be reached only through the start tile is not driven to: the proof ends unproved.
-//  docs/architecture/modules/prove.md
+// Each round (lib/maze/Proof.h) is proved, or names an unchecked edge to look at. A look that
+// records nothing `frontTries` times is taken as a wall.
+// docs/architecture/modules/prove.md
 // ============================================================================
 
 #pragma once
@@ -31,7 +25,6 @@ enum class ProveStatus : uint8_t {
     Fault, // `fault` says why
 };
 
-// Where the proof is: reading the map, driving to the tile of an unchecked edge, or turning to it.
 enum class ProveStep : uint8_t { Check, Go, Look };
 
 template <uint8_t N> struct ProveT {
@@ -45,8 +38,8 @@ template <uint8_t N> struct ProveT {
     MissionFault fault = MissionFault::None;
 };
 
-// One tick of the proof of the path from the map's start tile to `goal`. Done when the robot stands
-// where the last round left it: proved, or the next look is out of reach.
+// One tick of the proof towards `goal`. Done when the robot stands where the last round left it:
+// proved, or the next look is out of reach.
 template <uint8_t N>
 inline ProveStatus proveStep(ProveT<N> &pr, CellExplorerT<N> &ce, const CellExplorerParams &p,
                              typename maze::ExplorerT<N>::Index goal, const Perception &pc,
@@ -70,9 +63,8 @@ inline ProveStatus proveStep(ProveT<N> &pr, CellExplorerT<N> &ce, const CellExpl
             }
             typename Map::Index tile = static_cast<typename Map::Index>(proof.lookTile);
             maze::Dir dir = proof.lookDir;
-            // The proof chose the edge by what is reachable from the start tile, but the robot
-            // drives from where it stands. With no checked way from here to that side of the edge,
-            // look at it from its other side; with none to either, end the proof unproved.
+            // The edge was chosen from the start tile's reach, but the robot drives from here: try
+            // the edge's other side, else end unproved.
             maze::Dir first;
             if (tile != ce.map.pos &&
                 !maze::explorerRoute(ce.map, ce.map.pos, tile, first, p.keepOutOfStart)) {

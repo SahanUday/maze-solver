@@ -1,7 +1,3 @@
-// ============================================================================
-//  test_ultrasonic_math.cpp  --  UltrasonicMath.h on synthetic echo times.
-// ============================================================================
-
 #include <initializer_list>
 #include <unity.h>
 

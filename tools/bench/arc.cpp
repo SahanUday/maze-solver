@@ -1,6 +1,5 @@
 // ============================================================================
-//  tools/bench/arc.cpp  --  `a`: a corner as the fast run takes it (the mission's arcBegin/arcStep,
-//  with no wall steering), and its setting (`rq`).
+// tools/bench/arc.cpp  --  `a`: a corner as the fast run takes it (no wall steering), and `rq`.
 // ============================================================================
 
 #include <stdlib.h>
@@ -16,7 +15,7 @@ namespace bench
 namespace
 {
 
-// `a`: from a tile centre, in to the corner `tiles` ahead, the arc, out to the next centre.
+// `a`: from a tile centre to the corner `tiles` ahead, the arc, out to the next centre.
 constexpr float ARC_SPEED_MAX_MM_S = 400.0f;
 constexpr long ARC_TILES_DEFAULT = 2;
 constexpr long ARC_TILES_MAX = 6;
@@ -34,8 +33,7 @@ bool g_arcFirst = false;       // the next arc tick is its first
 bool g_arcYawMeasured = false; // v: yaw rate from the measured speed
 bool g_arcByWall = false;      // w: into the arc by the front wall
 int16_t g_arcEntryFront = 0;   // the front reading when the arc began
-// w: the front reads ~120 at a centre facing a wall (2026-12-08). Trusted only in the last
-// ARC_WALL_WINDOW_MM before the odometer's entry.
+// w: the front reads ~120 at a centre facing a wall; trusted only in the last window.
 constexpr float ARC_FRONT_AT_CENTRE_MM = 120.0f;
 constexpr float ARC_WALL_WINDOW_MM = 60.0f;
 constexpr float ARC_WALL_LATE_MM = 30.0f;
@@ -125,7 +123,7 @@ void arcBeginCmd(float speed, float radius, float sweep, uint8_t tiles, float ff
     g_arcAtMeasured = opts != nullptr && strchr(opts, 'm') != nullptr;
     g_arcYawMeasured = opts != nullptr && strchr(opts, 'v') != nullptr;
     g_arcByWall = opts != nullptr && strchr(opts, 'w') != nullptr;
-    // c: the plain circle, the turn rate jumping at the ends; else the fast run's eased arc.
+    // c: plain circle, else the fast run's eased arc.
     g_arcRamp = (opts != nullptr && strchr(opts, 'c') != nullptr) ? 0.0f : g_fast.step.arc.rampFrac;
     g_arcEntryFront = 0;
     g_arcLateMm = 0.0f;
@@ -159,7 +157,7 @@ void arcTick()
     MoveStatus st = MoveStatus::Running;
     if (g_arcLeg == ArcLeg::Arc) {
         st = arcStep(g_arc, g_arcPlan, g_per.motion, CONTROL_LOOP_PERIOD_MS, target);
-        // v: the reference heading follows the odometer, so its rate is the measured speed's.
+        // v: the reference heading follows the odometer.
         if (g_arcYawMeasured && target.yawRateRefDps != 0.0f) {
             const float v = g_per.motion.speedMmS > 0.0f ? g_per.motion.speedMmS : 0.0f;
             target.yawRateRefDps =
@@ -188,8 +186,7 @@ void arcTick()
         g_arcOuterMax = outer > g_arcOuterMax ? outer : g_arcOuterMax;
     }
 
-    // m: the robot runs ahead of its profile; into the arc where the robot is, not the profile.
-    // w: where the front wall says the entry is, in the last few cm before the odometer's.
+    // m: enter where the robot is, not the profile. w: where the front wall says.
     bool atEntry = false;
     if (g_arcLeg == ArcLeg::In && st != MoveStatus::Done) {
         const float toEntry = g_straight.targetMm - g_per.motion.distMm;
@@ -205,7 +202,7 @@ void arcTick()
     if (atEntry) {
         st = MoveStatus::Done;
     }
-    // The way out: the profile has ended and the robot stands; it will not creep the last mm.
+    // The profile has ended and the robot stands: it will not creep the last mm.
     if (g_arcLeg == ArcLeg::Out && g_straight.refSpeedMmS == 0.0f &&
         absf(g_per.motion.speedMmS) < 5.0f) {
         g_arcStillMs = static_cast<uint16_t>(g_arcStillMs + CONTROL_LOOP_PERIOD_MS);
@@ -222,7 +219,6 @@ void arcTick()
             g_arcLateMm = g_per.motion.distMm - g_straight.targetMm;
             g_arcEntryFront =
                 usValid(RobotState::kUsFront) ? static_cast<int16_t>(g_state.distFrontMm) : 0;
-            // Begun early or late by m or w: the arc starts here, not at the odometer's entry.
             const float entry =
                 (g_arcAtMeasured || g_arcByWall) ? g_per.motion.distMm : g_straight.targetMm;
             arcBegin(g_arc, entry, g_straight.refMm, g_straight.refSpeedMmS, g_arcSpeed,
@@ -283,7 +279,7 @@ void cmdArc(char *a1, char *a2, char *a3, char *a4, char *a5, char *a6)
     arcBeginCmd(v, r, deg, static_cast<uint8_t>(tiles), ff, a6);
 }
 
-// rq [share]: the arcs' turn-rate ramp (KEPT_FAST_ARC_RAMP; 0 = the plain circle).
+// rq [share]: the arcs' turn-rate ramp (0 = plain circle).
 void cmdRamp(const char *a1)
 {
     if (a1 != nullptr) {

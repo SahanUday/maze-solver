@@ -1,5 +1,5 @@
 // ============================================================================
-//  tools/bench/status.cpp  --  `w` and `v`: read every sensor and print it on one line.
+// tools/bench/status.cpp  --  `w` and `v`: every sensor on one line.
 // ============================================================================
 
 #include "bench.h"

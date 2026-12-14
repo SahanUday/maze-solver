@@ -1,35 +1,18 @@
 // ============================================================================
-//  store/MapStore.h  --  the EEPROM layout: the line calibration and both maps, kept between
-//  power-ups. Pure logic, no Arduino.h - testable under env:native.
+// store/MapStore.h  --  the EEPROM layout: line calibration, both maps and the line's shape.
+// Pure logic, no Arduino.h.
 //
-//  One layout at fixed addresses, past the old calibration record at address 0, which is read to
-//  move it into the layout and then retired (ADR 0030):
+//   header        magic, layout version
+//   calibration   the IR line calibration
+//   map A         Section A's map, the marker's tile, the way out, the proved length
+//   map B x 2     Section B's map and finish, two slots written in turn, newest wins
+//   line          the line's shape (motion/LineProfile.h)
 //
-//    header        magic, layout version                        STORE_HEADER_ADDR
-//    calibration   the IR line calibration                      STORE_CAL_ADDR
-//    map A         Section A's 7x7 map, the marker's tile,     STORE_MAP_A_ADDR
-//                  the way out of it and the proved length
-//    map B x 2     Section B's 17x17 map and the run's finish,  STORE_MAP_B_ADDR[0..1]
-//                  in two slots written in turn, newest wins
-//    line          the line's shape as the explore drove it     STORE_LINE_ADDR
-//                  (motion/LineProfile.h)
-//
-//  Each block is its payload then a CRC-16 of it, and the CRC begins with the block's format
-//  version and its id: a block written in another format, or copied to another address, is refused
-//  like a damaged one, and a change to one block's format costs only that block. The header's
-//  version says where the blocks are. Every value is written byte by byte, low byte first: never a
-//  struct copied whole, whose padding differs between the AVR and the host.
-//
-//    storeCheck()       which blocks are good
-//    storeRead*()       a block back into the robot's own types, if it is good
-//    storeSave*()       a block to the EEPROM, waiting for every byte, then read back; once more
-//                       if it did not read back right
-//    storeLoadCalibration()  the calibration at boot, moving the old record into the layout
-//
-//  A save waits for the chip (a byte takes about 3.4 ms): it is made with the robot standing still
-//  (mission/RunSave.h). Bytes that already hold their value are not written.
-//
-//  docs/architecture/modules/storage.md
+// Each block is a payload and a CRC-16 seeded with the block's format and id, so a block of
+// another format or at another address is refused. Values are written byte by byte, low byte
+// first, never as a struct (padding differs between the AVR and the host). An old calibration
+// record at address 0 is moved into the layout at boot.
+// docs/architecture/modules/storage.md
 // ============================================================================
 
 #pragma once
@@ -55,7 +38,6 @@ constexpr uint8_t STORE_MAP_A_FORMAT = 3;
 constexpr uint8_t STORE_MAP_B_FORMAT = 1;
 constexpr uint8_t STORE_LINE_FORMAT = 1;
 
-// Ids that seed each block's CRC.
 enum class StoreBlock : uint8_t {
     Header = 1,
     Calibration = 2,
@@ -65,15 +47,13 @@ enum class StoreBlock : uint8_t {
     Line = 6
 };
 
-// Section B's run, kept with its map: the tile the finish was told on and the proved path.
 struct StoredRun {
     bool finishKnown = false;
     uint16_t finish = 0; // map B index of the finish tile
     uint16_t proved = 0; // the proved path's length in tiles; 0 = not proved
 };
 
-// Section A's run, kept with its map: the tile the marker was told on, the edge of that tile the
-// way out of the maze leaves by (a maze::Dir, the map's own frame) and the proved path's length.
+// The marker's tile, the edge of it the way out leaves by (maze::Dir) and the proved length.
 struct StoredMarker {
     bool known = false;
     uint8_t tile = 0; // map A index of the marker's tile
@@ -155,7 +135,6 @@ inline uint8_t storeBlockFormat(StoreBlock id)
     return 0;
 }
 
-// The CRC a block's payload starts from: the block's format version and its id.
 inline uint16_t storeCrcSeed(StoreBlock id)
 {
     return storeCrcByte(storeCrcByte(0xFFFFu, storeBlockFormat(id)), static_cast<uint8_t>(id));
@@ -175,11 +154,9 @@ inline bool storeSeqNewer(uint16_t a, uint16_t b)
 // ---- Writing a block
 // -----------------------------------------------------------------------------
 
-// Each block is written, then read back; a block that does not read back right is written once
-// more, and a second miss fails the save.
+// A block that does not read back is written once more; a second miss fails the save.
 constexpr uint8_t STORE_WRITE_TRIES = 2;
 
-// Where a block's bytes go: the EEPROM from `addr` on, waiting for each byte.
 struct StoreSink {
     const EepromPort *port = nullptr;
     uint16_t addr = 0;
@@ -226,7 +203,6 @@ inline void put32(StoreSink &s, uint32_t v)
     put16(s, static_cast<uint16_t>(v >> 16));
 }
 
-// The CRC after the payload, low byte first. Returns it.
 inline uint16_t finish(StoreSink &s)
 {
     const uint16_t crc = s.crc;
@@ -247,7 +223,7 @@ template <uint8_t N> inline void putMap(StoreSink &s, const maze::ExplorerT<N> &
 
 } // namespace store_detail
 
-// Each storeEncode*() writes a whole block, CRC included, and returns the CRC.
+// Each storeEncode*() writes a whole block and returns its CRC.
 inline uint16_t storeEncodeHeader(StoreSink &s)
 {
     store_detail::put16(s, STORE_MAGIC);
@@ -328,7 +304,7 @@ inline uint32_t get32(Source &src)
     return lo | (static_cast<uint32_t>(get16(src)) << 16);
 }
 
-// The CRC of the payload of `len` bytes read from `src`, which then stands at the stored CRC.
+// CRC of `len` bytes from `src`, which then stands at the stored CRC.
 inline uint16_t payloadCrc(Source &src, uint16_t len, StoreBlock id)
 {
     uint16_t crc = storeCrcSeed(id);
@@ -338,7 +314,6 @@ inline uint16_t payloadCrc(Source &src, uint16_t len, StoreBlock id)
     return crc;
 }
 
-// The payload of `len` bytes at `addr` matches the CRC after it.
 inline bool blockGood(const EepromPort &p, uint16_t addr, uint16_t len, StoreBlock id)
 {
     Source src{&p, addr};
@@ -346,15 +321,14 @@ inline bool blockGood(const EepromPort &p, uint16_t addr, uint16_t len, StoreBlo
     return get16(src) == crc;
 }
 
-// The block at `addr` is the one just written, whose CRC was `crc`: not an older good block left
-// in place by a write that never reached the chip.
+// The block is the one just written, not an older good one a failed write left.
 inline bool blockIs(const EepromPort &p, uint16_t addr, uint16_t len, StoreBlock id, uint16_t crc)
 {
     Source src{&p, addr};
     return payloadCrc(src, len, id) == crc && get16(src) == crc;
 }
 
-// The calibration's payload, as storeEncodeCalibration() wrote it: the old record has the same.
+// Same payload in the old record.
 inline void getCalibration(Source &src, LineCalibration &cal)
 {
     for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
@@ -400,7 +374,7 @@ struct StoreStatus {
     bool line = false;
 };
 
-// Which blocks are good. Without a good header of this layout version, none is.
+// Without a good header of this layout version, no block is good.
 inline StoreStatus storeCheck(const EepromPort &p)
 {
     StoreStatus st;
@@ -437,7 +411,6 @@ inline bool storeReadCalibration(const EepromPort &p, LineCalibration &cal)
     return true;
 }
 
-// Map A, the tile the marker was told on, the way out of it and the proved length.
 inline bool storeReadMapA(const EepromPort &p, StoreMapA &m, StoredMarker &marker)
 {
     if (!storeCheck(p).mapA) {
@@ -453,7 +426,6 @@ inline bool storeReadMapA(const EepromPort &p, StoreMapA &m, StoredMarker &marke
     return true;
 }
 
-// The newest good map B and its run.
 inline bool storeReadMapB(const EepromPort &p, StoreMapB &m, StoredRun &run)
 {
     const StoreStatus st = storeCheck(p);
@@ -468,7 +440,7 @@ inline bool storeReadMapB(const EepromPort &p, StoreMapB &m, StoredRun &run)
     return true;
 }
 
-// The line's shape. False if missing or damaged; a count past LINE_PROFILE_MAX reads as damaged.
+// A count past LINE_PROFILE_MAX reads as damaged.
 inline bool storeReadLine(const EepromPort &p, LineProfile &line)
 {
     if (!store_detail::headerGood(p) ||
@@ -487,9 +459,7 @@ inline bool storeReadLine(const EepromPort &p, LineProfile &line)
     return true;
 }
 
-// The calibration the firmware kept before this layout: magic "LC", the calibration, and the sum
-// of every byte before the check plus one each. False if missing, damaged or with no usable
-// channel.
+// The old record: magic "LC", the calibration and a byte-sum check.
 inline bool storeReadOldCalibration(const EepromPort &p, LineCalibration &cal)
 {
     store_detail::Source src{&p, STORE_OLD_CAL_ADDR};
@@ -519,8 +489,7 @@ inline bool storeReadOldCalibration(const EepromPort &p, LineCalibration &cal)
 namespace store_detail
 {
 
-// Writes a block with `encode` (a function of the sink returning the CRC), then reads it back, up
-// to STORE_WRITE_TRIES times. `written` (if not null) gains the bytes that needed a write.
+// Write with `encode`, then read back. `written` gains the bytes that needed a write.
 template <typename Encode>
 inline bool saveBlock(const EepromPort &p, uint16_t addr, uint16_t payload, StoreBlock id,
                       uint16_t *written, Encode encode)
@@ -555,7 +524,6 @@ inline bool storeSaveMapA(const EepromPort &p, const StoreMapA &m, const StoredM
         [&m, &marker](StoreSink &s) { return storeEncodeMapA(s, m, marker); });
 }
 
-// Map B into `slot` (0 or 1) as save number `seq`.
 inline bool storeSaveMapB(const EepromPort &p, uint8_t slot, uint16_t seq, const StoreMapB &m,
                           const StoredRun &run, uint16_t *written = nullptr)
 {
@@ -571,11 +539,8 @@ inline bool storeSaveLine(const EepromPort &p, const LineProfile &line, uint16_t
                                    [&line](StoreSink &s) { return storeEncodeLine(s, line); });
 }
 
-// Makes both map B slots unreadable: a map B must not outlive the map A it was explored beside (a
-// fresh map A paired with an old map B would give the stored-path run a Section A and a Section B
-// that were never one course). Each good slot has its stored CRC's low byte inverted, which no CRC
-// check passes; the rest of the block is left as it was. Waits for the chip, then reads both slots
-// back: false if either still reads good.
+// A map B must not outlive the map A it was explored beside: invert each good slot's CRC byte and
+// read back. False if either still reads good.
 inline bool storeInvalidateMapB(const EepromPort &p, uint16_t *written = nullptr)
 {
     bool ok = true;
@@ -597,9 +562,8 @@ inline bool storeInvalidateMapB(const EepromPort &p, uint16_t *written = nullptr
     return ok;
 }
 
-// The header and the calibration, each read back. Once both read back right the old record is
-// retired (its magic cleared), so a calibration lost later is seen as none, not replaced by an
-// older one. At boot (the move from the old record) and for the bench's `save`.
+// The old record is retired once both read back, so a calibration lost later is not replaced by
+// an older one.
 inline bool storeSaveCalibration(const EepromPort &p, const LineCalibration &cal,
                                  uint16_t *written = nullptr)
 {
@@ -615,9 +579,8 @@ inline bool storeSaveCalibration(const EepromPort &p, const LineCalibration &cal
     return true;
 }
 
-// The calibration at boot: the stored block, else the old record moved into the layout and then
-// retired. `migrated` says the move was made and read back; a move cut short leaves the old record
-// for the next boot to try again.
+// The calibration at boot: the stored block, else the old record moved into the layout. A move
+// cut short is retried next boot.
 inline bool storeLoadCalibration(const EepromPort &p, LineCalibration &cal, bool &migrated)
 {
     migrated = false;

@@ -4,11 +4,7 @@ A rehearsal of competition day: trial 1 (explore), trial 2 (safe run) and trial 
 after the other on the hand-built course, from the same start tile and direction. The robot had
 the commits of this branch, with `KEPT_FAST_LEVEL = 6` in `include/spec/tuning/KeptRun.h`.
 
-The raw logs are the robot's EEPROM trace, read over USB after each run:
-
-- [`raw/2026-12-09-trial1.log`](raw/2026-12-09-trial1.log)
-- [`raw/2026-12-09-trial2.log`](raw/2026-12-09-trial2.log)
-- [`raw/2026-12-09-trial3.log`](raw/2026-12-09-trial3.log)
+The robot's EEPROM trace was read over USB after each run.
 
 Each `trace,` row is `t_ms, dist_mm, phase, fault, moves, speed, heading, usF, usL, usR`. Phases:
 1 Sense, 2 Turn, 3 Step, 4 Done, 5 Fault, 6 Approach / B entry, 7 Line. The `line:` row is the

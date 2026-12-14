@@ -1,7 +1,3 @@
-// ============================================================================
-//  test_run_trace.cpp  --  the record of the last run in the EEPROM (store/RunTrace.h).
-// ============================================================================
-
 #include <unity.h>
 
 #include "../../support/FakeEeprom.h"
