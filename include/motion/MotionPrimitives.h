@@ -89,6 +89,9 @@ struct Straight {
     float vEndMmS = 0.0f; // arrival speed; 0 = stop
     float headingRefDeg = 0.0f;
     bool fresh = true; // the next step is the first of the move
+    // Up to here on the odometer, a heading integral left by an arc is dropped once the heading
+    // crosses over.
+    float unwindUntilMm = -1.0e9f;
     ProgressWatch watch;
 };
 
@@ -104,6 +107,7 @@ inline void straightBeginFrom(Straight &s, float refMm, float refSpeedMmS, float
     s.vEndMmS = vEndMmS;
     s.headingRefDeg = headingRefDeg;
     s.fresh = false;
+    s.unwindUntilMm = -1.0e9f;
     progressBegin(s.watch, absf(distMm));
 }
 
@@ -161,6 +165,7 @@ inline MoveStatus straightStep(Straight &s, const PlanParams &plan, const Motion
     out.headingRefDeg = headingWrapDeg(s.headingRefDeg + trimDeg);
     out.yawRateRefDps = 0.0f;
     out.pivot = false;
+    out.unwindTurn = fb.distMm < s.unwindUntilMm;
     out.newMove = s.fresh;
     s.fresh = false;
 
@@ -265,6 +270,17 @@ struct ArcParams {
     // An arc straight after an arc: its speed cap and late start (0 = as the others).
     float chainSpeedMmS = 0.0f;
     float chainEntryLateMm = 0.0f;
+    // How far toward the outside the robot comes out of an arc; the next one allows for it.
+    float exitWideMm = 0.0f;
+    // An entry placed by the map's wall ahead, over the odometer's (0 = odometer only): two front
+    // readings within fixAgreeMm of each other, within fixGateMm of the plan, taken within
+    // fixSquareDeg of the way in, off a wall at most fixTiles beyond the corner tile. A far wall
+    // is heard late: an arc fixIntoMm in or less can still be put off.
+    float fixGateMm = 0.0f;
+    float fixAgreeMm = 0.0f;
+    float fixSquareDeg = 0.0f;
+    float fixIntoMm = 0.0f;
+    uint8_t fixTiles = 0;
 };
 
 struct Arc {
@@ -351,6 +367,13 @@ inline void arcBegin(Arc &a, float entryMm, float refMm, float refSpeedMmS, floa
     a.speedMmS = speedMmS;
     a.startHeadingDeg = startHeadingDeg;
     progressBegin(a.watch, a.targetMm - entryMm);
+}
+
+// Begin a running arc farther on: it has barely turned yet.
+inline void arcPutOff(Arc &a, float entryMm)
+{
+    a.targetMm += entryMm - a.startMm;
+    a.startMm = entryMm;
 }
 
 // The heading follows the odometer, not the speed reference: a lagging robot would turn early.

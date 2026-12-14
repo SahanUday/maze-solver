@@ -233,6 +233,127 @@ static void test_an_arc_is_taken_as_set_and_the_next_one_is_chained()
     TEST_ASSERT_EQUAL_FLOAT(450.0f, ce.arc.speedMmS);
 }
 
+// An arc entered to one side leaves the robot short or long on the next leg, and the next arc is
+// begun that much later or sooner.
+static void test_the_next_arc_allows_for_an_arc_entered_off_centre()
+{
+    const struct {
+        int8_t turn;   // of the arc just driven
+        float sideMm;  // at its entry, + right
+        float shiftMm; // of the next entry
+        float exitSideMm;
+        const char *what;
+    } rows[] = {
+        {-1, 12.0f, -12.0f, -8.0f, "right turn entered right: sooner"},
+        {-1, -12.0f, 12.0f, -8.0f, "right turn entered left: later"},
+        {1, 12.0f, 12.0f, 8.0f, "left turn entered right: later"},
+    };
+    for (const auto &r : rows) {
+        static MissionManager ms;
+        MissionParams p = missionParams();
+        p.step.arc = ArcParams{true, 450.0f, 0.0f, 8};
+        p.step.arc.entryLateMm = 25.0f;
+        p.step.arc.exitWideMm = 8.0f;
+        missionReset(ms);
+        CellExplorer &ce = ms.explore;
+        // North, a turn, then at once the other way.
+        const StoreMapA::Index first = StoreMapA::kStart - StoreMapA::kSide;
+        const maze::Dir side = r.turn < 0 ? maze::Dir::East : maze::Dir::West;
+        const StoreMapA::Index second = static_cast<StoreMapA::Index>(first - r.turn);
+        maze::markOpen(ce.map, StoreMapA::kStart, maze::Dir::North);
+        maze::markOpen(ce.map, first, side);
+        maze::markOpen(ce.map, second, maze::Dir::North);
+        maze::markOpen(ce.map, second - StoreMapA::kSide, maze::Dir::North);
+        ce.targetMode = ce.quickest = ce.mapFrozen = true;
+        ce.target = second - 2 * StoreMapA::kSide;
+        TEST_ASSERT_TRUE(
+            maze::explorerPlanRoute(ce.map, ce.target, maze::kRouteCost, false, ce.route));
+        ce.arcTurn = r.turn;
+        ce.arcSideMm = r.sideMm;
+        cell_explorer_detail::beginArc(ce, p, 100.0f, 100.0f, 450.0f);
+        TEST_ASSERT_TRUE(cell_explorer_detail::finishArc(ce, p, MotionFeedback{}));
+        // Half a tile of radius: between the two arcs lies the late start.
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.01f, ce.arc.targetMm + 25.0f + r.shiftMm,
+                                         ce.step.straight.targetMm, r.what);
+        TEST_ASSERT_EQUAL_FLOAT_MESSAGE(r.exitSideMm, ce.step.exitSideMm, r.what);
+    }
+}
+
+// The map's wall beyond a corner tile places the arc's entry: on the leg toward it, instead of an
+// arc begun at once, and while an arc has hardly begun.
+static void test_an_arc_entry_is_placed_by_the_wall_ahead()
+{
+    static MissionManager ms;
+    MissionParams p = missionParams();
+    p.step.arc = ArcParams{true, 450.0f, 0.0f, 8};
+    p.step.arc.entryLateMm = 25.0f;
+    p.step.arc.fixGateMm = 70.0f;
+    p.step.arc.fixAgreeMm = 15.0f;
+    p.step.arc.fixSquareDeg = 12.0f;
+    p.step.arc.fixTiles = 2;
+    p.step.arc.fixIntoMm = 35.0f;
+    missionReset(ms);
+    CellExplorer &ce = ms.explore;
+    // North, right, at once left, and a wall straight on past that corner.
+    const StoreMapA::Index first = StoreMapA::kStart - StoreMapA::kSide;
+    const StoreMapA::Index second = first + 1;
+    maze::markOpen(ce.map, StoreMapA::kStart, maze::Dir::North);
+    maze::markOpen(ce.map, first, maze::Dir::East);
+    maze::markOpen(ce.map, second, maze::Dir::North);
+    maze::markOpen(ce.map, second - StoreMapA::kSide, maze::Dir::North);
+    ce.targetMode = ce.quickest = ce.mapFrozen = true;
+    ce.target = second - 2 * StoreMapA::kSide;
+    TEST_ASSERT_TRUE(maze::explorerPlanRoute(ce.map, ce.target, maze::kRouteCost, false, ce.route));
+    ce.map.pos = first;
+    ce.map.heading = maze::Dir::East;
+    float front = 0.0f;
+    maze::markWall(ce.map, second + 1, maze::Dir::East);
+    TEST_ASSERT_FALSE(cell_explorer_detail::arcEntryFront(ce, p, front)); // past an edge not seen
+    maze::markWall(ce.map, second, maze::Dir::East);
+    TEST_ASSERT_TRUE(cell_explorer_detail::arcEntryFront(ce, p, front));
+    const float entry = p.step.frontStopMm + 0.5f * static_cast<float>(TILE_PITCH_MM) - 25.0f;
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, entry, front);
+
+    // Two readings on the way in that put the entry at `atMm`.
+    const auto hear = [&](float atMm) {
+        MotionFeedback fb;
+        fb.headingDeg = cell_explorer_detail::gridHeading(ce.h0, maze::Dir::East);
+        WallView wv;
+        wv.frontValid = true;
+        for (const float shortMm : {60.0f, 30.0f}) {
+            fb.distMm = atMm - shortMm;
+            wv.frontMm = static_cast<uint16_t>(front + shortMm + 0.5f);
+            frontTrailPush(ce.trail, fb, wv);
+        }
+    };
+    ce.map.pos = StoreMapA::kStart;
+    ce.map.heading = maze::Dir::North;
+    ce.arcTurn = -1;
+    ce.arcSideMm = 30.0f; // by the odometer alone the next arc would begin at once
+    cell_explorer_detail::beginArc(ce, p, 100.0f, 100.0f, 450.0f);
+    const float end = ce.arc.targetMm;
+    ce.map.pos = first;
+    ce.map.heading = maze::Dir::East;
+    hear(end + 40.0f); // ... the wall says farther on
+    ce.map.pos = StoreMapA::kStart;
+    ce.map.heading = maze::Dir::North;
+    MotionFeedback fb;
+    fb.distMm = end;
+    TEST_ASSERT_TRUE(cell_explorer_detail::finishArc(ce, p, fb));
+    TEST_ASSERT_EQUAL(static_cast<int>(ExplorePhase::Step), static_cast<int>(ce.phase));
+    fb.headingDeg = cell_explorer_detail::gridHeading(ce.h0, maze::Dir::East);
+    cell_explorer_detail::placeArcEntry(ce, p, fb);
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, end + 40.0f, ce.step.straight.targetMm);
+
+    cell_explorer_detail::beginArc(ce, p, end, end, 450.0f);
+    hear(end + 20.0f);
+    for (const float inMm : {36.0f, 10.0f}) { // too far in, then early enough
+        fb.distMm = end + inMm;
+        cell_explorer_detail::placeRunningArc(ce, p, fb);
+        TEST_ASSERT_FLOAT_WITHIN(1.0f, inMm > 35.0f ? end : end + 20.0f, ce.arc.startMm);
+    }
+}
+
 static void test_a_failure_set_by_the_caller_cuts_the_motors()
 {
     MissionManager ms;
@@ -735,6 +856,8 @@ int main(int, char **)
     RUN_TEST(test_a_move_at_rest_by_its_end_has_arrived);
     RUN_TEST(test_the_corner_before_the_target_is_an_arc_only_when_asked);
     RUN_TEST(test_an_arc_is_taken_as_set_and_the_next_one_is_chained);
+    RUN_TEST(test_the_next_arc_allows_for_an_arc_entered_off_centre);
+    RUN_TEST(test_an_arc_entry_is_placed_by_the_wall_ahead);
     RUN_TEST(test_a_failure_set_by_the_caller_cuts_the_motors);
     RUN_TEST(test_nothing_moves_until_the_start_button);
     RUN_TEST(test_a_run_that_cannot_start_is_refused);
