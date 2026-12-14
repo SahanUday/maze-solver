@@ -225,6 +225,22 @@ static void test_a_marker_half_crossed_is_under_way_until_told()
     }
 }
 
+// The marker's black box reads within a few counts of air.
+static void test_the_marker_is_told_though_its_box_reads_as_air()
+{
+    const Seg path[] = {{B, 100}, {W, 36}, {B, 40}, {A, 40}, {B, 38}, {W, 37}};
+    MarkerExit me;
+    Perception pc;
+    bool told = false;
+    for (const Seg &seg : path) {
+        for (float x = 0.0f; x < seg.lengthMm; x += 1.0f, pc.motion.distMm += 1.0f) {
+            pc.floor = seg.cls;
+            told = markerWatch(me, pc, params()) || told;
+        }
+    }
+    TEST_ASSERT_TRUE(told);
+}
+
 // ---- the gap ---------------------------------------------------------------------
 
 static void test_a_gap_is_reported_once_after_its_minimum_length()
@@ -414,6 +430,7 @@ int main()
     RUN_TEST(test_a_marker_still_under_way_is_pending_even_when_the_far_frame_is_short);
     RUN_TEST(test_nothing_is_pending_before_the_far_frame_or_on_a_bare_floor);
     RUN_TEST(test_a_marker_half_crossed_is_under_way_until_told);
+    RUN_TEST(test_the_marker_is_told_though_its_box_reads_as_air);
     RUN_TEST(test_a_gap_is_reported_once_after_its_minimum_length);
     RUN_TEST(test_air_shorter_than_the_minimum_is_not_a_gap);
     RUN_TEST(test_a_marker_the_strip_and_the_gap_in_the_measured_order);

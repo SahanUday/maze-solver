@@ -35,15 +35,16 @@ follower. Pure logic in
 
 The floor sensor tells the marker: white, black, white under the array along the path
 ([floor_pattern](floor_pattern.md)), at the odometer position of the array's sensing line
-(`IR_ARRAY_FORWARD_OFFSET_MM` ahead of the axle). It is fed only while stepping: a pivot at a centre
-sweeps the array across the frame with the odometer standing still. The event comes as the far frame
-reaches `MARKER_FAR_FRAME_MIN_MM`, about 15 mm before the robot's centre is on the marker's. A
-step that ends while the marker is half crossed (`markerUnderWay`: near frame done, the array on the
-box or a short far frame) carries on until it is told, as `BEntry` drives onto marker B
-([bridge_entry](bridge_entry.md)): a hand-laid marker sits off the tile's centre, and on the team's
-arena (robot, 2026-12-04) every step onto it ended 10-20 mm short of the telling, backed out of the
-dead end and explored on. A stop short of it after that still counts (`floorPatternMarkerPending`:
-near frame and box complete, far frame begun). On the robot it then stopped on marker A.
+(`IR_ARRAY_FORWARD_OFFSET_MM` ahead of the axle). It is fed only while stepping: a pivot at a centre sweeps
+the array across the frame with the odometer standing still. `Air` is read as black here (`airAsBlack`): the
+black box reads within a few counts of nothing under the array. The event comes as the far frame reaches
+`MARKER_FAR_FRAME_MIN_MM`, about 15 mm before the robot's centre is on the marker's. A step that ends while
+the marker is half crossed (`markerUnderWay`: near frame done, the array on the box or a short far frame)
+carries on until it is told, as `BEntry` drives onto marker B ([bridge_entry](bridge_entry.md)): a hand-laid
+marker sits off the tile's centre, and on the team's arena (robot, 2026-12-04) every step onto it ended
+10-20 mm short of the telling, backed out of the dead end and explored on. A stop short of it after that
+still counts (`floorPatternMarkerPending`: near frame and box complete, far frame begun). On the robot it
+then stopped on marker A.
 
 `AExplore` stops on the marker's tile (the manager brakes at once when it is told) and always stands there:
 

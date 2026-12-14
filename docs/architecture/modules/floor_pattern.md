@@ -17,7 +17,8 @@ line view ([line_view](line_view.md)) and takes the odometer position of the arr
   array has run over the class `want` without a break, 0 off it. The line
   follower counts black with one where the board ends ([line_follow](line_follow.md)).
 - `airAsBlack(cls)` - `Air` read as `Black`: Section B's floor reads as high as air on the robot
-  (1020-1023), so the line's end and marker B take air for the floor
+  (1020-1023), and marker A's black box within a few counts of it, so the line's end
+  and both markers take air for the floor
   ([0037](../decisions/0037-end-the-line-on-section-b-floor.md)).
 - `whiteRunStep(r, seen, distMm, glitchMm)` - the same for white (`WhiteRun` is a `FloorRun`).
   Perception keeps one (`Perception::whiteRunMm`) and Section B's finish detector reads it
