@@ -58,4 +58,4 @@ constexpr uint8_t PIN_DIP[4] = {40, 42, 44, 46}; // PULLUP: on = LOW; RUN, FAST,
 
 // ---- Indicators ------------------------------------------------------------
 constexpr uint8_t PIN_LED_STATUS = 22; // green: mode code, working, ended
-constexpr uint8_t PIN_LED_ERROR = 24;  // red: settings refused, no calibration, ended badly
+constexpr uint8_t PIN_LED_ERROR = 24;  // red: settings refused, ended badly

@@ -56,7 +56,6 @@ extern Activity g_act;
 extern uint32_t g_actStartMs;
 extern uint32_t g_lastLogMs;
 
-extern bool g_calInUse; // the perceiver has a calibration
 extern bool g_calFromCapture;
 
 // The moves (`o`, `s`, `t`, `a`).

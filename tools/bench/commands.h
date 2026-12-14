@@ -32,12 +32,11 @@ void cmdMeasure(char *a1, char *a2);
 void measureStep();
 void measureFinish();
 
-// line_calibration.cpp: `k`, `f`, `save`, `cal`
-void loadStoredCalibration();
+// line_calibration.cpp: `k`, `f`, `cal`
+void useBuiltCalibration();
 void captureBegin();
 void captureStep();
 void captureFinish();
-void saveCapture();
 void showCalibration();
 
 // open_loop.cpp: `o`

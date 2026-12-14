@@ -158,7 +158,7 @@ Look here before adding a function or type.
 | Module | Does |
 |---|---|
 | [panel](modules/panel.md) | what the switches mean, when a run starts, what the LEDs show |
-| [storage](modules/storage.md) | EEPROM layout for calibration, maps and line |
+| [storage](modules/storage.md) | EEPROM layout for maps and line |
 | [run_trace](modules/run_trace.md) | records a run in the EEPROM for reading back later |
 
 ## Hardware access

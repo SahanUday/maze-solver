@@ -38,7 +38,7 @@ These limits hold whatever the controller does (they are set in [`bench.h`](benc
 | `z` | zero the odometer and encoder counts (push the robot along a tape, then `w`) |
 | `b` | zero the gyro again (hold still) |
 | `m [ms] [label]` | hold still and measure: mean, sd, min, max of each IR channel, ultrasonic, the incline and the gyro, plus the heading drift |
-| `k`, `f`, `save`, `cal` | IR calibration, see below |
+| `k`, `f`, `cal` | IR calibration, see below |
 | `ck`, `cc` | start check: keep this tile's walls, then read again and compare |
 | `o <L> <R> <ms>` | open loop: a fixed signed duty on each wheel (up to 799); prints the counts and speed per wheel |
 | `s <mm> [mm/s]` | closed-loop straight with the mission's controller; prints the time and the error |
@@ -52,13 +52,12 @@ These limits hold whatever the controller does (they are set in [`bench.h`](benc
 
 ## Calibrate the line sensor
 
-The mission only reads a calibration; this is where one is made. It is kept in EEPROM, so it stays
-after the mission is uploaded again.
+The calibration is built into the firmware; this is where its values are measured.
 
 1. Upload the bench firmware and open the serial monitor.
 2. `k`, then slide every IR channel over both white and black.
-3. `f`. Check that the table ends with `looks real ... yes`.
-4. `save`. Wait for `saved and read back OK`.
+3. `f`. It prints the white and black counts, unless the capture does not look real.
+4. Copy them into [`spec/tuning/LineSensor.h`](../../include/spec/tuning/LineSensor.h).
 5. Upload the mission (`pio run -e mega -t upload`).
 
 Do this before the trials: the rules forbid re-programming the robot during them.
@@ -80,7 +79,7 @@ to the command that is running.
 | `help.cpp` | the command list and the settings in use | `h`, `p` |
 | `status.cpp` | reads every sensor and prints it | `w`, `v` |
 | `measure.cpp` | statistics while standing still | `m` |
-| `line_calibration.cpp` | IR calibration and its EEPROM copy | `k`, `f`, `save`, `cal` |
+| `line_calibration.cpp` | IR calibration | `k`, `f`, `cal` |
 | `start_check.cpp` | the mission's start-tile check | `ck`, `cc` |
 | `drive.cpp` | the only place that writes the motors | |
 | `open_loop.cpp` | fixed duty on each wheel | `o` |

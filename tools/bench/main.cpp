@@ -50,8 +50,7 @@ Activity g_act = Activity::Idle;
 uint32_t g_actStartMs = 0;
 uint32_t g_lastLogMs = 0;
 
-bool g_calInUse = false; // the perceiver has a calibration
-bool g_calFromCapture = false;
+bool g_calFromCapture = false; // the calibration in use is a capture, not the built one
 
 MotionControl g_mc;
 Straight g_straight;
@@ -141,7 +140,7 @@ void setup()
     ultrasonicInit();
 
     perceiverReset(g_pc);
-    loadStoredCalibration();
+    useBuiltCalibration();
     Serial.println(F("# bench ready - motors off. h for help"));
 }
 

@@ -16,7 +16,6 @@
 #include "hal/line_sensors.h"
 #include "hal/motors.h"
 #include "hal/ultrasonic.h"
-#include "line_cal_store.h"
 #include "mission/RunLoop.h"
 #include "panel/PanelLeds.h"
 #include "panel/PanelStart.h"
@@ -27,8 +26,7 @@
 static RobotState g_state;
 static RunLoop g_run;
 static bool g_motorsEnabled = false;
-static bool g_haveCal = false; // a usable IR line calibration was loaded at boot
-static uint8_t g_dip = 0;      // the DIP bank, read while the run waits for its start
+static uint8_t g_dip = 0; // the DIP bank, read while the run waits for its start
 static PanelStart g_start;
 static RunTrace g_trace; // the record of the run, kept in the EEPROM
 
@@ -50,15 +48,8 @@ void setup()
     const bool imuPresent = headingEstimatorInit();
     ultrasonicInit();
 
-    // Without a calibration that looks real the run reads walls only.
-    LineCalibration cal;
-    bool migrated = false;
-    g_haveCal = lineCalLoad(cal, &migrated) && lineCalibrationLooksReal(cal);
-    if (migrated) {
-        Serial.println(F("store: line calibration moved into the layout"));
-    }
-    runLoopInit(g_run, imuPresent, g_haveCal ? &cal : nullptr,
-                PartRange{RUN_PART_FIRST, RUN_PART_LAST});
+    const LineCalibration cal = lineCalibrationFromSpec();
+    runLoopInit(g_run, imuPresent, &cal, PartRange{RUN_PART_FIRST, RUN_PART_LAST});
 
     // The maps kept from an earlier run.
     EepromPort eeprom = eepromAvrPort();
@@ -84,9 +75,6 @@ void setup()
     }
     if (!imuPresent) {
         Serial.println(F("run: no gyro, will not start"));
-    } else {
-        Serial.println(g_haveCal ? F("run: line calibration loaded")
-                                 : F("run: walls only (no line calibration)"));
     }
     Serial.println(F("maze-solver: fixed-period loop starting"));
 }
@@ -153,7 +141,6 @@ static void runAlgorithm(const RobotState &state)
     PanelView view;
     view.run = runLoopPanelRun(g_run, g_start.counting);
     view.mode = mode;
-    view.noCalibration = !g_haveCal;
     operatorIoTick(state.timestampMs, view);
 }
 

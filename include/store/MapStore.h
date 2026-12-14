@@ -1,17 +1,15 @@
 // ============================================================================
-// store/MapStore.h  --  the EEPROM layout: line calibration, both maps and the line's shape.
+// store/MapStore.h  --  the EEPROM layout: both maps and the line's shape.
 // Pure logic, no Arduino.h.
 //
 //   header        magic, layout version
-//   calibration   the IR line calibration
 //   map A         Section A's map, the marker's tile, the way out, the proved length
 //   map B x 2     Section B's map and finish, two slots written in turn, newest wins
 //   line          the line's shape (motion/LineProfile.h)
 //
 // Each block is a payload and a CRC-16 seeded with the block's format and id, so a block of
 // another format or at another address is refused. Values are written byte by byte, low byte
-// first, never as a struct (padding differs between the AVR and the host). An old calibration
-// record at address 0 is moved into the layout at boot.
+// first, never as a struct (padding differs between the AVR and the host).
 // docs/architecture/modules/storage.md
 // ============================================================================
 
@@ -21,7 +19,6 @@
 
 #include "Maze.h"
 #include "motion/LineProfile.h"
-#include "sense/LineSense.h"
 #include "spec/fixed/Hardware.h"
 #include "spec/fixed/Rules.h"
 #include "store/EepromPort.h"
@@ -33,14 +30,12 @@ constexpr uint16_t STORE_MAGIC = 0x4D53; // "MS"
 // Bumped when a block moves: every block is then refused. Never for a change inside a block.
 constexpr uint8_t STORE_LAYOUT_VERSION = 1;
 // Each block's format: bumped when that block's size or meaning changes, and only it is refused.
-constexpr uint8_t STORE_CAL_FORMAT = 1;
 constexpr uint8_t STORE_MAP_A_FORMAT = 3;
 constexpr uint8_t STORE_MAP_B_FORMAT = 1;
 constexpr uint8_t STORE_LINE_FORMAT = 1;
 
 enum class StoreBlock : uint8_t {
-    Header = 1,
-    Calibration = 2,
+    Header = 1, // 2 is not used
     MapA = 3,
     MapB0 = 4,
     MapB1 = 5,
@@ -66,7 +61,6 @@ struct StoredMarker {
 // -------------------------------------------------------------------------
 constexpr uint16_t STORE_CRC_BYTES = 2;
 constexpr uint16_t STORE_HEADER_PAYLOAD = 3; // magic, version
-constexpr uint16_t STORE_CAL_PAYLOAD = IR_CHANNEL_COUNT * (2 + 2 + 4);
 static_assert(sizeof(StoreMapA::Index) == sizeof(uint8_t),
               "StoredMarker::tile holds a map A index");
 constexpr uint16_t STORE_MARKER_PAYLOAD = 1 + 1 + 1 + 1 + 2;
@@ -77,28 +71,18 @@ constexpr uint16_t STORE_MAP_B_PAYLOAD =
     2 + StoreMapB::kCells + sizeof(StoreMapB::visited) + STORE_RUN_PAYLOAD; // sequence first
 
 constexpr uint16_t STORE_HEADER_BYTES = STORE_HEADER_PAYLOAD + STORE_CRC_BYTES;
-constexpr uint16_t STORE_CAL_BYTES = STORE_CAL_PAYLOAD + STORE_CRC_BYTES;
 constexpr uint16_t STORE_MAP_A_BYTES = STORE_MAP_A_PAYLOAD + STORE_CRC_BYTES;
 constexpr uint16_t STORE_MAP_B_BYTES = STORE_MAP_B_PAYLOAD + STORE_CRC_BYTES;
 constexpr uint16_t STORE_LINE_PAYLOAD = 1 + LINE_PROFILE_MAX; // count, then the headings
 constexpr uint16_t STORE_LINE_BYTES = STORE_LINE_PAYLOAD + STORE_CRC_BYTES;
 
-// The record of the firmware before this layout, at address 0 (AVR layout: no padding).
-constexpr uint16_t STORE_OLD_CAL_ADDR = 0;
-constexpr uint16_t STORE_OLD_CAL_MAGIC = 0x4C43; // "LC"
-constexpr uint16_t STORE_OLD_CAL_BYTES = 2 + STORE_CAL_PAYLOAD + 2;
-
 constexpr uint16_t STORE_HEADER_ADDR = 128;
-constexpr uint16_t STORE_CAL_ADDR = 136;
 constexpr uint16_t STORE_MAP_A_ADDR = 208;
 constexpr uint16_t STORE_MAP_B_ADDR[2] = {272, 608};
 constexpr uint16_t STORE_LINE_ADDR = 944;
 constexpr uint16_t STORE_END = 1024;
 
-static_assert(STORE_OLD_CAL_ADDR + STORE_OLD_CAL_BYTES <= STORE_HEADER_ADDR,
-              "the layout must not touch the old calibration record");
-static_assert(STORE_HEADER_ADDR + STORE_HEADER_BYTES <= STORE_CAL_ADDR, "header overlaps");
-static_assert(STORE_CAL_ADDR + STORE_CAL_BYTES <= STORE_MAP_A_ADDR, "calibration overlaps");
+static_assert(STORE_HEADER_ADDR + STORE_HEADER_BYTES <= STORE_MAP_A_ADDR, "header overlaps");
 static_assert(STORE_MAP_A_ADDR + STORE_MAP_A_BYTES <= STORE_MAP_B_ADDR[0], "map A overlaps");
 static_assert(STORE_MAP_B_ADDR[0] + STORE_MAP_B_BYTES <= STORE_MAP_B_ADDR[1], "map B overlaps");
 static_assert(STORE_MAP_B_ADDR[1] + STORE_MAP_B_BYTES <= STORE_LINE_ADDR, "map B overlaps");
@@ -122,8 +106,6 @@ inline uint8_t storeBlockFormat(StoreBlock id)
     switch (id) {
         case StoreBlock::Header:
             return STORE_LAYOUT_VERSION;
-        case StoreBlock::Calibration:
-            return STORE_CAL_FORMAT;
         case StoreBlock::MapA:
             return STORE_MAP_A_FORMAT;
         case StoreBlock::MapB0:
@@ -197,12 +179,6 @@ inline void put16(StoreSink &s, uint16_t v)
     put8(s, static_cast<uint8_t>(v >> 8));
 }
 
-inline void put32(StoreSink &s, uint32_t v)
-{
-    put16(s, static_cast<uint16_t>(v));
-    put16(s, static_cast<uint16_t>(v >> 16));
-}
-
 inline uint16_t finish(StoreSink &s)
 {
     const uint16_t crc = s.crc;
@@ -228,20 +204,6 @@ inline uint16_t storeEncodeHeader(StoreSink &s)
 {
     store_detail::put16(s, STORE_MAGIC);
     store_detail::put8(s, STORE_LAYOUT_VERSION);
-    return store_detail::finish(s);
-}
-
-inline uint16_t storeEncodeCalibration(StoreSink &s, const LineCalibration &cal)
-{
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
-        store_detail::put16(s, cal.white[ch]);
-    }
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
-        store_detail::put16(s, cal.black[ch]);
-    }
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
-        store_detail::put32(s, cal.scale[ch]);
-    }
     return store_detail::finish(s);
 }
 
@@ -298,12 +260,6 @@ inline uint16_t get16(Source &src)
     return static_cast<uint16_t>(lo | (static_cast<uint16_t>(get8(src)) << 8));
 }
 
-inline uint32_t get32(Source &src)
-{
-    const uint16_t lo = get16(src);
-    return lo | (static_cast<uint32_t>(get16(src)) << 16);
-}
-
 // CRC of `len` bytes from `src`, which then stands at the stored CRC.
 inline uint16_t payloadCrc(Source &src, uint16_t len, StoreBlock id)
 {
@@ -326,20 +282,6 @@ inline bool blockIs(const EepromPort &p, uint16_t addr, uint16_t len, StoreBlock
 {
     Source src{&p, addr};
     return payloadCrc(src, len, id) == crc && get16(src) == crc;
-}
-
-// Same payload in the old record.
-inline void getCalibration(Source &src, LineCalibration &cal)
-{
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
-        cal.white[ch] = get16(src);
-    }
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
-        cal.black[ch] = get16(src);
-    }
-    for (uint8_t ch = 0; ch < IR_CHANNEL_COUNT; ++ch) {
-        cal.scale[ch] = get32(src);
-    }
 }
 
 template <uint8_t N> inline void getMap(Source &src, maze::ExplorerT<N> &m)
@@ -367,7 +309,6 @@ inline bool headerGood(const EepromPort &p)
 
 struct StoreStatus {
     bool header = false;
-    bool calibration = false;
     bool mapA = false;
     int8_t mapB = -1;  // the newest good slot, or -1
     uint16_t seqB = 0; // its sequence number
@@ -382,8 +323,6 @@ inline StoreStatus storeCheck(const EepromPort &p)
     if (!st.header) {
         return st;
     }
-    st.calibration =
-        store_detail::blockGood(p, STORE_CAL_ADDR, STORE_CAL_PAYLOAD, StoreBlock::Calibration);
     st.mapA = store_detail::blockGood(p, STORE_MAP_A_ADDR, STORE_MAP_A_PAYLOAD, StoreBlock::MapA);
     for (uint8_t slot = 0; slot < 2; ++slot) {
         if (!store_detail::blockGood(p, STORE_MAP_B_ADDR[slot], STORE_MAP_B_PAYLOAD,
@@ -399,16 +338,6 @@ inline StoreStatus storeCheck(const EepromPort &p)
     }
     st.line = store_detail::blockGood(p, STORE_LINE_ADDR, STORE_LINE_PAYLOAD, StoreBlock::Line);
     return st;
-}
-
-inline bool storeReadCalibration(const EepromPort &p, LineCalibration &cal)
-{
-    if (!storeCheck(p).calibration) {
-        return false;
-    }
-    store_detail::Source src{&p, STORE_CAL_ADDR};
-    store_detail::getCalibration(src, cal);
-    return true;
 }
 
 inline bool storeReadMapA(const EepromPort &p, StoreMapA &m, StoredMarker &marker)
@@ -456,30 +385,6 @@ inline bool storeReadLine(const EepromPort &p, LineProfile &line)
     for (uint8_t i = 0; i < LINE_PROFILE_MAX; ++i) {
         line.heading[i] = static_cast<int8_t>(store_detail::get8(src));
     }
-    return true;
-}
-
-// The old record: magic "LC", the calibration and a byte-sum check.
-inline bool storeReadOldCalibration(const EepromPort &p, LineCalibration &cal)
-{
-    store_detail::Source src{&p, STORE_OLD_CAL_ADDR};
-    uint16_t sum = 0;
-    for (uint16_t i = 0; i < STORE_OLD_CAL_BYTES - 2; ++i) {
-        sum = static_cast<uint16_t>(sum + store_detail::get8(src) + 1);
-    }
-    if (store_detail::get16(src) != sum) {
-        return false;
-    }
-    src.addr = STORE_OLD_CAL_ADDR;
-    if (store_detail::get16(src) != STORE_OLD_CAL_MAGIC) {
-        return false;
-    }
-    LineCalibration c;
-    store_detail::getCalibration(src, c);
-    if (lineCalibrationUsable(c) == 0) {
-        return false;
-    }
-    cal = c;
     return true;
 }
 
@@ -560,36 +465,4 @@ inline bool storeInvalidateMapB(const EepromPort &p, uint16_t *written = nullptr
         ok = ok && !store_detail::blockGood(p, STORE_MAP_B_ADDR[slot], STORE_MAP_B_PAYLOAD, id);
     }
     return ok;
-}
-
-// The old record is retired once both read back, so a calibration lost later is not replaced by
-// an older one.
-inline bool storeSaveCalibration(const EepromPort &p, const LineCalibration &cal,
-                                 uint16_t *written = nullptr)
-{
-    if (!storeSaveHeader(p, written) ||
-        !store_detail::saveBlock(p, STORE_CAL_ADDR, STORE_CAL_PAYLOAD, StoreBlock::Calibration,
-                                 written,
-                                 [&cal](StoreSink &s) { return storeEncodeCalibration(s, cal); })) {
-        return false;
-    }
-    eepromUpdate(p, STORE_OLD_CAL_ADDR, 0x00);
-    eepromUpdate(p, STORE_OLD_CAL_ADDR + 1, 0x00);
-    eepromWaitReady(p);
-    return true;
-}
-
-// The calibration at boot: the stored block, else the old record moved into the layout. A move
-// cut short is retried next boot.
-inline bool storeLoadCalibration(const EepromPort &p, LineCalibration &cal, bool &migrated)
-{
-    migrated = false;
-    if (storeReadCalibration(p, cal)) {
-        return true;
-    }
-    if (!storeReadOldCalibration(p, cal)) {
-        return false;
-    }
-    migrated = storeSaveCalibration(p, cal);
-    return true; // the old record is good even if the move failed: the next boot tries again
 }
