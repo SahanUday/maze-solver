@@ -27,8 +27,8 @@ constexpr float FEEDFORWARD_PWM_PER_DPS = 1.3f;   // duty counts per deg/s of ya
 // Friction duty along the speed reference: without it a move stops short and waits seconds for
 // the integral. [HOST MODEL] Not measured.
 constexpr float FEEDFORWARD_FRICTION_DUTY = 60.0f;
-// On the floor the right wheel runs ~20% slower at equal duty.
-constexpr float FEEDFORWARD_RIGHT_SCALE = 1.2f;
+// // On the floor the right wheel runs ~20% slower at equal duty.
+constexpr float FEEDFORWARD_RIGHT_SCALE = 1.07f;
 
 // 0 = no lift: lifting to the start-from-rest duty made turns chatter.
 constexpr uint16_t CONTROL_MIN_PWM_L = 0;
