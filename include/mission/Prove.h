@@ -112,7 +112,6 @@ inline ProveStatus proveStep(ProveT<N> &pr, CellExplorerT<N> &ce, const CellExpl
                     }
                     pr.fault = ce.fault;
                     return ProveStatus::Fault;
-                case ExploreStatus::Explored:
                 case ExploreStatus::Stopped:
                 case ExploreStatus::Braked:
                     pr.fault = MissionFault::NoRoute; // not reachable in the target mode

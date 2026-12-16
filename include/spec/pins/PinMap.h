@@ -54,7 +54,7 @@ constexpr uint8_t PIN_IR_EMITTER = 36;
 // ---- Operator controls ----------------------------------------------------
 // Meaning: panel/PanelMode.h.
 constexpr uint8_t PIN_BTN_START = 38;            // PULLUP: pressed = LOW
-constexpr uint8_t PIN_DIP[4] = {40, 42, 44, 46}; // PULLUP: on = LOW; RUN, FAST, CAL, reserved
+constexpr uint8_t PIN_DIP[4] = {40, 42, 44, 46}; // PULLUP: on = LOW; RUN, FAST, unused, unused
 
 // ---- Indicators ------------------------------------------------------------
 constexpr uint8_t PIN_LED_STATUS = 22; // green: mode code, working, ended

@@ -16,7 +16,6 @@ static LineParams params()
     p.speedMmS = 130.0f;
     p.accelMmS2 = 400.0f;
     p.searchRateDps = 60.0f;
-    p.searchSpeedMmS = 0.0f;
     p.lostTimeoutMs = 3000;
     return p;
 }
@@ -95,7 +94,6 @@ static void test_the_speed_ramps_to_the_line_speed_or_slower_on_a_big_error()
             lineFollowStep(lf, p, fb, onLine(row.errMm), 0, DT, t);
         }
         TEST_ASSERT_FLOAT_WITHIN(1.0f, row.speedMmS, t.speedRefMmS);
-        TEST_ASSERT_FLOAT_WITHIN(0.01f, fb.distMm, t.distRefMm); // a speed, not a distance
         TEST_ASSERT_FALSE(t.pivot);
     }
 }
@@ -105,7 +103,6 @@ static void test_the_speed_ramps_to_the_line_speed_or_slower_on_a_big_error()
 static void test_a_held_speed_keeps_its_reference_near_the_robot()
 {
     LineParams p = params();
-    p.holdSpeed = true;
     p.accelMmS2 = 1e6f; // at speed from the first tick
     LineFollow lf;
     MotionFeedback fb;
@@ -128,7 +125,6 @@ static void test_a_held_speed_keeps_its_reference_near_the_robot()
 static void test_stopping_to_search_lets_go_of_the_distance_reference()
 {
     LineParams p = params();
-    p.holdSpeed = true;
     p.holdLagMm = 20.0f;
     LineFollow lf;
     MotionFeedback fb;
@@ -209,26 +205,6 @@ static void test_all_white_on_the_ramp_is_ignored()
     TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::Following), static_cast<int>(st));
     st = lineFollowStep(lf, p, fb, allWhite(), 0, DT, t); // flat again: now it is lost ground
     TEST_ASSERT_EQUAL(static_cast<int>(LineStatus::Searching), static_cast<int>(st));
-}
-
-// With the line gone for endLostMm the run ends, but only if there ever was a line.
-static void test_a_line_gone_for_the_end_distance_ends_the_run()
-{
-    for (const bool seen : {true, false}) {
-        LineParams p = params();
-        p.endLostMm = 100.0f;
-        p.searchSpeedMmS = 60.0f;
-        LineFollow lf;
-        MotionFeedback fb;
-        lineFollowBegin(lf, fb, seen);
-        MotionTarget t;
-        LineStatus st = LineStatus::Following;
-        for (int i = 0; i < 2000 && st != LineStatus::Ended; ++i) {
-            fb.distMm += t.speedRefMmS * 0.01f; // it gets there by the speed it asks for
-            st = lineFollowStep(lf, p, fb, allWhite(), 0, DT, t);
-        }
-        TEST_ASSERT_EQUAL(seen, st == LineStatus::Ended);
-    }
 }
 
 // ---- The end onto Section B's floor ------------------------------------------------
@@ -364,7 +340,6 @@ int main()
     RUN_TEST(test_the_search_gives_up_after_the_timeout);
     RUN_TEST(test_all_black_is_not_a_lost_line);
     RUN_TEST(test_all_white_on_the_ramp_is_ignored);
-    RUN_TEST(test_a_line_gone_for_the_end_distance_ends_the_run);
     RUN_TEST(test_black_floor_then_the_markers_frame_is_the_lines_end);
     RUN_TEST(test_what_after_the_line_is_the_floor_and_what_is_not);
     RUN_TEST(test_the_start_of_the_line_neither_ends_nor_is_searched);

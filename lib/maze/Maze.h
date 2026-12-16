@@ -113,9 +113,6 @@ template <uint8_t N> struct ExplorerT {
 };
 
 using Explorer = ExplorerT<SECTION_A_SIZE_TILES>;
-constexpr uint8_t kSide = Explorer::kSide;
-constexpr uint8_t kCells = Explorer::kCells;
-constexpr uint8_t kStartCell = Explorer::kStart;
 
 namespace detail
 {

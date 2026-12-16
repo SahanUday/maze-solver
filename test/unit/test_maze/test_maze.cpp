@@ -31,6 +31,11 @@
 using namespace maze;
 using namespace mazegen;
 
+// Section A's map, as the tests below index it.
+constexpr uint8_t kSide = Explorer::kSide;
+constexpr uint8_t kCells = Explorer::kCells;
+constexpr uint8_t kStartCell = Explorer::kStart;
+
 // ---- Ground truth -----------------------------------------------------------------------
 constexpr int kN = SECTION_A_SIZE_TILES;
 constexpr int kFinishRow = 0;

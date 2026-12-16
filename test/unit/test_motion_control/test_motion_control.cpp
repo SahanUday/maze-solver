@@ -102,18 +102,6 @@ static void test_each_term_turns_into_duty()
          },
          799, 799, "clamped to the top"},
         {[](MotionControlParams &p, MotionTarget &t, MotionFeedback &) {
-             p.kpDist = 1.0f;
-             p.minPwmL = p.minPwmR = 100;
-             t.distRefMm = -5000.0f;
-         },
-         -799, -799, "the deadband keeps sign and top"},
-        {[](MotionControlParams &p, MotionTarget &t, MotionFeedback &) {
-             p.kpDist = 0.01f;
-             p.minPwmL = p.minPwmR = 100;
-             t.distRefMm = 10.0f;
-         },
-         0, 0, "a tiny command is no start pulse"},
-        {[](MotionControlParams &p, MotionTarget &t, MotionFeedback &) {
              p = MotionControlParams{}; // never configured
              p.kpDist = 5.0f;
              t.distRefMm = 100.0f;
@@ -170,20 +158,6 @@ static void test_turn_integral_acts_on_heading_error()
     }
     TEST_ASSERT_TRUE(o.right > 0);
     TEST_ASSERT_TRUE(o.left < 0);
-}
-
-static void test_deadband_lifts_small_commands_past_the_start_threshold()
-{
-    MotionControl mc;
-    MotionControlParams p = params();
-    p.kpDist = 1.0f;
-    p.minPwmL = 100;
-    p.minPwmR = 200;
-    MotionTarget t;
-    t.distRefMm = 10.0f;
-    const MotionOutput o = motionControlStep(mc, p, t, MotionFeedback{}, 10);
-    TEST_ASSERT_TRUE(o.left >= 100 && o.left < 120);
-    TEST_ASSERT_TRUE(o.right >= 200 && o.right < 220);
 }
 
 // The heading integral has its own gain while driving: the turn-sized one rings on a straight.
@@ -379,7 +353,6 @@ int main()
     RUN_TEST(test_integral_accumulates_and_is_clamped);
     RUN_TEST(test_integral_is_off_when_its_gain_is_zero);
     RUN_TEST(test_turn_integral_acts_on_heading_error);
-    RUN_TEST(test_deadband_lifts_small_commands_past_the_start_threshold);
     RUN_TEST(test_a_straight_uses_the_hold_integral_and_a_pivot_the_turn_one);
     RUN_TEST(test_a_pivot_drops_an_integral_that_points_against_the_error);
     RUN_TEST(test_a_straight_keeps_its_heading_integral_through_an_overshoot);

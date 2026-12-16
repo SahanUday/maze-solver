@@ -78,6 +78,8 @@ void runCommand(char *line)
         Serial.println(F("# hold the robot still..."));
         if (headingEstimatorRezero()) {
             Serial.println(F("# heading is 0 here"));
+        } else {
+            Serial.println(F("# gyro zeroing failed - old bias and heading kept"));
         }
         g_tickMaxUs = 0; // the capture blocks; it is not a slow tick
     } else if (strcmp(cmd, "m") == 0) {

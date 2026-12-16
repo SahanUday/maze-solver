@@ -373,7 +373,7 @@ static void test_nothing_moves_until_the_start_button()
     for (int i = 0; i < 50; ++i) {
         cmd = missionStep(ms, p, Perception{});
     }
-    TEST_ASSERT_EQUAL(static_cast<int>(MissionPhase::WaitStart), static_cast<int>(ms.phase));
+    TEST_ASSERT_EQUAL(static_cast<int>(RunStage::WaitStart), static_cast<int>(ms.stage));
     TEST_ASSERT_FALSE(cmd.enable);
     TEST_ASSERT_EQUAL_INT16(0, cmd.left);
 }
@@ -384,25 +384,22 @@ static void test_a_run_that_cannot_start_is_refused()
     struct PartCase {
         Part first;
         Part last;
-        bool wallsOnly;
         const char *why;
     };
     const PartCase cases[] = {
-        {Part::AExit, Part::Line, false, "the way out needs the map the exploring built"},
-        {Part::AProve, Part::Line, false, "the proof needs the map and the marker's tile"},
-        {Part::BProve, Part::BProve, false, "Section B's proof carries on a map"},
-        {Part::Line, Part::AExplore, false, "the last part is before the first"},
-        {Part::Line, Part::Line, true, "no line calibration, nothing to follow"},
+        {Part::AExit, Part::Line, "the way out needs the map the exploring built"},
+        {Part::AProve, Part::Line, "the proof needs the map and the marker's tile"},
+        {Part::BProve, Part::BProve, "Section B's proof carries on a map"},
+        {Part::Line, Part::AExplore, "the last part is before the first"},
     };
     for (const PartCase &c : cases) {
         MissionManager ms;
         begin(ms);
         MissionParams p = missionParams();
         p.parts = PartRange{c.first, c.last};
-        p.wallsOnly = c.wallsOnly;
         const DriveCommand cmd = missionStep(ms, p, Perception{});
         TEST_ASSERT_FALSE_MESSAGE(cmd.enable, c.why);
-        TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionPhase::Fault), static_cast<int>(ms.phase),
+        TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(RunStage::Fault), static_cast<int>(ms.stage),
                                   c.why);
         TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(MissionFault::BadConfig),
                                   static_cast<int>(ms.fault), c.why);
@@ -548,12 +545,10 @@ static void test_the_fast_run_arcs_into_the_marker_tile_and_the_safe_run_does_no
         cellExplorerStart(ms.explore, MotionFeedback{});
         ms.marker.tile = StoreMapA::kStart + 1;
         mission_detail::beginExit(ms, p, MotionFeedback{});
-        TEST_ASSERT_EQUAL_MESSAGE(fast && KEPT_FAST_ARC_INTO_MARKER, ms.explore.arcIntoTarget,
-                                  fast ? "fast" : "safe");
+        TEST_ASSERT_EQUAL_MESSAGE(fast, ms.explore.arcIntoTarget, fast ? "fast" : "safe");
         // ... and, arriving facing the way out, rolls on over the tile.
-        TEST_ASSERT_EQUAL_FLOAT_MESSAGE(fast && KEPT_FAST_ROLL_OFF_MARKER ? p.approachSpeedMmS
-                                                                          : 0.0f,
-                                        ms.explore.rollOutMmS, fast ? "fast" : "safe");
+        TEST_ASSERT_EQUAL_FLOAT_MESSAGE(fast ? p.approachSpeedMmS : 0.0f, ms.explore.rollOutMmS,
+                                        fast ? "fast" : "safe");
     }
 }
 
@@ -579,8 +574,7 @@ static void test_each_kept_run_has_its_own_gains_and_the_line_keeps_the_explores
         TEST_ASSERT_EQUAL_FLOAT(KD_TURN, p.lineControl.kdTurn);
         TEST_ASSERT_EQUAL_FLOAT(KP_DISTANCE, p.lineControl.kpDist);
         // ... and the fast run drives it on the wheels as measured.
-        TEST_ASSERT_EQUAL_FLOAT(fast && KEPT_FAST_LINE_MEASURED_FF ? KEPT_FAST_FF_PWM_PER_MM_S
-                                                                   : FEEDFORWARD_PWM_PER_MM_S,
+        TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_FF_PWM_PER_MM_S : FEEDFORWARD_PWM_PER_MM_S,
                                 p.lineControl.ffPwmPerMmS);
         // The line's acceleration: the fast run's own, the safe run the explore's.
         TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_LINE_ACCEL_MM_S2 : LINE_ACCEL_MM_S2,
@@ -717,7 +711,7 @@ static void test_the_fast_run_rolls_into_section_b_when_its_way_goes_straight_on
         ms.line.mode = LineFollow::Mode::OnFloor;
         ms.sectionB.finish = finish;
         mission_detail::partBegin(ms, Part::BEntry, p, MotionFeedback{});
-        TEST_ASSERT_EQUAL(first == maze::Dir::North && KEPT_FAST_ROLL_INTO_B, ms.entry.rollThrough);
+        TEST_ASSERT_EQUAL(first == maze::Dir::North, ms.entry.rollThrough);
         TEST_ASSERT_EQUAL_FLOAT(ms.entry.rollThrough ? 200.0f : 100.0f, ms.entry.drive.vMaxMmS);
     }
 

@@ -32,8 +32,6 @@ struct MotionControlParams {
     float ffPwmPerDpsRolling = 0.0f;
     // Duty added while the speed reference is non-zero, to beat friction.
     float ffPwmFriction = 0.0f;
-    uint16_t minPwmL = 0; // non-zero commands are lifted to this duty; 0 = no lift
-    uint16_t minPwmR = 0;
     uint16_t pwmTop = 0;
     // Stall: duty >= stallDuty with speed and yaw rate low for stallTimeMs. 0 = off.
     uint16_t stallDuty = 0;
@@ -83,16 +81,14 @@ inline void accumulate(float &integral, float err, float dtS, float gain)
     integral = clampSymmetric(integral + err * dtS, MOTION_INTEGRAL_MAX_DUTY / gain);
 }
 
-// Non-zero commands are rescaled onto [minPwm, top]; |cmd| < 0.5 is 0.
-inline int16_t toDuty(float cmd, uint16_t minPwm, uint16_t top)
+// Limited to +-top; |cmd| < 0.5 is 0.
+inline int16_t toDuty(float cmd, uint16_t top)
 {
     if (top == 0 || absf(cmd) < 0.5f) {
         return 0;
     }
     const float topF = static_cast<float>(top);
-    const float minF = static_cast<float>(minPwm < top ? minPwm : top);
-    float mag = minF + absf(cmd) * (topF - minF) / topF;
-    mag = mag > topF ? topF : mag;
+    const float mag = absf(cmd) > topF ? topF : absf(cmd);
     return static_cast<int16_t>(cmd < 0.0f ? -mag : mag);
 }
 
@@ -140,8 +136,8 @@ inline MotionOutput motionControlStep(MotionControl &mc, const MotionControlPara
     }
 
     MotionOutput out;
-    out.left = toDuty(linear - angular, p.minPwmL, p.pwmTop);
-    out.right = toDuty((linear + angular) * p.ffScaleR, p.minPwmR, p.pwmTop);
+    out.left = toDuty(linear - angular, p.pwmTop);
+    out.right = toDuty((linear + angular) * p.ffScaleR, p.pwmTop);
 
     if (p.stallDuty > 0 && p.stallTimeMs > 0) {
         const int16_t l = out.left < 0 ? static_cast<int16_t>(-out.left) : out.left;

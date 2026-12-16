@@ -9,7 +9,7 @@ Follows the black line over the white ramp and bridge, and notices where it ends
 ## Interface
 
 `lineFollowBegin(lf, fb, alreadyOnLine)` and `lineFollowStep(lf, params, fb, view, floor, incline, dtMs, out)`,
-which returns `Following`, `Searching`, `Ended`, `Lost` or `OnFloor`.
+which returns `Following`, `Searching`, `Lost` or `OnFloor`.
 
 ## States
 

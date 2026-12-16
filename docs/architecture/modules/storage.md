@@ -17,7 +17,6 @@ reprogramming between trials, so this is how one run helps the next.
 | 208 | 64 | map A | cells, visited, marker tile, way out, proved length |
 | 272, 608 | 335 each | map B, two slots | sequence number, cells, visited, finish, proved length |
 | 944 | 75 | line | line profile |
-| 1024 | | [run trace](run_trace.md) | the last run's record |
 
 The gaps are unused. Every block ends in a CRC-16 over its format version, its id and its data. A block is loaded whole or not at
 all. Changing one block's format costs only that block.

@@ -1,5 +1,5 @@
 // ============================================================================
-// spec/tuning/CellExplorer.h  --  cell sensing, retries and back-out (mission/CellExplorer.h).
+// spec/tuning/CellExplorer.h  --  cell sensing and retries (mission/CellExplorer.h).
 // ============================================================================
 
 #pragma once
@@ -19,14 +19,3 @@ constexpr float SECTION_A_TURN_FREE_MM = 15.0f;
 constexpr uint8_t SECTION_A_MAX_BLOCKED = 20; // blocked steps in a run before it gives up
 // A finished profile this close to its end has arrived.
 constexpr float SECTION_A_STUCK_ACCEPT_MM = 20.0f;
-
-// ---- Dead ends -------------------------------------------------- [DESIGN] --
-// Reverse out instead of turning round: a half turn swings the tail into the walls.
-constexpr bool SECTION_A_BACK_OUT = true;
-// No limit. Set 1 if the wheels slip on the way in.
-constexpr uint8_t SECTION_A_BACK_OUT_MAX_TILES = UINT8_MAX;
-
-// ---- Section A's proof ------------------------------------------ [DESIGN] --
-// Never enter the start tile while proving (rules p.5 abort the attempt), so the path may end
-// unproved.
-constexpr bool SECTION_A_PROVE_KEEPS_OUT_OF_START = true;

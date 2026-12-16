@@ -12,15 +12,15 @@ The panel knows nothing about the mission: it is pure functions of switches, but
 
 ## DIP switch
 
-| 1 RUN | 2 FAST | 3 CAL | 4 reserved | Mode |
+| 1 RUN | 2 FAST | 3 unused | 4 unused | Mode |
 |---|---|---|---|---|
 | off | any | off | off | Explore |
 | on | off | off | off | Safe run |
 | on | on | off | off | Fast run |
 | any other setting | | | | Refused |
 
-A cut wire reads as off, which is explore. A safe or fast run without saved maps is also refused. CAL alone is
-decoded but shown as refused: the line sensor is calibrated with the [bench firmware](../../../tools/bench/README.md).
+A cut wire reads as off, which is explore. A safe or fast run without saved maps is also refused. The line sensor is
+calibrated with the [bench firmware](../../../tools/bench/README.md), not from the panel.
 The switch is read only while the robot waits to start.
 
 ## Starting a run

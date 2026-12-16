@@ -71,7 +71,6 @@ struct MarkerExit {
     FloorPattern floor;
     bool atMarker = false;       // the marker has been seen
     float markerCentreMm = 0.0f; // the black box's middle, on the odometer of the array's line
-    bool sideExit = false;       // the way out is to a side of the heading it is left from
     // Standing to find the way out: front, left and right readings, silent ones as the range.
     bool standing = false;
     uint16_t standMs = 0;

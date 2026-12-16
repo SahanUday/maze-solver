@@ -7,7 +7,6 @@
 
 #include "mission/BridgeEntry.h"
 #include "mission/CellExplorer.h"
-#include "mission/FinishSource.h"
 #include "mission/MarkerExit.h"
 #include "mission/Parts.h"
 #include "motion/LineFollow.h"
@@ -35,17 +34,6 @@ enum class KeptMode : uint8_t {
 struct MissionParams : CellExplorerParams, MarkerExitParams {
     PartRange parts; // which parts to run: the whole course by default
     KeptMode kept = KeptMode::Off;
-    // The fast run takes the last corner before Section B's finish as an arc (it needs arcs on).
-    bool arcIntoFinish = false;
-    // ... and the last corner before Section A's marker tile (the way out).
-    bool arcIntoMarker = false;
-    // ... and rolls on over marker B into Section B when its route goes straight on.
-    bool rollIntoB = false;
-    // ... and rolls off the marker's tile without stopping when it arrives facing the way out.
-    bool rollOffMarker = false;
-    FinishSource finish; // what tells Section B's exploring the finish is reached
-    // Never enter the start tile while proving or going back (rules p.5).
-    bool proveKeepsOutOfStart = SECTION_A_PROVE_KEEPS_OUT_OF_START;
     MotionControlParams control;     // every move but the line's
     MotionControlParams lineControl; // the line, and from its end onto Section B's entry tile
     LineParams line;
@@ -79,8 +67,6 @@ inline MissionParams missionParams()
     c.ffPwmPerMmS = FEEDFORWARD_PWM_PER_MM_S;
     c.ffPwmPerDps = FEEDFORWARD_PWM_PER_DPS;
     c.ffPwmFriction = FEEDFORWARD_FRICTION_DUTY;
-    c.minPwmL = CONTROL_MIN_PWM_L;
-    c.minPwmR = CONTROL_MIN_PWM_R;
     c.pwmTop = MOTOR_PWM_TOP;
     c.stallDuty = STALL_DUTY;
     c.stallTimeMs = STALL_TIME_MS;
@@ -95,7 +81,6 @@ inline MissionParams missionParams()
     p.pattern.centreMaxMm = MARKER_CENTRE_MAX_MM;
     p.pattern.gapMinMm = GAP_MIN_MM;
     p.pattern.glitchMm = FLOOR_GLITCH_MM;
-    p.finish = finishOnWhiteSource();
 
     LineParams &l = p.line;
     l.kp = KP_LINE;
@@ -108,10 +93,7 @@ inline MissionParams missionParams()
     l.slowdownFromMm = LINE_SLOWDOWN_FROM_MM;
     l.cornerErrMm = LINE_CORNER_ERR_MM;
     l.searchRateDps = LINE_SEARCH_RATE_DPS;
-    l.searchSpeedMmS = LINE_SEARCH_SPEED_MM_S;
     l.lostTimeoutMs = LINE_LOST_TIMEOUT_MS;
-    l.endLostMm = LINE_END_LOST_MM;
-    l.holdSpeed = LINE_HOLD_SPEED;
     l.holdLagMm = LINE_HOLD_LAG_MM;
     l.stuckSpeedMmS = LINE_STUCK_SPEED_MM_S;
     l.stuckMs = LINE_STUCK_MS;
@@ -157,7 +139,7 @@ inline void keptParamsSet(MissionParams &p, bool fast)
     p.step.plan.decelMmS2 = fast ? KEPT_FAST_DECEL_MM_S2 : 0.0f;
     p.step.plan.turnRateMaxDps = fast ? KEPT_FAST_TURN_RATE_DPS : KEPT_SAFE_TURN_RATE_DPS;
     p.step.wall.kp = KEPT_WALL_KP;
-    p.step.arc.on = fast && KEPT_FAST_ARCS;
+    p.step.arc.on = fast;
     p.step.arc.speedMmS = KEPT_FAST_ARC_SPEED_MM_S;
     p.step.arc.radiusMm = KEPT_FAST_ARC_RADIUS_MM;
     p.step.arc.chainMax = KEPT_FAST_ARC_CHAIN_MAX;
@@ -184,19 +166,13 @@ inline void keptParamsSet(MissionParams &p, bool fast)
         p.control.ffPwmPerMmS = KEPT_FAST_FF_PWM_PER_MM_S;
         p.control.ffPwmFriction = KEPT_FAST_FF_FRICTION_DUTY;
         p.control.ffScaleR = KEPT_FAST_FF_RIGHT_SCALE;
-        if (KEPT_FAST_LINE_MEASURED_FF) { // the line's speeds then are the robot's own
-            p.lineControl.ffPwmPerMmS = KEPT_FAST_FF_PWM_PER_MM_S;
-            p.lineControl.ffPwmFriction = KEPT_FAST_FF_FRICTION_DUTY;
-            p.lineControl.ffScaleR = KEPT_FAST_FF_RIGHT_SCALE;
-        }
+        // The line's speeds then are the robot's own.
+        p.lineControl.ffPwmPerMmS = KEPT_FAST_FF_PWM_PER_MM_S;
+        p.lineControl.ffPwmFriction = KEPT_FAST_FF_FRICTION_DUTY;
+        p.lineControl.ffScaleR = KEPT_FAST_FF_RIGHT_SCALE;
         p.control.ffPwmPerDpsRolling = KEPT_FAST_FF_PWM_PER_DPS_ROLLING;
         p.approachSpeedMmS = KEPT_FAST_MARKER_TO_LINE_SPEED_MM_S;
-        p.arcIntoFinish = KEPT_FAST_ARC_INTO_FINISH;
-        p.arcIntoMarker = KEPT_FAST_ARC_INTO_MARKER;
-        p.rollOffMarker = KEPT_FAST_ROLL_OFF_MARKER;
-        p.rollIntoB = KEPT_FAST_ROLL_INTO_B;
         // Only the fast run has its own line settings.
-        p.line.holdSpeed = KEPT_FAST_LINE_HOLD_SPEED;
         p.line.speedMmS = KEPT_FAST_LINE_SPEED_MM_S;
         p.line.slowdownPct = KEPT_FAST_LINE_SLOWDOWN_PCT;
         p.line.slowdownErrMm = KEPT_FAST_LINE_SLOWDOWN_ERR_MM;

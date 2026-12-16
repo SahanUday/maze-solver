@@ -9,7 +9,6 @@
 #include "app/eeprom_avr.h"
 #include "app/heading_estimator.h"
 #include "app/operator_io.h"
-#include "app/telemetry.h"
 #include "core/RobotState.h"
 #include "core/Scheduler.h"
 #include "hal/encoders.h"
@@ -19,7 +18,6 @@
 #include "mission/RunLoop.h"
 #include "panel/PanelLeds.h"
 #include "panel/PanelStart.h"
-#include "spec/fixed/Hardware.h"
 #include "spec/tuning/Run.h"
 #include "store/MapStore.h"
 
@@ -28,7 +26,6 @@ static RunLoop g_run;
 static bool g_motorsEnabled = false;
 static uint8_t g_dip = 0; // the DIP bank, read while the run waits for its start
 static PanelStart g_start;
-static RunTrace g_trace; // the record of the run, kept in the EEPROM
 
 // Keeps the LEDs going while a save waits.
 static void saveIdle(void *)
@@ -40,7 +37,6 @@ static void saveIdle(void *)
 
 void setup()
 {
-    Serial.begin(DEBUG_SERIAL_BAUD);
     operatorIoInit();
     motorsInit(); // EN stays low (coast) until the control layer enables it
     encodersInit();
@@ -49,34 +45,12 @@ void setup()
     ultrasonicInit();
 
     const LineCalibration cal = lineCalibrationFromSpec();
-    runLoopInit(g_run, imuPresent, &cal, PartRange{RUN_PART_FIRST, RUN_PART_LAST});
+    runLoopInit(g_run, imuPresent, cal, PartRange{RUN_PART_FIRST, RUN_PART_LAST});
 
     // The maps kept from an earlier run.
     EepromPort eeprom = eepromAvrPort();
     eeprom.idle = saveIdle;
-    const StoreStatus stored = storeCheck(eeprom);
-    runLoopSetStore(g_run, eeprom, stored);
-    runTraceInit(g_trace, eepromAvrPort());
-    telemetryTraceDump(g_trace.port);
-    Serial.print(F("store: map A "));
-    Serial.print(stored.mapA ? F("kept") : F("none"));
-    Serial.print(F(", map B "));
-    Serial.print(stored.mapB >= 0 ? F("kept") : F("none"));
-    Serial.print(F(", line "));
-    Serial.println(stored.line ? F("kept") : F("none"));
-    LineProfile line;
-    if (storeReadLine(eeprom, line)) { // the line's heading every LINE_PROFILE_STEP_MM, 2 deg steps
-        Serial.print(F("line:"));
-        for (uint8_t i = 0; i < line.count; ++i) {
-            Serial.print(' ');
-            Serial.print(line.heading[i]);
-        }
-        Serial.println();
-    }
-    if (!imuPresent) {
-        Serial.println(F("run: no gyro, will not start"));
-    }
-    Serial.println(F("maze-solver: fixed-period loop starting"));
+    runLoopSetStore(g_run, eeprom, storeCheck(eeprom));
 }
 
 static void readSensors(RobotState &state)
@@ -89,15 +63,6 @@ static void readSensors(RobotState &state)
     state.distLeftMm = ultrasonicDistanceMm(Ultrasonic::Left);
     state.distRightMm = ultrasonicDistanceMm(Ultrasonic::Right);
     state.usValid = ultrasonicValidMask();
-}
-
-// The motors were cut with this tick's command: a duty left on would drive through the wait.
-static void saveMaps()
-{
-    telemetrySaveBegin();
-    const uint32_t beganMs = millis();
-    runLoopSave(g_run);
-    telemetrySaveEnd(g_run, millis() - beganMs);
 }
 
 static void runAlgorithm(const RobotState &state)
@@ -132,10 +97,10 @@ static void runAlgorithm(const RobotState &state)
         motorSet(Motor::Right, cmd.right);
     }
 
-    telemetryTick(g_run, state, cmd);
-    telemetryTrace(g_trace, g_run, state);
     if (saving) {
-        saveMaps(); // the next tick goes on from the robot at rest
+        // The motors were cut with this tick's command: a duty left on would drive through the
+        // wait. The next tick goes on from the robot at rest.
+        runLoopSave(g_run);
     }
 
     PanelView view;

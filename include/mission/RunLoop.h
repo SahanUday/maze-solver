@@ -26,21 +26,16 @@ struct RunLoop {
     bool keptReady = false;                  // the kept maps are in the mission (a speed run)
 };
 
-// `lineCal` may be null: without a usable channel the floor cannot be read, so the run explores
-// every reachable tile and stops (wallsOnly).
-inline void runLoopInit(RunLoop &rl, bool imuPresent, const LineCalibration *lineCal,
+inline void runLoopInit(RunLoop &rl, bool imuPresent, const LineCalibration &lineCal,
                         const PartRange &parts = PartRange{})
 {
     perceiverReset(rl.perceiver);
-    if (lineCal != nullptr) {
-        perceiverSetCalibration(rl.perceiver, *lineCal);
-    }
+    perceiverSetCalibration(rl.perceiver, lineCal);
     rl.perceive = PerceiveParams{};
     missionReset(rl.mission);
     rl.params = missionParams();
     rl.params.parts = parts;
     rl.parts = parts;
-    rl.params.wallsOnly = rl.perceiver.usable == 0;
     if (!imuPresent) {
         missionFail(rl.mission, MissionFault::NoImu);
     }
@@ -52,9 +47,9 @@ inline void runLoopSetStore(RunLoop &rl, const EepromPort &port, const StoreStat
     runSaveInit(rl.save, port, st);
 }
 
-// Set the run up for the panel's mode while it waits to start. Safe and fast load the kept maps
-// and need a line calibration; without either the run is not ready. The mode also says what may
-// be written: explore overwrites, safe saves a corrected map, fast only reads.
+// Set the run up for the panel's mode while it waits to start. Safe and fast load the kept maps;
+// without them the run is not ready. The mode also says what may be written: explore overwrites,
+// safe saves a corrected map, fast only reads.
 inline void runLoopSelect(RunLoop &rl, PanelMode mode)
 {
     if (rl.mission.stage != RunStage::WaitStart) {
@@ -67,12 +62,10 @@ inline void runLoopSelect(RunLoop &rl, PanelMode mode)
     }
     rl.selected = mode;
     rl.keptReady = false;
-    const bool wallsOnly = rl.params.wallsOnly;
     rl.params = missionParams();
     rl.params.parts = rl.parts;
-    rl.params.wallsOnly = wallsOnly;
     missionReset(rl.mission);
-    if ((mode == PanelMode::SpeedSafe || mode == PanelMode::SpeedFast) && !wallsOnly &&
+    if ((mode == PanelMode::SpeedSafe || mode == PanelMode::SpeedFast) &&
         eepromPlugged(rl.save.port) && keptRunRead(rl.mission, rl.save.port)) {
         keptParamsSet(rl.params, mode == PanelMode::SpeedFast);
         rl.keptReady = true;

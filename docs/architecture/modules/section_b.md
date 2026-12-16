@@ -2,8 +2,7 @@
 
 Section B: explore from the entry tile until the finish, then prove the path.
 
-- **Code:** [SectionB.h](../../../include/mission/SectionB.h),
-  [FinishSource.h](../../../include/mission/FinishSource.h)
+- **Code:** [SectionB.h](../../../include/mission/SectionB.h)
 - **Tests:** [test_section_b_proof](../../../test/unit/test_section_b_proof/)
 
 It uses the same explorer ([cell_explorer](cell_explorer.md)) and proof ([prove](prove.md)) as Section A, on a
@@ -20,7 +19,6 @@ flowchart LR
 
 - **The finish** is a long run of white under the IR array, wherever the tile is. Marker frames are too short to
   count. It is only armed once the array has been off white, so the white of the bridge board can't trigger it.
-  The detector is a plug-in (`FinishSource`), so another can replace it.
 - **The edge behind** the robot (the bridge's opening) is a wall on the map, kept through rescans, or the explorer
   would drive back out.
 - Dead ends are left in reverse, which matters here: the finish is often one.

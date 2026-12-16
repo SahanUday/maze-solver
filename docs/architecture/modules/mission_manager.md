@@ -42,7 +42,6 @@ clock or a position.
 firmware runs; the competition uses all seven. The [README](../../../README.md) lists useful selections.
 
 - `AProve`, `AExit` and `BProve` carry on a map, so they can't be first.
-- Without a line calibration the run ends after `AExplore`.
 - A selection that can't run fails with `BadConfig`.
 - On the saved maps (safe and fast runs) the range is `AExit` to `BExplore` ([kept_run](kept_run.md)).
 
@@ -72,11 +71,7 @@ Each tick the running part reports one of:
 | `missionTakeHeadingFix(ms)` | gyro correction measured from the walls, to apply every tick |
 | `missionParams()` | every setting at its `spec/` value |
 
-The status line's phase numbers are `MissionPhase`; new values are added last so old logs still read.
-
 ## Faults
-
-The serial log prints the fault as a number.
 
 | No. | Fault | Meaning |
 |---|---|---|

@@ -33,7 +33,6 @@ enum class ExplorePhase : uint8_t { Sense, Turn, Step, BackOut, Arc };
 
 enum class ExploreStatus : uint8_t {
     Running,
-    Explored, // nothing reachable is left unvisited (wallsOnly)
     Stopped,  // standing on the tile a stop was asked for, the map in step with the odometer
     Braked,   // the stop braked at once and the wheels have stopped
     Fault,    // `fault` says why
@@ -50,11 +49,6 @@ struct CellExplorerParams {
     float turnFreeMm = SECTION_A_TURN_FREE_MM; // creep before a retried turn; 0 = none
     uint8_t maxBlocked = SECTION_A_MAX_BLOCKED;
     float stuckAcceptMm = SECTION_A_STUCK_ACCEPT_MM;
-    // Reverse out where the way on is straight back (BackOut), instead of turning round.
-    bool backOut = SECTION_A_BACK_OUT;
-    uint8_t backMaxTiles = SECTION_A_BACK_OUT_MAX_TILES; // tiles reversed in a row, at most
-    // Walls only: the search ends when every reachable tile has been entered.
-    bool wallsOnly = false;
     // Never route through the start tile: re-entering it before the finish aborts the attempt
     // (rules p.5).
     bool keepOutOfStart = false;
@@ -144,9 +138,8 @@ template <uint8_t N> struct CellExplorerT {
     bool decided = false;
     bool resumeNext = false;
     // Standing on a centre of the last step's way, not turned since: the edge behind is open.
-    // `advanced` is then the tiles still behind, `reversed` those backed out of.
+    // `advanced` is then the tiles still behind.
     bool steppedIn = false;
-    uint8_t reversed = 0;
     bool afterStop = false; // standing after a step cut short: decide what stopped it
 
     // The caller asked for a stop on this tile: no wall or planner decides this centre any more.
@@ -157,8 +150,6 @@ template <uint8_t N> struct CellExplorerT {
     uint16_t stillMs = 0; // standing still since braking, or at the end of a move
 
     float headingFixDeg = 0.0f;
-    uint16_t moves = 0;
-    uint16_t turns = 0;
     uint16_t blocked = 0; // steps that ended short of their centre
 };
 
@@ -277,7 +268,6 @@ inline void reconcile(CellExplorerT<N> &ce, const StepCellParams &sp, const Moti
     cells = cells < 0 ? 0 : cells;
     while (ce.advanced < cells && maze::explorerAdvance(ce.map)) {
         ++ce.advanced;
-        ++ce.moves;
     }
     while (ce.advanced > cells && ce.advanced > 0) {
         maze::explorerRetreat(ce.map);
@@ -470,13 +460,11 @@ inline bool finishArc(CellExplorerT<N> &ce, const CellExplorerParams &p, const M
         return false;
     }
     maze::explorerFace(ce.map, ce.arcTo);
-    ++ce.moves;
     if (ce.arcChain < 255) {
         ++ce.arcChain;
     }
     ce.step.afterArc = true; // an arc from here on is the next of a chain
     ce.steppedIn = false;
-    ce.reversed = 0;
     resetMove(ce);
     // Entered to one side, the robot comes out that much short or long on the new leg; the arc
     // itself leaves it wide.
@@ -524,9 +512,6 @@ inline bool planNext(CellExplorerT<N> &ce, const CellExplorerParams &p, const Mo
                 return false;
             }
         } else if (!explorerPlan(ce.map, next, p.keepOutOfStart)) {
-            if (p.wallsOnly) {
-                return true; // every reachable tile has been entered
-            }
             if (ce.rescans >= p.rescans) {
                 ce.fault = MissionFault::NoRoute;
                 return false;
@@ -536,8 +521,9 @@ inline bool planNext(CellExplorerT<N> &ce, const CellExplorerParams &p, const Mo
             beginSense(ce);
             return false;
         }
-        if (ce.steppedIn && p.backOut && ce.reversed < p.backMaxTiles &&
-            next == opposite(ce.map.heading)) {
+        // Reverse out where the way on is straight back: a half turn swings the tail into the
+        // walls.
+        if (ce.steppedIn && next == opposite(ce.map.heading)) {
             beginBackOut(ce, p, fb);
             return false;
         }
@@ -600,7 +586,6 @@ template <uint8_t N> inline bool onWallsReady(CellExplorerT<N> &ce, const CellEx
         }
         ce.entered = true;
         ++ce.advanced;
-        ++ce.moves;
     }
     CellWalls w = ce.step.walls;
     ce.frontEverHeard = ce.frontEverHeard || w.frontHeard;
@@ -676,11 +661,6 @@ inline bool settled(CellExplorerT<N> &ce, const CellExplorerParams &p, const Mot
     ce.stillMs = still ? static_cast<uint16_t>(ce.stillMs + p.dtMs) : 0;
     const float shortMm = s.forward ? s.targetMm - fb.distMm : fb.distMm - s.targetMm;
     return ce.stillMs >= STOP_STILL_MS && shortMm <= p.stuckAcceptMm;
-}
-
-template <uint8_t N> inline ExploreStatus searchOver(const CellExplorerT<N> &ce)
-{
-    return ce.targetMode ? ExploreStatus::AtTarget : ExploreStatus::Explored;
 }
 
 } // namespace cell_explorer_detail
@@ -814,7 +794,6 @@ inline TurnStatus cellExplorerTurnStep(CellExplorerT<N> &ce, const CellExplorerP
     const MoveStatus st = turnStep(ce.turn, p.step.plan, fb, p.dtMs, target);
     if (st == MoveStatus::Done) {
         maze::explorerFace(ce.map, ce.turnTo);
-        ++ce.turns;
         return TurnStatus::Done;
     }
     if (st == MoveStatus::Stuck) {
@@ -873,7 +852,7 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                     reconcile(ce, p.step, fb); // the cell it stopped on, by the odometer
                     observeVotes(ce);
                     if (planNext(ce, p, fb)) {
-                        return searchOver(ce);
+                        return ExploreStatus::AtTarget;
                     }
                 }
             } else if (ce.senseMs >= standMs) {
@@ -888,7 +867,7 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                 }
                 observeVotes(ce);
                 if (planNext(ce, p, fb)) {
-                    return searchOver(ce);
+                    return ExploreStatus::AtTarget;
                 }
             }
             // A drive that does not stand moves in the same tick: a tick with no target stops the
@@ -922,7 +901,6 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                 if (ce.stillMs >= STOP_STILL_MS) {
                     ce.steppedIn =
                         ce.decided && !ce.step.blocked; // facing on from the tile it came in by
-                    ce.reversed = 0;
                     return ExploreStatus::Braked;
                 }
             }
@@ -942,7 +920,7 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
             }
             if (st == MoveStatus::Done && ce.rollingOut) {
                 ce.rollingOut = false; // over the target's centre, still rolling
-                return searchOver(ce);
+                return ExploreStatus::AtTarget;
             }
             // The robot runs ahead of its profile: start the arc where the robot reaches the entry,
             // or it swings wide.
@@ -975,7 +953,6 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
             }
             if (st == MoveStatus::Done) {
                 ce.steppedIn = ce.decided && !ce.step.blocked;
-                ce.reversed = 0;
                 if (ce.stopHere) {
                     if (!in.brakeOnStop) {
                         reconcile(ce, p.step, fb);
@@ -996,7 +973,7 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
                 } else {
                     ce.resumes = 0;
                     if (planNext(ce, p, fb)) {
-                        return searchOver(ce);
+                        return ExploreStatus::AtTarget;
                     }
                 }
             }
@@ -1025,14 +1002,13 @@ inline ExploreStatus cellExplorerStep(CellExplorerT<N> &ce, const CellExplorerPa
             }
             if (arrived) {
                 maze::explorerRetreat(ce.map); // a tile back, facing the same way
-                ++ce.reversed;
                 if (ce.advanced > 0) {
                     --ce.advanced;
                 }
                 ce.steppedIn = ce.advanced > 0; // more of the way it drove is behind
                 ce.openHeard = 0;               // heard on the way into the tile it has left
                 if (planNext(ce, p, fb)) {
-                    return searchOver(ce);
+                    return ExploreStatus::AtTarget;
                 }
             }
             break;

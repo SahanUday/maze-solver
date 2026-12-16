@@ -30,10 +30,6 @@ constexpr float FEEDFORWARD_FRICTION_DUTY = 60.0f;
 // // On the floor the right wheel runs ~20% slower at equal duty.
 constexpr float FEEDFORWARD_RIGHT_SCALE = 1.07f;
 
-// 0 = no lift: lifting to the start-from-rest duty made turns chatter.
-constexpr uint16_t CONTROL_MIN_PWM_L = 0;
-constexpr uint16_t CONTROL_MIN_PWM_R = 0;
-
 // ---- Moves ------------------------------------------------------ [TUNED] --
 // The front sensor jitters +-4 mm.
 constexpr float STEP_TOLERANCE_MM = 8.0f;  // a stop this close to the target counts as arrived

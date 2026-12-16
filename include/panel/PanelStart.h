@@ -37,7 +37,7 @@ inline void panelStartTick(PanelStart &ps, uint32_t nowMs, bool buttonDown, Pane
         ps.pressedTicks = 0;
     } else if (!ps.released) {
         ps.pressedTicks = 0; // held since boot: wait for a release
-    } else if (!panelModeBuilt(mode)) {
+    } else if (mode == PanelMode::Refused) {
         ps.released = false; // a press on a refused setting is used up
         ps.pressedTicks = 0;
     } else {

@@ -19,7 +19,6 @@ constexpr uint16_t TILE_PITCH_MM = 260;
 static_assert(TILE_PITCH_MM >= CORRIDOR_MIN_MM + WALL_THICKNESS_MM &&
                   TILE_PITCH_MM <= CORRIDOR_MAX_MM + WALL_THICKNESS_MM,
               "the expected pitch must lie within the measured gap plus one wall");
-constexpr uint16_t WALL_HEIGHT_MM = 100;
 
 // ---- Markers ------------------------------------------------- [MEASURED] --
 // Marker A and marker B are the same design (rules p.3). Three scans of A: white 36-42, black
@@ -34,8 +33,4 @@ constexpr float FINISH_WHITE_MM = 215.0f;
 // ---- Bridge-out floor ---------------------------------------- [MEASURED] --
 // Along the exit direction from marker A's centre (PR #28): tile edge, black strip, gap, dark
 // patch, then the white board with the line.
-constexpr float BRIDGE_OUT_STRIP_FROM_MM = 125.0f;
-constexpr float BRIDGE_OUT_GAP_FROM_MM = 145.0f;
-constexpr float BRIDGE_OUT_GAP_TO_MM = 182.0f;
 constexpr float BRIDGE_OUT_BOARD_FROM_MM = 190.0f;
-constexpr float BRIDGE_OUT_LINE_WIDTH_MM = 24.0f; // the rules say 30

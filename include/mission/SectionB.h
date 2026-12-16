@@ -16,11 +16,11 @@
 #include "Maze.h"
 #include "mission/CellExplorer.h"
 #include "mission/Fault.h"
-#include "mission/FinishSource.h"
 #include "mission/Prove.h"
 #include "motion/MotionTypes.h"
 #include "sense/Perception.h"
 #include "spec/fixed/Rules.h"
+#include "spec/tuning/FloorPattern.h"
 
 using SectionBMap = maze::ExplorerT<SECTION_B_SIZE_TILES>;
 
@@ -60,24 +60,26 @@ inline void sectionBEnter(SectionB &sb, CellExplorerB &ce, const MotionFeedback 
     }
 }
 
+// Only the finish tile is that long a white in Section B.
+inline bool finishTold(const Perception &pc)
+{
+    return pc.whiteRunMm >= FINISH_WHITE_MIN_MM;
+}
+
 // One tick of the exploring. Done when the robot stands on the told finish.
 inline BStatus sectionBExploreStep(SectionB &sb, CellExplorerB &ce, const CellExplorerParams &p,
-                                   const FinishSource &fs, const Perception &pc,
-                                   MotionTarget &target)
+                                   const Perception &pc, MotionTarget &target)
 {
-    CellExplorerParams ep = p;
-    ep.wallsOnly = p.wallsOnly || !finishPlugged(fs);
-
     // Stop on the tile being driven to. The finish must be told before the robot commits to the
     // next tile, or `sb.finish` is wrong.
     if (pc.whiteRunMm <= 0.0f) {
         sb.finishArmed = true;
     }
-    if (ce.phase == ExplorePhase::Step && !ce.stopHere && sb.finishArmed && finishTold(fs, pc)) {
+    if (ce.phase == ExplorePhase::Step && !ce.stopHere && sb.finishArmed && finishTold(pc)) {
         cellExplorerStopHere(ce);
     }
     const ExploreInput in;
-    const ExploreStatus st = cellExplorerStep(ce, ep, in, pc, target);
+    const ExploreStatus st = cellExplorerStep(ce, p, in, pc, target);
     if (ce.rescans != sb.rescansSeen) {
         sb.rescansSeen = ce.rescans; // the walls were forgotten: the way in is a wall still
         if (sb.closed) {
@@ -91,7 +93,6 @@ inline BStatus sectionBExploreStep(SectionB &sb, CellExplorerB &ce, const CellEx
             sb.finish = ce.map.pos;
             sb.finishKnown = true;
             return BStatus::Done;
-        case ExploreStatus::Explored:
         case ExploreStatus::AtTarget:
         case ExploreStatus::Braked:
             return BStatus::Done;

@@ -20,22 +20,6 @@
 
 #include "spec/tuning/Run.h" // enum Part, PART_COUNT
 
-// A run skips the parts that are not built.
-constexpr bool partBuilt(Part p)
-{
-    switch (p) {
-        case Part::AExplore:
-        case Part::AProve:
-        case Part::AExit:
-        case Part::Line:
-        case Part::BEntry:
-        case Part::BExplore:
-        case Part::BProve:
-            return true;
-    }
-    return false;
-}
-
 // AProve, AExit and BProve carry on a map, so cannot start a run.
 constexpr bool partStartsAlone(Part p)
 {
@@ -75,25 +59,11 @@ struct PartRange {
     Part last = Part::BProve;
 };
 
-inline bool partLastBuilt(Part cap, Part &out)
-{
-    for (uint8_t i = static_cast<uint8_t>(cap) + 1; i > 0; --i) {
-        const Part p = static_cast<Part>(i - 1);
-        if (partBuilt(p)) {
-            out = p;
-            return true;
-        }
-    }
-    return false;
-}
-
 inline bool partAfter(Part current, Part last, Part &next)
 {
-    for (uint8_t i = static_cast<uint8_t>(current) + 1; i <= static_cast<uint8_t>(last); ++i) {
-        if (partBuilt(static_cast<Part>(i))) {
-            next = static_cast<Part>(i);
-            return true;
-        }
+    if (static_cast<uint8_t>(current) >= static_cast<uint8_t>(last)) {
+        return false;
     }
-    return false;
+    next = static_cast<Part>(static_cast<uint8_t>(current) + 1);
+    return true;
 }

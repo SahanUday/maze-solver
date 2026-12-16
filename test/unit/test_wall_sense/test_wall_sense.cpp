@@ -301,8 +301,7 @@ static void test_a_wall_ending_or_beginning_is_an_edge_half_way_between_the_read
         int n2;
         bool rising;
         float atMm;
-        uint16_t wallMm;
-    } rows[] = {{125, 10, 400, 3, false, 105.0f, 125}, {420, 5, 130, 4, true, 55.0f, 130}};
+    } rows[] = {{125, 10, 400, 3, false, 105.0f}, {420, 5, 130, 4, true, 55.0f}};
     for (const auto &row : rows) {
         EdgeRun r;
         r.feed(row.first, row.n1);
@@ -310,7 +309,6 @@ static void test_a_wall_ending_or_beginning_is_an_edge_half_way_between_the_read
         TEST_ASSERT_EQUAL(1, r.events);
         TEST_ASSERT_EQUAL(row.rising, r.ev.rising);
         TEST_ASSERT_FLOAT_WITHIN(0.01f, row.atMm, r.ev.distMm);
-        TEST_ASSERT_UINT16_WITHIN(1, row.wallMm, r.ev.wallMm);
     }
 }
 

@@ -21,7 +21,7 @@ flowchart TB
     subgraph robot["Robot only (src/)"]
         main["main.cpp<br/>100 Hz loop"]
         hal["hal/<br/>register-level drivers"]
-        app["app/<br/>serial, IMU heading, panel pins, EEPROM"]
+        app["app/<br/>IMU heading, panel pins, EEPROM"]
     end
     subgraph logic["Pure logic, no Arduino.h (include/, lib/maze/)"]
         mission["mission/<br/>the run"]
@@ -159,7 +159,6 @@ Look here before adding a function or type.
 |---|---|
 | [panel](modules/panel.md) | what the switches mean, when a run starts, what the LEDs show |
 | [storage](modules/storage.md) | EEPROM layout for maps and line |
-| [run_trace](modules/run_trace.md) | records a run in the EEPROM for reading back later |
 
 ## Hardware access
 
@@ -168,7 +167,7 @@ The rules require the Arduino Mega board, not the Arduino framework. We use both
 - **Registers** for everything timing-critical: motors, encoders, ultrasonic, IR array. The Arduino calls are
   roughly 20-60 times slower than a register access, and eight `analogRead()` calls alone would take about
   8 % of the 10 ms tick.
-- **Arduino framework** for the rest: `Serial`, `Wire` (IMU), panel pins, boot-time reads. Nothing there is
+- **Arduino framework** for the rest: `Wire` (IMU), panel pins, boot-time reads, and `Serial` in the bench firmware. Nothing there is
   time-critical.
 
 ## Hardware allocation
