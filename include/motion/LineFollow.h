@@ -26,17 +26,13 @@ struct LineParams {
     float accelMmS2 = 0.0f;
     float slowdownErrMm = 0.0f; // error at which the speed has dropped to slowdownPct; 0 = never
     uint8_t slowdownPct = 100;
-    // Hold the speed with the distance loop, the reference at most holdLagMm ahead.
-    bool holdSpeed = false;
+    // The speed is held by the distance loop, the reference at most holdLagMm ahead.
     float holdLagMm = 30.0f;
     float slowdownFromMm = 0.0f; // no slowing for an error up to this
     // A line this far off is a sharp corner: one wheel may reverse. 0 = never.
     float cornerErrMm = 0.0f;
-    float searchRateDps = 0.0f;  // spin rate while the line is lost; 0 = straight on
-    float searchSpeedMmS = 0.0f; // forward speed while it searches; 0 = stop and turn on the spot
-    uint16_t lostTimeoutMs = 0;  // searched this long without finding it: Lost; 0 = for ever
-    // The line is over after this far on white with no line. 0 = never.
-    float endLostMm = 0.0f;
+    float searchRateDps = 0.0f; // spin rate while the line is lost; 0 = straight on
+    uint16_t lostTimeoutMs = 0; // searched this long without finding it: Lost; 0 = for ever
     // Held up (a slope's foot): under `stuckSpeedMmS` for `stuckMs`, extra duty builds to
     // `boostMaxDuty` at `boostDutyPerS`. 0 = never.
     float stuckSpeedMmS = 0.0f;
@@ -60,16 +56,15 @@ struct LineParams {
 enum class LineStatus : uint8_t {
     Following,
     Searching, // line lost, turning toward the side it was last seen on
-    Ended,     // gone for endLostMm and the robot has stopped
     Lost,      // searched for lostTimeoutMs without finding it
     OnFloor,   // off the board onto the maze floor, still rolling on along the last heading
 };
 
 struct LineFollow {
-    enum class Mode : uint8_t { Follow, Search, Ended, Lost, OnFloor };
+    enum class Mode : uint8_t { Follow, Search, Lost, OnFloor };
     Mode mode = Mode::Follow;
     float refSpeedMmS = 0.0f;
-    float refDistMm = 0.0f;  // the reference position of a held speed (LineParams::holdSpeed)
+    float refDistMm = 0.0f;  // the reference position of a held speed
     bool wasRolling = false; // a held speed was asked for
     uint16_t stuckForMs = 0;
     float boostDuty = 0.0f;
@@ -78,8 +73,6 @@ struct LineFollow {
     bool haveErr = false;
     float side = 1.0f; // +1 line last seen left, -1 right
     bool sawLine = false;
-    float lostRunMm = 0.0f; // travelled over white floor since the line was last seen
-    float lastDistMm = 0.0f;
     uint16_t lostMs = 0;
     // Black floor since the line was last seen, and the odometer where `offBoard` began.
     FloorRun floorRun;
@@ -94,7 +87,6 @@ struct LineFollow {
 
 constexpr float LINE_ERR_FILTER = 0.5f;
 constexpr float LINE_SEARCH_LEAD_DEG = 30.0f; // how far ahead of the robot the search aims
-constexpr float LINE_STOPPED_MM_S = 10.0f;    // below this the robot counts as stopped
 
 // `alreadyOnLine`: so losing it later can mean its end.
 inline void lineFollowBegin(LineFollow &lf, const MotionFeedback &fb, bool alreadyOnLine)
@@ -103,7 +95,6 @@ inline void lineFollowBegin(LineFollow &lf, const MotionFeedback &fb, bool alrea
     lf.refSpeedMmS = fb.speedMmS;
     lf.refDistMm = fb.distMm;
     lf.holdHeadingDeg = fb.headingDeg;
-    lf.lastDistMm = fb.distMm;
     lf.sawLine = alreadyOnLine;
 }
 
@@ -161,8 +152,6 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
 {
     const float dtS = static_cast<float>(dtMs) / 1000.0f;
     const bool onRamp = p.rampInclineCounts > 0 && inclineCounts > p.rampInclineCounts;
-    const float travelled = fb.distMm - lf.lastDistMm;
-    lf.lastDistMm = fb.distMm;
 
     if (lf.mode == LineFollow::Mode::Follow || lf.mode == LineFollow::Mode::Search) {
         const bool atStart = lf.startZone && fb.distMm - lf.startMm < p.startZoneMm;
@@ -176,25 +165,20 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
         if (lv.onLine) {
             lf.mode = LineFollow::Mode::Follow;
             lf.sawLine = true;
-            lf.lostRunMm = 0.0f;
             lf.lostMs = 0;
         } else if (floorEnd && lf.offBoard && lv.allWhite) {
             lf.mode = LineFollow::Mode::OnFloor; // the marker's frame, past the floor's edge
         } else if (lv.allBlack || !lv.valid) {
             // All black: a lifted array at the ramp's crest, or dark floor. Carry on.
             lf.mode = LineFollow::Mode::Follow;
-            lf.lostRunMm = 0.0f;
             lf.lostMs = 0;
             if (floorEnd && p.floorLongMm > 0.0f && lf.floorRunMm >= p.floorLongMm) {
                 lf.mode = LineFollow::Mode::OnFloor;
             }
         } else if (lv.allWhite && !onRamp && !atStart) {
             lf.mode = LineFollow::Mode::Search;
-            lf.lostRunMm += travelled > 0.0f ? travelled : 0.0f;
             lf.lostMs = static_cast<uint16_t>(lf.lostMs + dtMs);
-            if (lf.sawLine && p.endLostMm > 0.0f && lf.lostRunMm >= p.endLostMm) {
-                lf.mode = LineFollow::Mode::Ended;
-            } else if (p.lostTimeoutMs > 0 && lf.lostMs >= p.lostTimeoutMs) {
+            if (p.lostTimeoutMs > 0 && lf.lostMs >= p.lostTimeoutMs) {
                 lf.mode = LineFollow::Mode::Lost;
             }
         }
@@ -236,14 +220,11 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
             }
             lf.refSpeedMmS = profileStep(lf.refSpeedMmS, 1e9f, speed, p.accelMmS2, speed, dtS);
             out.speedRefMmS = lf.refSpeedMmS;
-            if (p.holdSpeed) {
-                float lead = lf.refDistMm + lf.refSpeedMmS * dtS - fb.distMm;
-                lead =
-                    lead > p.holdLagMm ? p.holdLagMm : (lead < -p.holdLagMm ? -p.holdLagMm : lead);
-                lf.refDistMm = fb.distMm + lead;
-                out.distRefMm = lf.refDistMm;
-                lf.wasRolling = out.speedRefMmS > 0.0f;
-            }
+            float lead = lf.refDistMm + lf.refSpeedMmS * dtS - fb.distMm;
+            lead = lead > p.holdLagMm ? p.holdLagMm : (lead < -p.holdLagMm ? -p.holdLagMm : lead);
+            lf.refDistMm = fb.distMm + lead;
+            out.distRefMm = lf.refDistMm;
+            lf.wasRolling = out.speedRefMmS > 0.0f;
             out.headingRefDeg =
                 headingWrapDeg((lv.onLine ? fb.headingDeg : lf.holdHeadingDeg) + trim);
             line_follow_detail::boostWhenStuck(lf, p, fb, dtMs, out);
@@ -252,12 +233,9 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
             return LineStatus::Following;
         }
         case LineFollow::Mode::Search:
-            // Roll on at the search speed, turning toward the last seen side if set.
-            lf.refSpeedMmS = p.searchSpeedMmS > 0.0f
-                                 ? profileStep(lf.refSpeedMmS, 1e9f, p.searchSpeedMmS, p.accelMmS2,
-                                               p.searchSpeedMmS, dtS)
-                                 : 0.0f;
-            out.speedRefMmS = lf.refSpeedMmS;
+            // Stand and turn toward the side the line was last seen on.
+            lf.refSpeedMmS = 0.0f;
+            out.speedRefMmS = 0.0f;
             if (p.searchRateDps > 0.0f) {
                 out.headingRefDeg = headingWrapDeg(fb.headingDeg + lf.side * LINE_SEARCH_LEAD_DEG);
                 out.yawRateRefDps = lf.side * p.searchRateDps;
@@ -265,19 +243,9 @@ inline LineStatus lineFollowStep(LineFollow &lf, const LineParams &p, const Moti
                 out.headingRefDeg = headingWrapDeg(lf.holdHeadingDeg);
             }
             // Stopped to turn: drop what the distance loop wound up.
-            if (lf.wasRolling && out.speedRefMmS <= 0.0f) {
+            if (lf.wasRolling) {
                 out.newMove = true;
                 lf.wasRolling = false;
-            }
-            return LineStatus::Searching;
-
-        case LineFollow::Mode::Ended:
-            lf.refSpeedMmS = profileStep(lf.refSpeedMmS, 1e9f, 0.0f, p.accelMmS2, 0.0f, dtS);
-            out.speedRefMmS = lf.refSpeedMmS;
-            out.headingRefDeg = headingWrapDeg(lf.holdHeadingDeg);
-            if (lf.refSpeedMmS == 0.0f && fb.speedMmS < LINE_STOPPED_MM_S &&
-                fb.speedMmS > -LINE_STOPPED_MM_S) {
-                return LineStatus::Ended;
             }
             return LineStatus::Searching;
 

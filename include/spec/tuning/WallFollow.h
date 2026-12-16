@@ -67,8 +67,6 @@ constexpr uint16_t EDGE_OPEN_MIN_MM = 290;
 constexpr uint8_t EDGE_CONFIRM = 2;
 // Believe an edge only this near where the boundary was expected.
 constexpr float EDGE_GATE_MM = 70.0f;
-// Beam half-angle at a wall's end; measured as none (2026-11-30).
-constexpr float SIDE_EDGE_BEAM_DEG = 0.0f;
 // The learned tile size stays within these.
 constexpr float TILE_PITCH_MIN_MM = 240.0f;
 constexpr float TILE_PITCH_MAX_MM = 280.0f;

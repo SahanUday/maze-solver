@@ -615,12 +615,11 @@ static void test_a_long_reverse_learns_the_heading_error()
 
 // ---- Tile boundaries from the side walls ------------------------------------------------------
 
-// The edge maths with the sensor on the axle, an ideal beam and no median delay: the boundary is
+// The edge maths with the sensor on the axle, no median delay: the boundary is
 // where the reading changed.
 static void exactEdges(Rig &r)
 {
     r.p.sideForwardMm = 0.0f;
-    r.p.edgeBeamTan = 0.0f;
     r.p.echoMs = 0.0f;
     r.p.edge = EdgeParams{200, 290, 2};
     r.p.edgeGateMm = 70.0f;

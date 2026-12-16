@@ -41,7 +41,7 @@ stateDiagram-v2
 | Function | Does |
 |---|---|
 | `cellExplorerReset`, `cellExplorerStart` | map North is the heading at the start |
-| `cellExplorerStep(...)` | one tick; returns `Running`, `Explored`, `AtTarget`, `Stopped`, `Braked` or `Fault` |
+| `cellExplorerStep(...)` | one tick; returns `Running`, `AtTarget`, `Stopped`, `Braked` or `Fault` |
 | `cellExplorerDriveTo(ce, tile)` | drive to a tile over checked edges |
 | `cellExplorerDriveKept(...)` | the same on a saved map, by the quickest route |
 | `cellExplorerStopHere`, `cellExplorerClearStop` | ask for a stop on the tile ahead (marker, finish) |
@@ -77,5 +77,5 @@ it reads; the fast run records nothing and takes corners as arcs.
 ## Arcs
 
 With a frozen map the next corner is known in advance. The step ends at the arc's entry, drives a quarter circle
-and continues, chaining corners if needed. A step cut short by a wall takes no arc. The last turn into a goal is
-an arc only if the caller asks.
+and continues, chaining corners if needed. A step cut short by a wall takes no arc. The fast run takes the last turn into
+a goal as an arc too.

@@ -42,7 +42,7 @@ constexpr PanelLeds panelLeds(const PanelView &view, uint32_t nowMs)
     PanelLeds out;
     switch (view.run) {
         case PanelRun::Waiting:
-            if (!panelModeBuilt(view.mode)) {
+            if (view.mode == PanelMode::Refused) {
                 out.error = panelBlink(nowMs, PANEL_FAST_BLINK_HALF_PERIOD_MS);
                 return out;
             }

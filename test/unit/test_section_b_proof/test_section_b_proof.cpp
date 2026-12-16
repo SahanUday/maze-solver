@@ -94,11 +94,6 @@ static void test_an_edge_nothing_answers_for_becomes_a_wall_after_the_tries()
     TEST_ASSERT_TRUE((ce.map.cell[kStart] & maze::checkedBit(Dir::North)) != 0);
 }
 
-static bool neverTold(const void *, const Perception &)
-{
-    return false;
-}
-
 // Entering closes the edge behind the robot, and puts it back after the explorer's rescan forgot
 // every wall.
 static void test_the_edge_the_robot_came_in_by_is_closed_and_closed_again_after_a_rescan()
@@ -116,11 +111,10 @@ static void test_the_edge_the_robot_came_in_by_is_closed_and_closed_again_after_
     for (const Dir d : {Dir::North, Dir::East, Dir::West}) {
         maze::markWall(ce.map, kStart, d);
     }
-    const FinishSource never = {neverTold, nullptr};
     const CellExplorerParams p;
     for (uint32_t t = 0; t < 2000 && ce.rescans == 0; ++t) {
         MotionTarget target;
-        sectionBExploreStep(sb, ce, p, never, pc, target);
+        sectionBExploreStep(sb, ce, p, pc, target);
     }
     TEST_ASSERT_EQUAL(1, ce.rescans);
     TEST_ASSERT_TRUE((ce.map.cell[kStart] & maze::wallBit(Dir::South)) != 0);
@@ -134,24 +128,36 @@ static void test_the_edge_the_robot_came_in_by_is_closed_and_closed_again_after_
     TEST_ASSERT_TRUE((alone.map.cell[kStart] & maze::wallBit(Dir::South)) == 0);
 }
 
-static bool toldIfCtxSet(const void *ctx, const Perception &)
+// The finish is a long white, counted only once the floor has been something else since entering.
+static void test_a_long_white_is_the_finish_only_after_the_floor_has_been_off_white()
 {
-    return ctx != nullptr;
-}
-
-static void test_a_finish_source_is_asked_with_its_context_and_none_is_never_told()
-{
-    const Perception pc;
-    FinishSource none;
-    TEST_ASSERT_FALSE(finishPlugged(none));
-    TEST_ASSERT_FALSE(finishTold(none, pc));
-
-    int flag = 1;
-    FinishSource some = {toldIfCtxSet, &flag};
-    TEST_ASSERT_TRUE(finishPlugged(some));
-    TEST_ASSERT_TRUE(finishTold(some, pc));
-    some.ctx = nullptr;
-    TEST_ASSERT_FALSE(finishTold(some, pc));
+    static const struct {
+        bool offWhiteFirst;
+        float whiteMm;
+        bool stops;
+        const char *why;
+    } rows[] = {
+        {true, FINISH_WHITE_MIN_MM, true, "the finish"},
+        {true, FINISH_WHITE_MIN_MM - 1.0f, false, "too short a white"},
+        {false, FINISH_WHITE_MIN_MM, false, "white carried in from the line's board"},
+    };
+    for (const auto &row : rows) {
+        CellExplorerB ce;
+        cellExplorerReset(ce);
+        SectionB sb;
+        Perception pc;
+        sectionBEnter(sb, ce, pc.motion, true);
+        ce.phase = ExplorePhase::Step;
+        MotionTarget target;
+        const CellExplorerParams p;
+        if (row.offWhiteFirst) {
+            sectionBExploreStep(sb, ce, p, pc, target);
+        }
+        pc.whiteRunMm = row.whiteMm;
+        ce.phase = ExplorePhase::Step;
+        sectionBExploreStep(sb, ce, p, pc, target);
+        TEST_ASSERT_EQUAL_MESSAGE(row.stops, ce.stopHere, row.why);
+    }
 }
 
 // The edge to look at is between the entry tile and the tile north of it, and the robot is on the
@@ -295,7 +301,7 @@ int main()
     RUN_TEST(test_the_proof_ends_at_once_when_the_map_settles_it);
     RUN_TEST(test_an_edge_nothing_answers_for_becomes_a_wall_after_the_tries);
     RUN_TEST(test_the_edge_the_robot_came_in_by_is_closed_and_closed_again_after_a_rescan);
-    RUN_TEST(test_a_finish_source_is_asked_with_its_context_and_none_is_never_told);
+    RUN_TEST(test_a_long_white_is_the_finish_only_after_the_floor_has_been_off_white);
     RUN_TEST(test_an_edge_out_of_reach_from_one_side_is_looked_at_from_the_other);
     RUN_TEST(test_an_edge_out_of_reach_from_both_sides_ends_the_proof_unproved);
     RUN_TEST(test_a_wall_found_on_the_way_makes_the_proof_choose_again);

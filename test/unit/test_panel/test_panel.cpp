@@ -8,14 +8,14 @@
 #include "panel/PanelStart.h"
 #include "spec/fixed/Hardware.h"
 
-// Every setting of the four positions (bit 0 RUN, 1 FAST, 2 CAL, 3 RESERVED) and its mode.
+// Every setting of the four positions (bit 0 RUN, 1 FAST, 2 and 3 unused) and its mode.
 static void test_decode_all_sixteen_settings()
 {
     static const PanelMode expected[16] = {
-        PanelMode::Explore,   PanelMode::SpeedSafe, PanelMode::Explore, PanelMode::SpeedFast,
-        PanelMode::Calibrate, PanelMode::Refused,   PanelMode::Refused, PanelMode::Refused,
-        PanelMode::Refused,   PanelMode::Refused,   PanelMode::Refused, PanelMode::Refused,
-        PanelMode::Refused,   PanelMode::Refused,   PanelMode::Refused, PanelMode::Refused};
+        PanelMode::Explore, PanelMode::SpeedSafe, PanelMode::Explore, PanelMode::SpeedFast,
+        PanelMode::Refused, PanelMode::Refused,   PanelMode::Refused, PanelMode::Refused,
+        PanelMode::Refused, PanelMode::Refused,   PanelMode::Refused, PanelMode::Refused,
+        PanelMode::Refused, PanelMode::Refused,   PanelMode::Refused, PanelMode::Refused};
     for (uint8_t dip = 0; dip < 16; ++dip) {
         char msg[32];
         snprintf(msg, sizeof msg, "dip %u", dip);
@@ -27,20 +27,16 @@ static void test_decode_all_sixteen_settings()
                                   msg);
     }
 
-    // The blink code and what is built: the three runs are; calibration is not, and shows as
-    // refused.
+    // The blink code of each mode; a refused one has none.
     static const struct {
         PanelMode mode;
         uint8_t code;
-        bool built;
-    } modes[] = {{PanelMode::Explore, 1, true},
-                 {PanelMode::SpeedSafe, 2, true},
-                 {PanelMode::SpeedFast, 3, true},
-                 {PanelMode::Calibrate, 4, false},
-                 {PanelMode::Refused, 0, false}};
+    } modes[] = {{PanelMode::Explore, 1},
+                 {PanelMode::SpeedSafe, 2},
+                 {PanelMode::SpeedFast, 3},
+                 {PanelMode::Refused, 0}};
     for (const auto &m : modes) {
         TEST_ASSERT_EQUAL_UINT8(m.code, panelModeCode(m.mode));
-        TEST_ASSERT_EQUAL(m.built, panelModeBuilt(m.mode));
     }
 }
 
@@ -66,16 +62,14 @@ static void test_led_patterns()
         {PanelRun::Waiting, PanelMode::Explore, BLINK, false, false},
         {PanelRun::Waiting, PanelMode::Explore, CODE1 - 1, false, false},
         {PanelRun::Waiting, PanelMode::Explore, CODE1, true, false},
-        // Waiting with a refused or not-built mode: status off, error FAST BLINK.
+        // Waiting with a refused mode: status off, error FAST BLINK.
         {PanelRun::Waiting, PanelMode::Refused, 0, false, true},
         {PanelRun::Waiting, PanelMode::Refused, FAST, false, false},
-        {PanelRun::Waiting, PanelMode::Calibrate, FAST - 1, false, true},
         // The safe run blinks twice, the fast run three times.
         {PanelRun::Waiting, PanelMode::SpeedSafe, BLINK, true, false},
         {PanelRun::Waiting, PanelMode::SpeedSafe, 2 * BLINK, false, false},
         {PanelRun::Waiting, PanelMode::SpeedFast, 2 * BLINK, true, false},
         {PanelRun::Waiting, PanelMode::SpeedFast, 3 * BLINK, false, false},
-        {PanelRun::Waiting, PanelMode::Calibrate, 2 * FAST, false, true},
         // Countdown after the press: the status LED blinks fast, the error LED is off.
         {PanelRun::Countdown, PanelMode::Explore, 0, true, false},
         {PanelRun::Countdown, PanelMode::Explore, FAST, false, false},
@@ -157,17 +151,17 @@ static void test_an_accepted_press_counts_down_then_goes()
         panelStartTick(ps, t, false, PanelMode::SpeedFast); // released, the DIP moved
         TEST_ASSERT_FALSE(ps.go);
     }
-    panelStartTick(ps, t, true, PanelMode::Calibrate);
+    panelStartTick(ps, t, true, PanelMode::Refused);
     TEST_ASSERT_TRUE(ps.go);
 }
 
-// A press on a setting that is not built is used up: it needs a release and a new press.
+// A press on a refused setting is used up: it needs a release and a new press.
 static void test_a_refused_setting_uses_up_the_press()
 {
     PanelStart ps;
     uint32_t t = 0;
     ticks(ps, t, 1, false);
-    ticks(ps, t, 10, true, PanelMode::Calibrate);
+    ticks(ps, t, 10, true, PanelMode::Refused);
     ticks(ps, t, 10, true, PanelMode::Explore); // fixed while still held
     TEST_ASSERT_FALSE(ps.counting);
     ticks(ps, t, 1, false);

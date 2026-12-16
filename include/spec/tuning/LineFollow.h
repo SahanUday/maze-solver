@@ -25,7 +25,6 @@ constexpr float LINE_SPEED_MM_S = 450.0f;  // cruise speed on the line
 constexpr float LINE_ACCEL_MM_S2 = 500.0f; // its acceleration
 // Off the marker's tile onto the line: slow.
 constexpr float MARKER_TO_LINE_SPEED_MM_S = 130.0f;
-constexpr bool LINE_HOLD_SPEED = true;
 constexpr float LINE_HOLD_LAG_MM = 20.0f; // most the distance reference leads or trails
 // Extra duty over that bump when held below LINE_STUCK_SPEED_MM_S (not verified on the robot).
 constexpr float LINE_STUCK_SPEED_MM_S = 50.0f;
@@ -33,11 +32,8 @@ constexpr uint16_t LINE_STUCK_MS = 100;
 constexpr float LINE_BOOST_MAX_DUTY = 200.0f;
 constexpr float LINE_BOOST_DUTY_PER_S = 600.0f;
 // A lost line is searched for toward the last seen side, then `LineLost` after the timeout.
-// LINE_END_LOST_MM 0 = off.
 constexpr float LINE_SEARCH_RATE_DPS = 60.0f;
-constexpr float LINE_SEARCH_SPEED_MM_S = 0.0f;
 constexpr uint16_t LINE_LOST_TIMEOUT_MS = 3000;
-constexpr float LINE_END_LOST_MM = 0.0f;
 
 // ---- The line's start ------------------------------------------- [DESIGN] --
 // The gap and the board off Section A look like the line's end: for this far the line is neither

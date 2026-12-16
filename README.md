@@ -18,7 +18,7 @@ Built for the EE4360 maze solver competition, University of Moratuwa.
 
 <p align="center"><sub>
 The same course driven twice: the safe run (62.0 s) and the fast run (19.68 s), from the rehearsal of
-2026-12-09. This is not camera footage. It replays the robot's own EEPROM trace
+2026-12-09. This is not camera footage. It replays the trace the robot recorded that day
 ([the three trials](docs/calibration/2026-12-09-three-trials.md)) at 6x speed, with the path dead-reckoned
 from the odometer and gyro, so the shapes are approximate.
 </sub></p>
@@ -36,7 +36,7 @@ from the odometer and gyro, so the shapes are approximate.
 - **Register-level drivers.** Motors, encoders, ultrasonics and the line sensor are driven
   through AVR registers, not `digitalWrite`.
 - **Logic tested on a PC.** The logic never touches hardware, so its unit tests run on a PC. CI builds both
-  firmwares and runs them on every pull request.
+  firmwares and runs the tests on every pull request.
 
 ## The course
 
@@ -98,7 +98,7 @@ The DIP switch picks the run before the start button is pressed, so nothing is r
 | on, off | Safe | Drives the saved maps, checking the walls on the way and correcting the map | 2 |
 | on, on | Fast | Drives the saved maps without changing them: higher speeds and arc corners | 3 |
 
-The other two switches (CAL, reserved) stay off. A safe or fast run is refused until an explore run has
+The other two switches stay off. A safe or fast run is refused until an explore run has
 saved the maps. Details: [panel](docs/architecture/modules/panel.md) and
 [kept runs](docs/architecture/modules/kept_run.md).
 
@@ -106,7 +106,7 @@ saved the maps. Details: [panel](docs/architecture/modules/panel.md) and
 
 | Folder | Holds |
 |---|---|
-| [src/](src/) | `main.cpp` (a 100 Hz control loop), `hal/` register-level drivers, `app/` serial, IMU and panel glue |
+| [src/](src/) | `main.cpp` (a 100 Hz control loop), `hal/` register-level drivers, `app/` IMU, panel and EEPROM glue |
 | [include/](include/) | the robot's logic, by layer: `sense/`, `motion/`, `mission/`, `store/`, `panel/`, `core/` |
 | [include/spec/](include/spec/README.md) | every constant: pins, measurements, tuning, fixed limits |
 | [lib/maze/](lib/maze/) | the map, flood-fill, route cost and path proof |
@@ -125,7 +125,6 @@ With [PlatformIO](https://platformio.org/) (the VS Code extension includes it):
 
 ```
 pio run -e mega -t upload       # the competition firmware
-pio device monitor -b 250000    # the robot's serial log
 pio test -e native              # unit tests, no robot needed
 ```
 

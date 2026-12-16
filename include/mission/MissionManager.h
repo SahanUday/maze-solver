@@ -29,23 +29,9 @@
 #include "sense/Perception.h"
 #include "spec/tuning/Run.h"
 
-// The status line's phase numbers: add new ones last so the older numbers stay.
-enum class MissionPhase : uint8_t {
-    WaitStart,
-    Sense,
-    Turn,
-    Step,
-    Done,
-    Fault,
-    Approach,
-    Line,
-    BackOut, // reversing instead of turning round (CellExplorer.h)
-};
-
 enum class RunStage : uint8_t { WaitStart, Running, Done, Fault };
 
 struct MissionManager {
-    MissionPhase phase = MissionPhase::WaitStart; // as the status line numbers it
     MissionFault fault = MissionFault::None;
     RunStage stage = RunStage::WaitStart;
     Part part = Part::AExplore;     // running, or the last one that ran
@@ -83,7 +69,6 @@ inline void missionReset(MissionManager &ms)
 inline void missionFail(MissionManager &ms, MissionFault code)
 {
     ms.stage = RunStage::Fault;
-    ms.phase = MissionPhase::Fault;
     ms.fault = code;
 }
 
@@ -106,74 +91,12 @@ enum class PartStatus : uint8_t {
     Fault,    // `fault` says why
 };
 
-inline MissionPhase explorePhase(ExplorePhase ph)
-{
-    switch (ph) {
-        case ExplorePhase::Sense:
-            return MissionPhase::Sense;
-        case ExplorePhase::Turn:
-            return MissionPhase::Turn;
-        case ExplorePhase::Step:
-            return MissionPhase::Step;
-        case ExplorePhase::BackOut:
-            return MissionPhase::BackOut;
-        case ExplorePhase::Arc:
-            return MissionPhase::Step; // a corner taken at speed is a move, not a stop and a turn
-    }
-    return MissionPhase::Fault;
-}
-
-inline MissionPhase phaseOf(const MissionManager &ms)
-{
-    switch (ms.stage) {
-        case RunStage::WaitStart:
-            return MissionPhase::WaitStart;
-        case RunStage::Running:
-            switch (ms.part) {
-                case Part::AExplore:
-                    // Standing on the marker's tile, reading the three edges for the way out.
-                    return ms.marker.standing ? MissionPhase::Sense
-                                              : explorePhase(ms.explore.phase);
-                case Part::AProve:
-                    return explorePhase(ms.explore.phase);
-                case Part::AExit:
-                    switch (ms.marker.phase) {
-                        case ExitPhase::Stand:
-                            return MissionPhase::Sense;
-                        case ExitPhase::Turn:
-                            return MissionPhase::Turn;
-                        case ExitPhase::Approach:
-                            return MissionPhase::Approach;
-                        case ExitPhase::Return:
-                            return explorePhase(ms.explore.phase);
-                    }
-                    break;
-                case Part::Line:
-                    return MissionPhase::Line;
-                case Part::BEntry:
-                    return ms.entering ? MissionPhase::Approach : explorePhase(ms.exploreB.phase);
-                case Part::BExplore:
-                case Part::BProve:
-                    return explorePhase(ms.exploreB.phase);
-            }
-            break;
-        case RunStage::Done:
-            return MissionPhase::Done;
-        case RunStage::Fault:
-            break;
-    }
-    return MissionPhase::Fault;
-}
-
-// The run's first and last part; false if the selection cannot run. Without a marker to find
-// the run ends with AExplore. A kept run has no exploring and no proof: it ends at BExplore.
+// The run's first and last part; false if the selection cannot run. A kept run has no exploring
+// and no proof: it ends at BExplore.
 inline bool resolveRange(const MissionParams &p, Part &first, Part &last)
 {
     first = p.parts.first;
     Part cap = p.parts.last;
-    if (!partBuilt(first)) {
-        return false;
-    }
     if (p.kept != KeptMode::Off) {
         if (first == Part::AExplore || first == Part::AProve || first == Part::BProve) {
             return false;
@@ -184,10 +107,8 @@ inline bool resolveRange(const MissionParams &p, Part &first, Part &last)
     } else if (!partStartsAlone(first)) {
         return false;
     }
-    if (p.wallsOnly && static_cast<uint8_t>(cap) > static_cast<uint8_t>(Part::AExplore)) {
-        cap = Part::AExplore;
-    }
-    return partLastBuilt(cap, last) && static_cast<uint8_t>(last) >= static_cast<uint8_t>(first);
+    last = cap;
+    return static_cast<uint8_t>(last) >= static_cast<uint8_t>(first);
 }
 
 inline void beginApproach(MissionManager &ms, const MissionParams &p, const MotionFeedback &fb)
@@ -195,11 +116,11 @@ inline void beginApproach(MissionManager &ms, const MissionParams &p, const Moti
     markerExitBeginApproach(ms.marker, p, fb, cellExplorerHeadingRef(ms.explore));
 }
 
-// For Section A's parts that may not cross the start tile.
+// Section A's parts may not cross the start tile again (rules p.5), so the path may end unproved.
 inline CellExplorerParams proveParams(const MissionParams &p)
 {
     CellExplorerParams ep = p;
-    ep.keepOutOfStart = p.proveKeepsOutOfStart;
+    ep.keepOutOfStart = true;
     return ep;
 }
 
@@ -214,16 +135,17 @@ inline void beginExit(MissionManager &ms, const MissionParams &p, const MotionFe
         } else {
             // A kept run starts on the start tile: the safe run checks the walls there against the
             // map.
-            cellExplorerDriveKept(ms.explore, ms.marker.tile, p.kept == KeptMode::Fast,
-                                  p.kept == KeptMode::Safe, p.arcIntoMarker);
-            if (p.rollOffMarker) {
+            // The fast run takes the last corner before the marker as an arc and rolls off its
+            // tile without stopping.
+            const bool fast = p.kept == KeptMode::Fast;
+            cellExplorerDriveKept(ms.explore, ms.marker.tile, fast, p.kept == KeptMode::Safe, fast);
+            if (fast) {
                 cellExplorerRollOut(ms.explore, ms.marker.exitDir, p.approachSpeedMmS);
             }
         }
     } else if (ms.explore.map.heading == ms.marker.exitDir) {
         beginApproach(ms, p, fb);
     } else {
-        ms.marker.sideExit = true;
         ms.marker.phase = ExitPhase::Turn;
         cellExplorerBeginTurn(ms.explore, fb, ms.marker.exitDir);
     }
@@ -278,8 +200,8 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
         case Part::BEntry:
             if (before == Part::Line && ms.line.mode == LineFollow::Mode::OnFloor) {
                 // Off the board: on to the tile's centre along the line's last heading (runBEntry).
-                ms.entry.rollThrough =
-                    p.rollIntoB && keptFirstStepAhead(ms.exploreB, p, ms.sectionB.finish);
+                ms.entry.rollThrough = p.kept == KeptMode::Fast &&
+                                       keptFirstStepAhead(ms.exploreB, p, ms.sectionB.finish);
                 bridgeEntryBegin(ms.entry, p.entry, fb, ms.line.floorFromMm,
                                  bridgeEntrySquare(ms.line.holdHeadingDeg, ms.explore.h0));
                 ms.entering = true;
@@ -296,8 +218,9 @@ inline void partBegin(MissionManager &ms, Part next, const MissionParams &p,
             }
             if (p.kept != KeptMode::Off) {
                 // The finish and the map are the kept ones: drive there over its checked edges.
-                cellExplorerDriveKept(ms.exploreB, ms.sectionB.finish, p.kept == KeptMode::Fast,
-                                      p.kept == KeptMode::Safe, p.arcIntoFinish);
+                const bool fast = p.kept == KeptMode::Fast; // arcs into the finish too
+                cellExplorerDriveKept(ms.exploreB, ms.sectionB.finish, fast,
+                                      p.kept == KeptMode::Safe, fast);
             }
             break;
         case Part::BProve:
@@ -332,13 +255,12 @@ inline PartStatus runAExplore(MissionManager &ms, const MissionParams &p, const 
         return PartStatus::Done;
     }
 
-    // The marker is told only while stepping, and only with a calibration. The stop brakes at once:
-    // the step may already be rolling through the centre.
+    // The marker is told only while stepping. The stop brakes at once: the step may already be
+    // rolling through the centre.
     ExploreInput in;
     in.brakeOnStop = true;
     float lateCentreMm = 0.0f;
-    const bool looking =
-        !p.wallsOnly && ms.explore.phase == ExplorePhase::Step && !ms.marker.atMarker;
+    const bool looking = ms.explore.phase == ExplorePhase::Step && !ms.marker.atMarker;
     if (looking && markerWatch(ms.marker, pc, p.pattern)) {
         cellExplorerStopHere(ms.explore);
     } else if (looking) {
@@ -354,7 +276,6 @@ inline PartStatus runAExplore(MissionManager &ms, const MissionParams &p, const 
     switch (st) {
         case ExploreStatus::Running:
             return PartStatus::Running;
-        case ExploreStatus::Explored: // every reachable tile has been entered
         case ExploreStatus::AtTarget: // Section A's parts never drive to a target (AProve does)
             return PartStatus::Done;
         case ExploreStatus::Stopped: // stopped on the centre it was heading for
@@ -438,7 +359,6 @@ inline PartStatus driveToStep(MissionManager &ms, CellExplorerT<N> &ce, ProveT<N
             }
             ms.fault = ce.fault;
             return PartStatus::Fault;
-        case ExploreStatus::Explored:
         case ExploreStatus::Stopped:
         case ExploreStatus::Braked:
             break; // not asked for in the drive-to-tile mode
@@ -573,8 +493,6 @@ inline PartStatus runLine(MissionManager &ms, const MissionParams &p, const Perc
             return PartStatus::Fault;
         case LineStatus::OnFloor:
             return PartStatus::HandOver;
-        case LineStatus::Ended:
-            return PartStatus::Done;
         case LineStatus::Following:
         case LineStatus::Searching:
             break;
@@ -637,7 +555,7 @@ inline PartStatus runBExplore(MissionManager &ms, const MissionParams &p, const 
         return driveToStep(ms, ms.exploreB, ms.sectionB, p, p.kept, ms.sectionB.finish,
                            SectionBMap::kStart, maze::Dir::South, pc, target);
     }
-    return fromB(ms, sectionBExploreStep(ms.sectionB, ms.exploreB, p, p.finish, pc, target));
+    return fromB(ms, sectionBExploreStep(ms.sectionB, ms.exploreB, p, pc, target));
 }
 
 // After the finish: look at the edges that could still shorten the path.
@@ -801,11 +719,7 @@ inline DriveCommand tick(MissionManager &ms, const MissionParams &p, const Perce
 // For a caller that sets `ms.start.started` itself.
 inline DriveCommand missionStep(MissionManager &ms, const MissionParams &p, const Perception &pc)
 {
-    const DriveCommand cmd = mission_detail::tick(ms, p, pc);
-    if (ms.stage != RunStage::Fault) {
-        ms.phase = mission_detail::phaseOf(ms);
-    }
-    return cmd;
+    return mission_detail::tick(ms, p, pc);
 }
 
 // One tick of a run; `go` is the operator's start.

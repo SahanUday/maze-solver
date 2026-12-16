@@ -137,6 +137,9 @@ void setup()
     lineSensorsInit();
     Serial.println(F("# bench: zeroing the gyro - keep the robot still"));
     g_imuPresent = headingEstimatorInit();
+    if (!g_imuPresent) {
+        Serial.println(F("# imu: MPU-6050 did not answer - no heading"));
+    }
     ultrasonicInit();
 
     perceiverReset(g_pc);

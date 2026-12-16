@@ -16,11 +16,10 @@ struct EdgeParams {
     uint8_t confirm = 2;    // readings of the new class in a row that make an edge
 };
 
-// A wall began (`rising`) or ended, on the odometer; `wallMm` is the reading beside it.
+// A wall began (`rising`) or ended, on the odometer.
 struct EdgeEvent {
     bool rising = false;
     float distMm = 0.0f;
-    uint16_t wallMm = 0;
 };
 
 struct SideEdge {
@@ -31,7 +30,6 @@ struct SideEdge {
     float pendingFirstMm = 0.0f; // the odometer at the first reading of the pending class
     uint16_t lastReading = 0;
     bool have = false;
-    uint16_t wallMm = 0; // the latest reading while it was a wall
 };
 
 inline void sideEdgeReset(SideEdge &e)
@@ -63,9 +61,6 @@ inline bool sideEdgeStep(SideEdge &e, bool valid, uint16_t mm, float distMm, con
         e.lastOldMm = distMm;
         e.pending = SideClass::Unknown;
         e.pendingCount = 0;
-        if (c == SideClass::Wall) {
-            e.wallMm = mm;
-        }
         return false;
     }
     if (e.pending != c) {
@@ -74,15 +69,11 @@ inline bool sideEdgeStep(SideEdge &e, bool valid, uint16_t mm, float distMm, con
         e.pendingCount = 0;
     }
     ++e.pendingCount;
-    if (c == SideClass::Wall) {
-        e.wallMm = mm;
-    }
     if (e.pendingCount < p.confirm) {
         return false;
     }
     ev.rising = c == SideClass::Wall;
     ev.distMm = 0.5f * (e.lastOldMm + e.pendingFirstMm);
-    ev.wallMm = e.wallMm;
     e.cls = c;
     e.lastOldMm = distMm;
     e.pending = SideClass::Unknown;

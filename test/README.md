@@ -1,7 +1,6 @@
 # Tests
 
-Host tests: they run on your PC, with no robot. The robot itself is checked by hand, with the serial
-log saved (`pio device monitor --filter log2file`).
+Host tests: they run on your PC, with no robot. The robot itself is checked by hand.
 
 ## Layout
 

@@ -25,8 +25,6 @@ constexpr float MM_PER_ENCODER_COUNT =
     3.14159265f * WHEEL_DIAMETER_MM / ENCODER_COUNTS_PER_REV; // ~0.2274
 
 // ---- IR array mounting --------------------------------------- [MEASURED] --
-// Sensor face to floor.
-constexpr float IR_RIDE_HEIGHT_MM = 7.0f;
 constexpr float IR_SENSOR_PITCH_MM = 8.0f;          // channel to channel
 constexpr float IR_ARRAY_FORWARD_OFFSET_MM = 86.0f; // wheel axle to the array's sensing line
 // D1 (A0) is the robot's RIGHT end (black card test).

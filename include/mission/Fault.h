@@ -6,7 +6,6 @@
 
 #include <stdint.h>
 
-// The serial log prints these as numbers, so a code keeps its number.
 enum class MissionFault : uint8_t {
     None,
     NoImu,             // set by the caller: no gyro, no heading, no turns
@@ -17,7 +16,7 @@ enum class MissionFault : uint8_t {
     TooManyStops,      // blocked steps over the limit: something keeps stopping the robot
     NoLine = 8,        // no way out of the marker's tile, or no line past the gap
     LineLost,          // the line was gone, and searched for in vain
-    BadConfig,         // the parts asked for cannot run: not built, or not able to start alone
+    BadConfig,         // the parts asked for cannot run: not able to start alone, or out of order
     TargetUnreachable, // no path to the target over checked edges
     MapMismatch,       // a map kept from an earlier run: the walls heard on its start tile, before
                        // the robot moves, are not the map's, or none could be compared

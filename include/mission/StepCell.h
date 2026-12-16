@@ -51,14 +51,11 @@ struct StepCellParams {
     float sideSettleMm = SIDE_OFFSET_SETTLE_MM;
     float sideSquareDeg = SIDE_OFFSET_SQUARE_DEG;
     float sideMaxMm = SIDE_OFFSET_MAX_MM;
-    float edgeBeamTan = 0.0f;                                      // tan(SIDE_EDGE_BEAM_DEG)
-    float sideFaceMm[2] = {US_OFFSET_LEFT_MM, US_OFFSET_RIGHT_MM}; // face out from the centreline
     float pitchMinMm = TILE_PITCH_MIN_MM;
     float pitchMaxMm = TILE_PITCH_MAX_MM;
     float pitchGain = PITCH_LEARN_GAIN;
     ArcParams arc;
 };
-static_assert(SIDE_EDGE_BEAM_DEG == 0.0f, "edgeBeamTan holds tan(SIDE_EDGE_BEAM_DEG): update both");
 
 // A sensor with no echo is reported as a wall (the safe answer) and is not `heard`, so a caller
 // can tell "not heard" from "open".
@@ -566,15 +563,13 @@ inline void headingSnap(StepCell &sc, const StepCellParams &p, const MotionFeedb
     trackReset(sc);
 }
 
-// A side wall's end or start marks the tile boundary. The sensor leads the axle and its beam
-// widens with distance, so correct for both; the centre is half a tile on, and the spacing of
+// A side wall's end or start marks the tile boundary. The sensor leads the axle, so correct for
+// that; the centre is half a tile on, and the spacing of
 // boundaries teaches the tile size.
-inline void takeEdge(StepCell &sc, const StepCellParams &p, int side, const EdgeEvent &ev)
+inline void takeEdge(StepCell &sc, const StepCellParams &p, const EdgeEvent &ev)
 {
     const float pitch = stepCellPitch(sc, p);
-    const float face = static_cast<float>(ev.wallMm) - p.sideFaceMm[side];
-    const float reach = (face > 0.0f ? face : 0.0f) * p.edgeBeamTan;
-    const float boundary = ev.distMm + p.sideForwardMm + (ev.rising ? reach : -reach);
+    const float boundary = ev.distMm + p.sideForwardMm;
     const float shortOf = stepCellEndShortMm(sc, p);
     const float vEnd = stepCellEndSpeed(sc, p);
     const float expected = sc.straight.targetMm + shortOf - 0.5f * pitch;
@@ -627,7 +622,7 @@ inline void watchEdges(StepCell &sc, const StepCellParams &p, const MotionFeedba
             !sc.wallsReady && fb.speedMmS > 0.0f) {
             // The side median lags one refresh: take back that travel.
             ev.distMm -= fb.speedMmS * p.echoMs * 0.001f;
-            takeEdge(sc, p, side, ev);
+            takeEdge(sc, p, ev);
         }
     }
 }

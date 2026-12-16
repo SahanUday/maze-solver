@@ -60,15 +60,14 @@ static void keepMaps(FakeEeprom &e, bool wayA = true, bool wayB = true)
 static void test_the_run_begins_a_delay_after_the_press()
 {
     RunLoop rl;
-    runLoopInit(rl, true, nullptr);
+    runLoopInit(rl, true, calibrationFrom(100, 900));
     PanelStart ps;
     RobotState s;
     uint32_t t = 0;
     for (; t < 1000; t += CONTROL_LOOP_PERIOD_MS) {
         TEST_ASSERT_FALSE(tick(rl, ps, s, t, false).enable);
     }
-    TEST_ASSERT_EQUAL(static_cast<int>(MissionPhase::WaitStart),
-                      static_cast<int>(rl.mission.phase));
+    TEST_ASSERT_EQUAL(static_cast<int>(RunStage::WaitStart), static_cast<int>(rl.mission.stage));
 
     for (uint32_t i = 0; i < PANEL_START_DEBOUNCE_TICKS; ++i, t += CONTROL_LOOP_PERIOD_MS) {
         tick(rl, ps, s, t, true);
@@ -81,13 +80,13 @@ static void test_the_run_begins_a_delay_after_the_press()
     }
     tick(rl, ps, s, t, false);
     TEST_ASSERT_TRUE(rl.mission.start.started);
-    TEST_ASSERT_TRUE(rl.mission.phase != MissionPhase::WaitStart);
+    TEST_ASSERT_TRUE(rl.mission.stage != RunStage::WaitStart);
 }
 
 static void test_no_gyro_means_no_run()
 {
     RunLoop rl;
-    runLoopInit(rl, false, nullptr);
+    runLoopInit(rl, false, calibrationFrom(100, 900));
     PanelStart ps;
     RobotState s;
     DriveCommand c;
@@ -95,13 +94,13 @@ static void test_no_gyro_means_no_run()
         c = tick(rl, ps, s, t * 10, t > 0); // released once, then pressed
         TEST_ASSERT_FALSE(c.enable);
     }
-    TEST_ASSERT_EQUAL(static_cast<int>(MissionPhase::Fault), static_cast<int>(rl.mission.phase));
+    TEST_ASSERT_EQUAL(static_cast<int>(RunStage::Fault), static_cast<int>(rl.mission.stage));
     TEST_ASSERT_EQUAL(static_cast<int>(MissionFault::NoImu), static_cast<int>(rl.mission.fault));
     TEST_ASSERT_FALSE(c.enable);
 }
 
 // A speed run takes the kept maps into the mission and its speeds into the parameters; the panel
-// is shown the mode only when it has them (and the line calibration the run needs).
+// is shown the mode only when it has them.
 static void test_a_speed_run_is_set_up_from_the_kept_maps_or_refused()
 {
     const LineCalibration cal = calibrationFrom(100, 900);
@@ -114,25 +113,23 @@ static void test_a_speed_run_is_set_up_from_the_kept_maps_or_refused()
     keepMaps(noWayB, true, false);
     struct Row {
         FakeEeprom *eeprom;
-        const LineCalibration *cal;
         PanelMode mode;
         PanelMode shown;
         KeptMode kept;
     };
     const Row rows[] = {
-        {&kept, &cal, PanelMode::SpeedSafe, PanelMode::SpeedSafe, KeptMode::Safe},
-        {&kept, &cal, PanelMode::SpeedFast, PanelMode::SpeedFast, KeptMode::Fast},
-        {&kept, &cal, PanelMode::Explore, PanelMode::Explore, KeptMode::Off},
-        {&blank, &cal, PanelMode::SpeedSafe, PanelMode::Refused, KeptMode::Off}, // nothing kept
-        {&blank, &cal, PanelMode::Explore, PanelMode::Explore, KeptMode::Off},
-        {&kept, nullptr, PanelMode::SpeedFast, PanelMode::Refused, KeptMode::Off}, // no line cal
-        {&noWayA, &cal, PanelMode::SpeedSafe, PanelMode::Refused, KeptMode::Off},
-        {&noWayB, &cal, PanelMode::SpeedFast, PanelMode::Refused, KeptMode::Off},
+        {&kept, PanelMode::SpeedSafe, PanelMode::SpeedSafe, KeptMode::Safe},
+        {&kept, PanelMode::SpeedFast, PanelMode::SpeedFast, KeptMode::Fast},
+        {&kept, PanelMode::Explore, PanelMode::Explore, KeptMode::Off},
+        {&blank, PanelMode::SpeedSafe, PanelMode::Refused, KeptMode::Off}, // nothing kept
+        {&blank, PanelMode::Explore, PanelMode::Explore, KeptMode::Off},
+        {&noWayA, PanelMode::SpeedSafe, PanelMode::Refused, KeptMode::Off},
+        {&noWayB, PanelMode::SpeedFast, PanelMode::Refused, KeptMode::Off},
     };
     const MissionParams exploring = missionParams();
     for (const Row &r : rows) {
         RunLoop rl;
-        runLoopInit(rl, true, r.cal);
+        runLoopInit(rl, true, cal);
         runLoopSetStore(rl, r.eeprom->port(), storeCheck(r.eeprom->port()));
         runLoopSelect(rl, r.mode);
         TEST_ASSERT_EQUAL(static_cast<int>(r.shown),
@@ -147,11 +144,10 @@ static void test_a_speed_run_is_set_up_from_the_kept_maps_or_refused()
         TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_SPEED_MM_S : KEPT_SAFE_SPEED_MM_S,
                                 rl.params.step.cruiseMmS);
         TEST_ASSERT_EQUAL_FLOAT(KEPT_WALL_KP, rl.params.step.wall.kp);
-        TEST_ASSERT_EQUAL(fast && KEPT_FAST_ARCS, rl.params.step.arc.on);
+        TEST_ASSERT_EQUAL(fast, rl.params.step.arc.on);
         // The line keeps the explore's controller; the fast run's drives on the measured wheels.
-        TEST_ASSERT_EQUAL_FLOAT(fast && KEPT_FAST_LINE_MEASURED_FF
-                                    ? KEPT_FAST_FF_PWM_PER_MM_S
-                                    : exploring.lineControl.ffPwmPerMmS,
+        TEST_ASSERT_EQUAL_FLOAT(fast ? KEPT_FAST_FF_PWM_PER_MM_S
+                                     : exploring.lineControl.ffPwmPerMmS,
                                 rl.params.lineControl.ffPwmPerMmS);
         TEST_ASSERT_EQUAL_FLOAT(exploring.lineControl.kpTurn, rl.params.lineControl.kpTurn);
         TEST_ASSERT_TRUE(rl.params.step.sampleLeadMm <=
@@ -166,7 +162,7 @@ static void test_a_speed_run_is_set_up_from_the_kept_maps_or_refused()
 
     // Changing the setting while waiting sets the run up again, and back to explore restores it.
     RunLoop rl;
-    runLoopInit(rl, true, &cal);
+    runLoopInit(rl, true, cal);
     runLoopSetStore(rl, kept.port(), storeCheck(kept.port()));
     runLoopSelect(rl, PanelMode::SpeedFast);
     TEST_ASSERT_EQUAL(static_cast<int>(KeptMode::Fast), static_cast<int>(rl.params.kept));
@@ -198,7 +194,7 @@ static void test_a_run_whose_map_save_failed_ends_badly()
     };
     for (unsigned i = 0; i < sizeof rows / sizeof rows[0]; ++i) {
         RunLoop rl;
-        runLoopInit(rl, true, nullptr);
+        runLoopInit(rl, true, calibrationFrom(100, 900));
         rl.mission.stage = rows[i].stage;
         rl.save.failed = rows[i].saveFailed;
         TEST_ASSERT_EQUAL_MESSAGE(static_cast<int>(rows[i].want),
@@ -211,7 +207,7 @@ static void test_the_run_loop_saves_through_the_eeprom_it_is_given()
 {
     FakeEeprom e;
     RunLoop rl;
-    runLoopInit(rl, true, nullptr);
+    runLoopInit(rl, true, calibrationFrom(100, 900));
     runLoopSetStore(rl, e.port(), storeCheck(e.port()));
     runSaveArm(rl.save, true);
     TEST_ASSERT_FALSE(runLoopSaveDue(rl));

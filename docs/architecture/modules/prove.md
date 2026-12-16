@@ -24,7 +24,7 @@ flowchart TB
 - An edge no sensor answers for is taken as a wall after a few looks, so the loop always ends.
 - A wall found on the way that cuts the route is not a fault: the proof just chooses again.
 - If nothing could be quicker, nothing is driven.
-- In Section A the proof never crosses the start tile (`SECTION_A_PROVE_KEEPS_OUT_OF_START`).
+- In Section A the proof never crosses the start tile.
 
 ## Interface
 

@@ -32,22 +32,7 @@ bool calibrateGyroBias()
         }
         if (gyroBiasFinish(capture)) {
             g_gyroBias = capture;
-            Serial.print(F("imu: gyro bias "));
-            Serial.print(g_gyroBias.counts);
-            Serial.print(F(" counts, spread "));
-            Serial.println(g_gyroBias.spread);
             return true;
-        }
-        if (capture.samples < GYRO_BIAS_MIN_SAMPLES) {
-            Serial.print(F("imu: gyro bias capture got too few readings (attempt "));
-            Serial.print(attempt);
-            Serial.println(F(")"));
-        } else {
-            Serial.print(F("imu: gyro bias capture rejected, spread "));
-            Serial.print(capture.spread);
-            Serial.print(F(" counts (attempt "));
-            Serial.print(attempt);
-            Serial.println(F(") - hold the robot still"));
         }
     }
     return false;
@@ -59,12 +44,8 @@ bool headingEstimatorInit()
 {
     g_imuPresent = imuInit();
     if (g_imuPresent) {
-        // Hold the robot still through this.
-        if (!calibrateGyroBias()) {
-            Serial.println(F("imu: gyro bias calibration failed - heading stays at 0"));
-        }
-    } else {
-        Serial.println(F("imu: MPU-6050 did not answer - no heading"));
+        // Hold the robot still through this. If every capture fails the heading stays at 0.
+        calibrateGyroBias();
     }
     return g_imuPresent;
 }
@@ -87,7 +68,6 @@ void headingEstimatorApplyFix(float fixDeg)
 bool headingEstimatorRezero()
 {
     if (!g_imuPresent || !calibrateGyroBias()) {
-        Serial.println(F("imu: gyro bias calibration failed - old bias and heading kept"));
         return false;
     }
     headingSet(g_heading, 0.0f);

@@ -23,13 +23,13 @@ and carries on from rest.
 
 | Function | Does |
 |---|---|
-| `runLoopInit(rl, imuPresent, lineCal, parts)` | a run not yet started; no gyro = failed, no line calibration = walls only |
+| `runLoopInit(rl, imuPresent, lineCal, parts)` | a run not yet started; no gyro = failed |
 | `runLoopSelect`, `runLoopPanelMode` | set the run up for the DIP setting while it waits |
 | `runLoopTick(rl, state, go, headingFixDeg)` | one tick, returns the `DriveCommand` |
 | `runLoopSetStore`, `runLoopSaveDue`, `runLoopSave` | the EEPROM the maps go to, and saving them |
 | `runLoopPanelRun` | the run's state as the LEDs show it |
 
-A safe or fast run without usable maps and a line calibration is refused. Only an explore run may save new
+A safe or fast run without usable maps is refused. Only an explore run may save new
 maps; a safe run may save its corrections.
 
 ## Guarantees
@@ -37,10 +37,3 @@ maps; a safe run may save its corrections.
 - `RobotState` is only read.
 - A command with `enable` false leaves the motors coasting: before the start, without a gyro, after a fault.
 - The motors are driven only through the returned command.
-
-## Serial log
-
-While running, [telemetry](../../../src/app/telemetry.cpp) prints a CSV status line every 200 ms
-(`RUN_LOG_EVERY_MS`, 0 = off) under a `# status ...` header that names the columns, plus a line at every change
-of phase. Each section's map is printed once (`map A ...`, `map B ...`: cell and visited bytes in hex) so it can be
-checked against the real maze.
